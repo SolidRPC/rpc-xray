@@ -6,7 +6,7 @@
     "rpc-xray"
   ],
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": true,
   "graphTooltip": 1,
   "time": {
@@ -109,467 +109,14 @@
   },
   "panels": [
     {
-      "type": "text",
-      "title": "",
-      "transparent": true,
-      "options": {
-        "mode": "markdown",
-        "content": "## RPC X-Ray\nCurrent incidents for the selected chain and provider."
-      },
-      "id": 1,
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 3
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Firing incidents",
-      "description": "Firing incident rules matching the selected chain and provider.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "count(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
-          "legendFormat": "Firing incidents",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#747c89"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Firing incidents"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "#30a46c",
-                      "value": null
-                    },
-                    {
-                      "color": "#e5484d",
-                      "value": 1
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
-      },
-      "id": 9,
-      "gridPos": {
-        "x": 0,
-        "y": 3,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Pending incidents",
-      "description": "Rules waiting for their configured hold time.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "count(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
-          "legendFormat": "Pending incidents",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#c4cbd6"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
-      },
-      "id": 10,
-      "gridPos": {
-        "x": 6,
-        "y": 3,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Time since head advanced",
-      "description": "Age of the oldest last advance among measured providers. Requires a recent head observation.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$chain\", provider=~\"$provider\"})",
-          "legendFormat": "Time since head advanced",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#a9cddd"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Head unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
-      },
-      "id": 11,
-      "gridPos": {
-        "x": 12,
-        "y": 3,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Head lag \u00b7 blocks",
-      "description": "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max(rpc_xray_head_lag_blocks{chain=~\"$chain\", provider=~\"$provider\"} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
-          "legendFormat": "Head lag \u00b7 blocks",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#a9cddd"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Needs two heads"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
-      },
-      "id": 12,
-      "gridPos": {
-        "x": 18,
-        "y": 3,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "state-timeline",
-      "title": "Incident history",
-      "description": "Each row shows when a rule fired on any selected provider. Select a chain and provider to isolate its history. Quiet requires both request samples and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "label_replace(max by (alertname) (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
-          "legendFormat": "{{incident}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "fillOpacity": 75,
-            "lineWidth": 0,
-            "spanNulls": false
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Quiet",
-                  "color": "#394652"
-                },
-                "1": {
-                  "text": "Firing",
-                  "color": "#e5484d"
-                },
-                "2": {
-                  "text": "Awaiting rules",
-                  "color": "#f5a524"
-                },
-                "3": {
-                  "text": "No samples",
-                  "color": "#30343c"
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "showValue": "never",
-        "rowHeight": 0.75,
-        "mergeValues": true,
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "id": 13,
-      "gridPos": {
-        "x": 0,
-        "y": 7,
-        "w": 14,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "bargauge",
-      "title": "Observed errors by outcome",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (outcome) (rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\",outcome!=\"ok\"}) or on () label_replace(0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}), \"outcome\", \"No errors\", \"__name__\", \".*\")",
-          "legendFormat": "{{outcome}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "min": 0,
-          "displayName": "${__field.labels.outcome}",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#b9a4ff"
-          },
-          "decimals": 0
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "caller_error"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#97b4cf"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "No errors"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#747c89"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "displayMode": "basic",
-        "namePlacement": "left",
-        "orientation": "horizontal",
-        "showUnfilled": false,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "text": {
-          "valueSize": 18,
-          "titleSize": 13
-        },
-        "valueMode": "text"
-      },
-      "id": 14,
-      "gridPos": {
-        "x": 14,
-        "y": 7,
-        "w": 10,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
       "type": "row",
-      "title": "Request traffic and outcomes",
+      "title": "RPC performance",
       "collapsed": false,
       "panels": [],
       "id": 8,
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 0,
         "w": 24,
         "h": 1
       },
@@ -622,16 +169,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 15,
-        "w": 6,
-        "h": 4
+        "y": 1,
+        "w": 4,
+        "h": 3
       },
       "datasource": {
         "type": "prometheus",
@@ -639,9 +186,9 @@
       }
     },
     {
-      "type": "stat",
+      "type": "gauge",
       "title": "Provider success",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint. Caller errors count as provider responses. Application success can be lower.",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint. Caller errors count as provider responses.",
       "targets": [
         {
           "datasource": {
@@ -658,12 +205,13 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 2,
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "#b9a4ff"
           },
-          "mappings": [],
-          "decimals": 2,
           "noValue": "Unmeasured"
         },
         "overrides": []
@@ -676,22 +224,15 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
+        "showThresholdLabels": false,
+        "showThresholdMarkers": false
       },
       "id": 3,
       "gridPos": {
-        "x": 6,
-        "y": 15,
-        "w": 6,
-        "h": 4
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -699,90 +240,162 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Provider failures",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
+      "type": "timeseries",
+      "title": "Provider success over time",
+      "description": "Rolling provider success. New low-volume series can be absent from rate estimates until two scrapes. The overview gives observed counters.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
-          "legendFormat": "Provider failures",
+          "expr": "rpc_xray:success_ratio:rate1h{chain=~\"$chain\", provider=~\"$provider\"}",
+          "legendFormat": "{{provider}}",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vector($target_success) and on () count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
+          "legendFormat": "Target",
+          "refId": "B",
+          "instant": false,
+          "range": true
         }
       ],
+      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "locale",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#e8b68e"
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
           },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "max": 1
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Provider failures"
+              "options": "Target"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
-                  "mode": "thresholds"
+                  "mode": "fixed",
+                  "fixedColor": "#747c89"
                 }
               },
               {
-                "id": "thresholds",
+                "id": "custom.lineStyle",
                 "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "#30a46c",
-                      "value": null
-                    },
-                    {
-                      "color": "#e5484d",
-                      "value": 1
-                    }
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
                   ]
                 }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
               }
             ]
           }
         ]
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 36
-        },
-        "wideLayout": true
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "id": 4,
+      "id": 16,
       "gridPos": {
-        "x": 12,
-        "y": 15,
-        "w": 6,
-        "h": 4
+        "x": 8,
+        "y": 1,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Chain block rate",
+      "description": "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: blocks/s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 13,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 26,
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 8,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -791,16 +404,16 @@
     },
     {
       "type": "stat",
-      "title": "Caller errors",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
+      "title": "Range p95 latency",
+      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=\"caller_error\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
-          "legendFormat": "Caller errors",
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
+          "legendFormat": "Range p95 latency",
           "refId": "A",
           "instant": true,
           "range": false
@@ -808,14 +421,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "locale",
+          "unit": "s",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#97b4cf"
+            "fixedColor": "#b9a4ff"
           },
           "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
+          "decimals": 2,
+          "noValue": "No timed traffic"
         },
         "overrides": []
       },
@@ -833,16 +446,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
-      "id": 5,
+      "id": 20,
       "gridPos": {
-        "x": 18,
-        "y": 15,
-        "w": 6,
-        "h": 4
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 3
       },
       "datasource": {
         "type": "prometheus",
@@ -947,8 +560,8 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 19,
-        "w": 14,
+        "y": 7,
+        "w": 12,
         "h": 8
       },
       "datasource": {
@@ -1048,9 +661,9 @@
       },
       "id": 7,
       "gridPos": {
-        "x": 14,
-        "y": 19,
-        "w": 10,
+        "x": 12,
+        "y": 7,
+        "w": 12,
         "h": 8
       },
       "datasource": {
@@ -1060,13 +673,13 @@
     },
     {
       "type": "row",
-      "title": "Service targets and impact",
+      "title": "RPC errors and issues",
       "collapsed": false,
       "panels": [],
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 15,
         "w": 24,
         "h": 1
       },
@@ -1076,57 +689,203 @@
       }
     },
     {
-      "type": "timeseries",
-      "title": "Provider success over time",
-      "description": "Rolling provider success. New low-volume series can be absent from rate estimates until two scrapes. The overview gives observed counters.",
+      "type": "stat",
+      "title": "Provider failures",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rpc_xray:success_ratio:rate1h{chain=~\"$chain\", provider=~\"$provider\"}",
-          "legendFormat": "{{provider}}",
+          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
+          "legendFormat": "Provider failures",
           "refId": "A",
-          "instant": false,
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "vector($target_success) and on () count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
-          "legendFormat": "Target",
-          "refId": "B",
-          "instant": false,
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
-      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 6,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
+          "unit": "locale",
           "color": {
-            "mode": "palette-classic-by-name"
+            "mode": "fixed",
+            "fixedColor": "#e8b68e"
           },
-          "max": 1
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Target"
+              "options": "Provider failures"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#30a46c",
+                      "value": null
+                    },
+                    {
+                      "color": "#e5484d",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Excess wait",
+      "description": "Estimated cumulative time spent above one second per exchange.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rpc_xray_slow_seconds_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
+          "legendFormat": "Excess wait",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#a9cddd"
+          },
+          "mappings": [],
+          "decimals": 1,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 18,
+      "gridPos": {
+        "x": 4,
+        "y": 16,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Observed errors by outcome",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\",outcome!=\"ok\"}) or on () label_replace(0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}), \"outcome\", \"No errors\", \"__name__\", \".*\")",
+          "legendFormat": "{{outcome}}",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "displayName": "${__field.labels.outcome}",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b9a4ff"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "caller_error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#97b4cf"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "No errors"
             },
             "properties": [
               {
@@ -1135,42 +894,34 @@
                   "mode": "fixed",
                   "fixedColor": "#747c89"
                 }
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    8,
-                    6
-                  ]
-                }
-              },
-              {
-                "id": "custom.fillOpacity",
-                "value": 0
               }
             ]
           }
         ]
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "displayMode": "basic",
+        "namePlacement": "left",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "text": {
+          "valueSize": 18,
+          "titleSize": 13
+        },
+        "valueMode": "text"
       },
-      "id": 16,
+      "id": 14,
       "gridPos": {
-        "x": 0,
-        "y": 28,
-        "w": 12,
-        "h": 7
+        "x": 8,
+        "y": 16,
+        "w": 7,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -1228,10 +979,10 @@
       },
       "id": 17,
       "gridPos": {
-        "x": 12,
-        "y": 28,
-        "w": 12,
-        "h": 7
+        "x": 15,
+        "y": 16,
+        "w": 9,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -1240,16 +991,16 @@
     },
     {
       "type": "stat",
-      "title": "Excess wait \u00b7 selected range",
-      "description": "Estimated cumulative time spent above one second per exchange.",
+      "title": "Caller errors",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(rpc_xray_slow_seconds_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Excess wait \u00b7 selected range",
+          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=\"caller_error\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
+          "legendFormat": "Caller errors",
           "refId": "A",
           "instant": true,
           "range": false
@@ -1257,13 +1008,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "#97b4cf"
           },
           "mappings": [],
-          "decimals": 1,
+          "decimals": 0,
           "noValue": "Unmeasured"
         },
         "overrides": []
@@ -1282,16 +1033,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
-      "id": 18,
+      "id": 5,
       "gridPos": {
         "x": 0,
-        "y": 35,
-        "w": 8,
-        "h": 4
+        "y": 19,
+        "w": 4,
+        "h": 3
       },
       "datasource": {
         "type": "prometheus",
@@ -1300,7 +1051,7 @@
     },
     {
       "type": "stat",
-      "title": "Estimated loss \u00b7 selected range",
+      "title": "Estimated loss",
       "description": "Estimated failures multiplied by each reporting instance\u2019s configured value per request. Only configured instances contribute.",
       "targets": [
         {
@@ -1309,7 +1060,7 @@
             "uid": "${datasource}"
           },
           "expr": "sum((sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))) * on(job,instance) rpc_xray_value_per_request_usd)",
-          "legendFormat": "Estimated loss \u00b7 selected range",
+          "legendFormat": "Estimated loss",
           "refId": "A",
           "instant": true,
           "range": false
@@ -1342,16 +1093,33 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
       "id": 19,
       "gridPos": {
-        "x": 8,
-        "y": 35,
-        "w": 8,
-        "h": 4
+        "x": 4,
+        "y": 19,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Incidents",
+      "collapsed": false,
+      "panels": [],
+      "id": 27,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
       },
       "datasource": {
         "type": "prometheus",
@@ -1360,16 +1128,107 @@
     },
     {
       "type": "stat",
-      "title": "Response latency \u00b7 range p95",
-      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
+      "title": "Firing incidents",
+      "description": "Firing incident rules matching the selected chain and provider.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Response latency \u00b7 range p95",
+          "expr": "count(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
+          "legendFormat": "Firing incidents",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#747c89"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Firing incidents"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#30a46c",
+                      "value": null
+                    },
+                    {
+                      "color": "#e5484d",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Head age",
+      "description": "Age of the oldest last advance among measured providers. Requires a recent head observation.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "clamp_min(max(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$chain\", provider=~\"$provider\"}), 0)",
+          "legendFormat": "Head age",
           "refId": "A",
           "instant": true,
           "range": false
@@ -1380,11 +1239,11 @@
           "unit": "s",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#b9a4ff"
+            "fixedColor": "#a9cddd"
           },
           "mappings": [],
-          "decimals": 2,
-          "noValue": "No timed traffic"
+          "decimals": 0,
+          "noValue": "Head unmeasured"
         },
         "overrides": []
       },
@@ -1402,16 +1261,209 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
-      "id": 20,
+      "id": 11,
       "gridPos": {
-        "x": 16,
-        "y": 35,
-        "w": 8,
-        "h": 4
+        "x": 4,
+        "y": 23,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "state-timeline",
+      "title": "Incident history",
+      "description": "Each row shows when a rule fired on any selected provider. Select a chain and provider to isolate its history. Quiet requires both request samples and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "label_replace(max by (alertname) (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
+          "legendFormat": "{{incident}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 75,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Quiet",
+                  "color": "#394652"
+                },
+                "1": {
+                  "text": "Firing",
+                  "color": "#e5484d"
+                },
+                "2": {
+                  "text": "Awaiting rules",
+                  "color": "#f5a524"
+                },
+                "3": {
+                  "text": "No samples",
+                  "color": "#30343c"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "rowHeight": 0.75,
+        "mergeValues": true,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 16,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pending incidents",
+      "description": "Rules waiting for their configured hold time.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
+          "legendFormat": "Pending incidents",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#c4cbd6"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Head lag (blocks)",
+      "description": "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(rpc_xray_head_lag_blocks{chain=~\"$chain\", provider=~\"$provider\"} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
+          "legendFormat": "Head lag (blocks)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#a9cddd"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Needs two heads"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 4,
+        "y": 26,
+        "w": 4,
+        "h": 3
       },
       "datasource": {
         "type": "prometheus",
@@ -1420,13 +1472,13 @@
     },
     {
       "type": "row",
-      "title": "Fleet history and offer",
+      "title": "Fleet history",
       "collapsed": false,
       "panels": [],
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 29,
         "w": 24,
         "h": 1
       },
@@ -1465,7 +1517,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "locale",
           "color": {
             "mode": "fixed",
             "fixedColor": "#c4cbd6"
@@ -1490,16 +1542,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
       "id": 22,
       "gridPos": {
         "x": 0,
-        "y": 40,
-        "w": 8,
-        "h": 5
+        "y": 30,
+        "w": 10,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -1536,7 +1588,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "locale",
           "color": {
             "mode": "fixed",
             "fixedColor": "#c4cbd6"
@@ -1561,16 +1613,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
       "id": 23,
       "gridPos": {
-        "x": 8,
-        "y": 40,
-        "w": 8,
-        "h": 5
+        "x": 10,
+        "y": 30,
+        "w": 10,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -1579,7 +1631,7 @@
     },
     {
       "type": "stat",
-      "title": "Incident minutes \u00b7 fleet / 7d",
+      "title": "Incident minutes (7d)",
       "description": "Fleet-wide time with a firing incident, in five-minute samples.",
       "targets": [
         {
@@ -1588,7 +1640,7 @@
             "uid": "${datasource}"
           },
           "expr": "rpc_xray:incident_minutes:7d",
-          "legendFormat": "Incident minutes \u00b7 fleet / 7d",
+          "legendFormat": "Incident minutes (7d)",
           "refId": "A",
           "instant": true,
           "range": false
@@ -1621,91 +1673,16 @@
         "justifyMode": "auto",
         "orientation": "vertical",
         "text": {
-          "valueSize": 36
+          "valueSize": 24
         },
         "wideLayout": true
       },
       "id": 24,
       "gridPos": {
-        "x": 16,
-        "y": 40,
-        "w": 8,
+        "x": 20,
+        "y": 30,
+        "w": 4,
         "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "SolidRPC offer \u00b7 fleet",
-      "description": "Eligible at 100M projected monthly requests with a recent incident and offers enabled. Select the active offer to email SolidRPC.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max(ALERTS{alertname=\"RpcXrayTrialOffer\",alertstate=\"firing\"}) and on () (max(rpc_xray_offers_enabled) == 1)",
-          "legendFormat": "Offer",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#b9a4ff"
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "1": {
-                  "text": "14-day trial or $100 credit  \u00b7  hello@solidrpc.io",
-                  "color": "#b9a4ff"
-                }
-              }
-            }
-          ],
-          "noValue": "No active offer",
-          "links": [
-            {
-              "title": "Request the RPC X-Ray offer",
-              "url": "mailto:hello@solidrpc.io?subject=RPC%20X-Ray%20offer"
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 22
-        },
-        "wideLayout": true
-      },
-      "id": 25,
-      "gridPos": {
-        "x": 0,
-        "y": 45,
-        "w": 24,
-        "h": 3
       },
       "datasource": {
         "type": "prometheus",

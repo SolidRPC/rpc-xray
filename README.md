@@ -4,7 +4,7 @@
 
 Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
 
-![Grafana shows request counts, traffic by RPC method, and a p95 latency spike on the archive endpoint](assets/dashboard.png)
+![RPC performance in Grafana shows 98.88% provider success, the Ethereum block rate and a p95 latency spike on the archive endpoint](assets/dashboard.png)
 
 In this simulated Ethereum workload, `eth_getLogs` traffic rose around 10:25 UTC. The archive endpoint’s p95 response time peaked at 1.37 seconds. The primary stayed near 100 ms, below the 300 ms target.
 
@@ -170,19 +170,17 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-![Grafana shows the archive endpoint’s rolling success rate dropping to 96% as JSON-RPC errors, rate limits, and HTTP errors rise](assets/provider-failures.png)
+**RPC performance** shows request volume, provider success, p95 latency and chain block rate. The gauge combines requests across the selected providers. The chart beside it shows each provider’s rolling one-hour success against your target. The request count and gauge use counters from running SDK processes at the end of the selected range. A restart resets that process’s counters. Valid caller rejections count as successful provider responses.
 
-During the same simulated incident, the archive endpoint’s rolling one-hour success rate fell to about 96%. JSON-RPC errors inside HTTP 200 responses were the largest failure category. Monitoring HTTP status alone would have missed them.
+The block-rate chart shows the fastest observed head growth on each selected chain over ten minutes, across all providers. For Ethereum, 0.083 blocks/s is about one block every 12 seconds. The recording rule needs head observations with a positive rate. Traffic and latency charts need at least two scrapes. Adjust the success and p95 targets at the top of the dashboard to move their reference lines.
 
-Select a chain and provider to see its firing and pending incidents and the rules that fired during the selected range. **No samples** means no matching request telemetry, **Awaiting rules** means requests arrived before the first incident-rule sample, and **Quiet** means the rules evaluated with no firing incidents.
+**RPC errors and issues** shows failure counts, caller errors, excess wait and estimated loss. The outcome breakdown includes JSON-RPC errors returned inside HTTP 200 responses. They accounted for 689 of the 1,335 provider failures in this simulated incident. Set a value per request on each measured instance to include its failures in the dollar estimate.
 
-The request overview counts requests from the selected SDK processes at the end of the time range. A failure first scraped at a count of one appears immediately. Counters reset when a process restarts. Provider success includes valid caller rejections, which also appear under **Caller errors**.
+![Grafana shows 1,335 provider failures, 133 caller errors, and when JSON-RPC errors, rate limits and HTTP errors rose](assets/provider-failures.png)
 
-Traffic, latency and failure-rate charts follow the time picker. Prometheus needs at least two scrapes to estimate a rate or increase. Head freshness needs recent head observations, and peer lag needs two measured providers on one chain in the same registry.
+**Incidents** shows firing and pending alerts, head age, peer lag and a timeline for the selected providers and chains. **Quiet** means the rules evaluated with no firing incidents. **Awaiting rules** means requests arrived before the first incident-rule sample. **No samples** means no matching request telemetry. Peer lag needs two measured providers on one chain in the same SDK registry.
 
-The impact row estimates excess wait and the value of failed calls over the selected range. Set a value per request on each measured instance to include it in the dollar estimate. Edit the success and p95 targets at the top to change the chart reference lines.
-
-The fleet row covers all providers and chains in the selected datasource. It uses five-minute samples for weekly failures, projections and incident minutes. Weekly comparisons and forecasts need a week of history.
+**Fleet history** covers every chain and provider in the selected datasource. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
 
 ## What it does to your requests
 

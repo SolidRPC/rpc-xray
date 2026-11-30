@@ -74,9 +74,9 @@ tests = [
         [
             check("Provider failures", scalar(0)),
             check("Firing incidents", scalar(0)),
-            check("Head lag · blocks", []),
-            check("Time since head advanced", []),
-            check("Estimated loss · selected range", []),
+            check("Head lag (blocks)", []),
+            check("Head age", []),
+            check("Estimated loss", []),
             check("Incident history", [('{incident="Quiet"}', 0)]),
         ],
     ),
@@ -99,10 +99,42 @@ tests = [
                 "Provider success",
                 "Provider failures",
                 "Firing incidents",
-                "Time since head advanced",
+                "Head age",
                 "Projected failures · all providers",
-                "SolidRPC offer · fleet",
+                "Chain block rate",
             ]
+        ],
+    ),
+    test(
+        "head age stays nonnegative when the exporter clock is ahead",
+        [
+            {
+                "series": 'rpc_xray_head_last_advance_timestamp_seconds{chain="ethereum",provider="west.test"}',
+                "values": "601x20",
+            }
+        ],
+        [check("Head age", scalar(0))],
+    ),
+    test(
+        "block rate follows chain selection across all providers",
+        [
+            {
+                "series": 'rpc_xray:chain_blocks_per_second{chain="ethereum"}',
+                "values": "0.08x20",
+            },
+            {
+                "series": 'rpc_xray:chain_blocks_per_second{chain="base"}',
+                "values": "0.5x20",
+            },
+        ],
+        [
+            check(
+                "Chain block rate",
+                [('rpc_xray:chain_blocks_per_second{chain="ethereum"}', 0.08)],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check("Chain block rate", [], chain="polygon"),
         ],
     ),
     test(
@@ -115,7 +147,7 @@ tests = [
         ],
     ),
     test(
-        "visible alert labels and opt out",
+        "only incident alerts contribute to counts and history",
         [
             ok,
             {
@@ -130,7 +162,6 @@ tests = [
                 "series": 'ALERTS{alertname="RpcXrayTrialOffer",alertstate="firing"}',
                 "values": "1x20",
             },
-            {"series": "rpc_xray_offers_enabled", "values": "0x20"},
         ],
         [
             check("Firing incidents", scalar(2)),
@@ -142,7 +173,6 @@ tests = [
                 ],
             ),
             check("Firing incidents", [], provider="north.test"),
-            check("SolidRPC offer · fleet", []),
         ],
     ),
 ]
@@ -164,19 +194,19 @@ tests.extend(
         test(
             "two heads in one exporter permit a peer comparison",
             [head("west.test", "one", 10), head("north.test", "one", 13), lag],
-            [check("Head lag · blocks", scalar(3), provider="west.test")],
+            [check("Head lag (blocks)", scalar(3), provider="west.test")],
         ),
         test(
             "heads in independent registries do not imply a measured peer lag",
             [head("west.test", "one", 10), head("north.test", "two", 13), lag],
-            [check("Head lag · blocks", [])],
+            [check("Head lag (blocks)", [])],
         ),
         test(
             "time series distinguish measured zero from missing data",
             [count("ok", "0+30x20")],
             [
                 check("Provider failures over time", [('{outcome="No failures"}', 0)]),
-                check("Excess wait · selected range", [("{}", 0)]),
+                check("Excess wait", [("{}", 0)]),
             ],
         ),
         test(
@@ -191,7 +221,11 @@ tests.append(
         "all panel expressions accept an empty datasource",
         [],
         [
-            check(title, [('{incident="No samples"}', 3)] if title == "Incident history" else [], ref=i)
+            check(
+                title,
+                [('{incident="No samples"}', 3)] if title == "Incident history" else [],
+                ref=i,
+            )
             for title, panel in panels.items()
             for i, _ in enumerate(panel.get("targets", []))
         ],
