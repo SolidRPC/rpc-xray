@@ -6,7 +6,7 @@
     "rpc-xray"
   ],
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "editable": true,
   "graphTooltip": 1,
   "time": {
@@ -143,66 +143,6 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Requests observed",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
-          "legendFormat": "Requests observed",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#b9a4ff"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 2,
-      "gridPos": {
-        "x": 0,
-        "y": 1,
-        "w": 4,
-        "h": 3
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
       "type": "gauge",
       "title": "Provider success",
       "description": "Traffic-weighted success over five minutes. Green meets the success target. Amber is below target. Red exceeds ten times the error budget.",
@@ -262,14 +202,17 @@
           "values": false
         },
         "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "showThresholdMarkers": true,
+        "text": {
+          "valueSize": 20
+        }
       },
       "id": 3,
       "gridPos": {
-        "x": 4,
+        "x": 0,
         "y": 1,
         "w": 4,
-        "h": 6
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -315,16 +258,16 @@
     },
     {
       "type": "stat",
-      "title": "Error rate \u00b7 5m",
-      "description": "Provider failures divided by all application calls over five minutes. Caller rejections are excluded from failures.",
+      "title": "Range p95 latency",
+      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[5m])) or (0 * sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])))) / (sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])) > 0)",
-          "legendFormat": "Error rate \u00b7 5m",
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
+          "legendFormat": "Range p95 latency",
           "refId": "A",
           "instant": true,
           "range": false
@@ -334,7 +277,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_warning) count_values(\"band_1_warning\", vector((1 - $target_success) + 1e-12)) * on () group_left(band_2_critical) count_values(\"band_2_critical\", vector(10 * (1 - $target_success) + 1e-12))) and on () (sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])) > 0)",
+          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector($target_p95 + 1e-12))) and on () (histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__range]))) >= 0)",
           "legendFormat": "",
           "refId": "B",
           "instant": true,
@@ -344,13 +287,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "s",
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
-          "decimals": 3,
-          "noValue": "No traffic",
+          "decimals": 2,
+          "noValue": "No timed traffic",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -381,12 +324,12 @@
         },
         "wideLayout": true
       },
-      "id": 28,
+      "id": 20,
       "gridPos": {
-        "x": 8,
+        "x": 4,
         "y": 1,
         "w": 4,
-        "h": 6
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -408,20 +351,11 @@
                 }
               },
               {
-                "fieldName": "band_1_warning",
+                "fieldName": "band_1_slow",
                 "handlerKey": "threshold1",
                 "handlerArguments": {
                   "threshold": {
                     "color": "#f5a524"
-                  }
-                }
-              },
-              {
-                "fieldName": "band_2_critical",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "#e5484d"
                   }
                 }
               }
@@ -429,6 +363,279 @@
           }
         }
       ]
+    },
+    {
+      "type": "stat",
+      "title": "App metrics",
+      "description": "Prometheus scrape health across the selected app jobs. Independent of provider and chain selection.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum(up{job=~\"$app_job\"})/count(up{job=~\"$app_job\"})) * on () group_left(reachable) count_values(\"reachable\", sum(up{job=~\"$app_job\"})) * on () group_left(total) count_values(\"total\", count(up{job=~\"$app_job\"}))",
+          "legendFormat": "{{reachable}} / {{total}} reachable",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN"
+                },
+                "1": {
+                  "text": "UP"
+                }
+              }
+            }
+          ],
+          "decimals": 0,
+          "noValue": "No targets",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#747c89",
+                "value": null
+              },
+              {
+                "color": "#e5484d",
+                "value": 0
+              },
+              {
+                "color": "#f5a524",
+                "value": 1e-06
+              },
+              {
+                "color": "#30a46c",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24,
+          "titleSize": 12
+        },
+        "wideLayout": false
+      },
+      "id": 29,
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "RPC calls/s \u00b7 5m",
+      "description": "Mean application call rate over the last five minutes. Each batch member counts as a call.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m]))",
+          "legendFormat": "RPC calls/s \u00b7 5m",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#a9cddd"
+          },
+          "mappings": [],
+          "decimals": 2,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 40,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Requests observed",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
+          "legendFormat": "Requests observed",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b9a4ff"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "App block reads \u00b7 5m",
+      "description": "Estimated application calls to eth_blockNumber and eth_getBlockByNumber, including historical lookups. Background probes use a separate counter.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\",method=~\"eth_blockNumber|eth_getBlockByNumber\"}[5m])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])))",
+          "legendFormat": "App block reads \u00b7 5m",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#a9cddd"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 30,
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
     },
     {
       "type": "timeseries",
@@ -522,10 +729,10 @@
       },
       "id": 16,
       "gridPos": {
-        "x": 12,
-        "y": 1,
-        "w": 7,
-        "h": 6
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -534,17 +741,28 @@
     },
     {
       "type": "timeseries",
-      "title": "Chain block rate",
-      "description": "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
+      "title": "Response latency \u00b7 p95",
+      "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the configured target.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$chain\"}",
-          "legendFormat": "{{chain}}",
+          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__rate_interval])))",
+          "legendFormat": "{{provider}}",
           "refId": "A",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "vector($target_p95) and on () count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
+          "legendFormat": "Target",
+          "refId": "B",
           "instant": false,
           "range": true
         }
@@ -552,11 +770,11 @@
       "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix: blocks/s",
+          "unit": "s",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 13,
+            "fillOpacity": 9,
             "showPoints": "never",
             "spanNulls": false,
             "stacking": {
@@ -568,7 +786,37 @@
           },
           "min": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#747c89"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -581,72 +829,12 @@
           "sort": "desc"
         }
       },
-      "id": 26,
+      "id": 7,
       "gridPos": {
-        "x": 19,
-        "y": 1,
-        "w": 5,
-        "h": 6
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Range p95 latency",
-      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Range p95 latency",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#b9a4ff"
-          },
-          "mappings": [],
-          "decimals": 2,
-          "noValue": "No timed traffic"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 20,
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 4,
-        "h": 3
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -751,9 +939,9 @@
       "id": 6,
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 12,
         "w": 12,
-        "h": 8
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -762,28 +950,17 @@
     },
     {
       "type": "timeseries",
-      "title": "Response latency \u00b7 p95",
-      "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the configured target.",
+      "title": "Chain block rate",
+      "description": "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$chain\", provider=~\"$provider\"}[$__rate_interval])))",
-          "legendFormat": "{{provider}}",
+          "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$chain\"}",
+          "legendFormat": "{{chain}}",
           "refId": "A",
-          "instant": false,
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "vector($target_p95) and on () count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})",
-          "legendFormat": "Target",
-          "refId": "B",
           "instant": false,
           "range": true
         }
@@ -791,11 +968,11 @@
       "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "suffix: blocks/s",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 9,
+            "fillOpacity": 13,
             "showPoints": "never",
             "spanNulls": false,
             "stacking": {
@@ -807,37 +984,7 @@
           },
           "min": 0
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Target"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#747c89"
-                }
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    8,
-                    6
-                  ]
-                }
-              },
-              {
-                "id": "custom.fillOpacity",
-                "value": 0
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "options": {
         "legend": {
@@ -850,105 +997,12 @@
           "sort": "desc"
         }
       },
-      "id": 7,
+      "id": 26,
       "gridPos": {
         "x": 12,
-        "y": 7,
+        "y": 12,
         "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "App metrics",
-      "description": "Prometheus scrape health across the selected app jobs. Independent of provider and chain selection.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "(sum(up{job=~\"$app_job\"})/count(up{job=~\"$app_job\"})) * on () group_left(reachable) count_values(\"reachable\", sum(up{job=~\"$app_job\"})) * on () group_left(total) count_values(\"total\", count(up{job=~\"$app_job\"}))",
-          "legendFormat": "{{reachable}} / {{total}} reachable",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN"
-                },
-                "1": {
-                  "text": "UP"
-                }
-              }
-            }
-          ],
-          "decimals": 0,
-          "noValue": "No targets",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#747c89",
-                "value": null
-              },
-              {
-                "color": "#e5484d",
-                "value": 0
-              },
-              {
-                "color": "#f5a524",
-                "value": 1e-06
-              },
-              {
-                "color": "#30a46c",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 22,
-          "titleSize": 12
-        },
-        "wideLayout": true
-      },
-      "id": 29,
-      "gridPos": {
-        "x": 0,
-        "y": 15,
-        "w": 4,
-        "h": 3
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -1064,9 +1118,9 @@
       },
       "id": 31,
       "gridPos": {
-        "x": 4,
-        "y": 15,
-        "w": 8,
+        "x": 0,
+        "y": 19,
+        "w": 10,
         "h": 6
       },
       "datasource": {
@@ -1215,70 +1269,10 @@
       },
       "id": 32,
       "gridPos": {
-        "x": 12,
-        "y": 15,
-        "w": 12,
+        "x": 10,
+        "y": 19,
+        "w": 14,
         "h": 6
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "App block reads \u00b7 5m",
-      "description": "Estimated application calls to eth_blockNumber and eth_getBlockByNumber, including historical lookups. Background probes use a separate counter.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\",method=~\"eth_blockNumber|eth_getBlockByNumber\"}[5m])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])))",
-          "legendFormat": "App block reads \u00b7 5m",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#a9cddd"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 30,
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 4,
-        "h": 3
       },
       "datasource": {
         "type": "prometheus",
@@ -1472,7 +1466,7 @@
       "id": 33,
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 25,
         "w": 24,
         "h": 5
       },
@@ -1489,9 +1483,221 @@
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 30,
         "w": 24,
         "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Error rate \u00b7 5m",
+      "description": "Provider failures divided by all application calls over five minutes. Caller rejections are excluded from failures.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[5m])) or (0 * sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])))) / (sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])) > 0)",
+          "legendFormat": "Error rate \u00b7 5m",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_warning) count_values(\"band_1_warning\", vector((1 - $target_success) + 1e-12)) * on () group_left(band_2_critical) count_values(\"band_2_critical\", vector(10 * (1 - $target_success) + 1e-12))) and on () (sum(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])) > 0)",
+          "legendFormat": "",
+          "refId": "B",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "decimals": 3,
+          "noValue": "No traffic",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#747c89",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 28,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "transformations": [
+        {
+          "id": "configFromData",
+          "options": {
+            "configRefId": "B",
+            "mappings": [
+              {
+                "fieldName": "band_0_base",
+                "handlerKey": "threshold1",
+                "handlerArguments": {
+                  "threshold": {
+                    "color": "#30a46c"
+                  }
+                }
+              },
+              {
+                "fieldName": "band_1_warning",
+                "handlerKey": "threshold1",
+                "handlerArguments": {
+                  "threshold": {
+                    "color": "#f5a524"
+                  }
+                }
+              },
+              {
+                "fieldName": "band_2_critical",
+                "handlerKey": "threshold1",
+                "handlerArguments": {
+                  "threshold": {
+                    "color": "#e5484d"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Over error budget",
+      "description": "Number of active chain/provider pairs whose five-minute provider error percentage exceeds the configured budget.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(((sum by (chain,provider)(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[5m])) or (0 * sum by (chain,provider)(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])))) / (sum by (chain,provider)(rate(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[5m])) > 0)) > bool (1 - $target_success))",
+          "legendFormat": "Over error budget",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#747c89"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "No traffic"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Over error budget"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#747c89",
+                      "value": null
+                    },
+                    {
+                      "color": "#30a46c",
+                      "value": 0
+                    },
+                    {
+                      "color": "#f5a524",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 41,
+      "gridPos": {
+        "x": 4,
+        "y": 31,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -1520,44 +1726,13 @@
           "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#e8b68e"
+            "fixedColor": "#c4cbd6"
           },
           "mappings": [],
           "decimals": 0,
           "noValue": "Unmeasured"
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Provider failures"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "#30a46c",
-                      "value": null
-                    },
-                    {
-                      "color": "#e5484d",
-                      "value": 1
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "options": {
         "reduceOptions": {
@@ -1579,10 +1754,70 @@
       },
       "id": 4,
       "gridPos": {
-        "x": 0,
-        "y": 27,
+        "x": 8,
+        "y": 31,
         "w": 4,
-        "h": 3
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Caller errors",
+      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=\"caller_error\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
+          "legendFormat": "Caller errors",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#97b4cf"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -1639,10 +1874,70 @@
       },
       "id": 18,
       "gridPos": {
-        "x": 4,
-        "y": 27,
+        "x": 16,
+        "y": 31,
         "w": 4,
-        "h": 3
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Estimated loss",
+      "description": "Estimated failures multiplied by each reporting instance\u2019s configured value per request. Only configured instances contribute.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum((sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))) * on(job,instance) rpc_xray_value_per_request_usd)",
+          "legendFormat": "Estimated loss",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#c4cbd6"
+          },
+          "mappings": [],
+          "decimals": 2,
+          "noValue": "Value unset"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 19,
+      "gridPos": {
+        "x": 20,
+        "y": 31,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -1728,10 +2023,10 @@
       },
       "id": 14,
       "gridPos": {
-        "x": 8,
-        "y": 27,
-        "w": 7,
-        "h": 6
+        "x": 0,
+        "y": 35,
+        "w": 10,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -1789,130 +2084,10 @@
       },
       "id": 17,
       "gridPos": {
-        "x": 15,
-        "y": 27,
-        "w": 9,
-        "h": 6
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Caller errors",
-      "description": "Current counters from the selected running exporters. Includes the first observation. Each exporter restarts its counters at zero. The time picker sets the evaluation endpoint.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "(sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=\"caller_error\"}) or (0 * sum(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"})))",
-          "legendFormat": "Caller errors",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#97b4cf"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 5,
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 4,
-        "h": 3
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Estimated loss",
-      "description": "Estimated failures multiplied by each reporting instance\u2019s configured value per request. Only configured instances contribute.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum((sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}[$__range])))) * on(job,instance) rpc_xray_value_per_request_usd)",
-          "legendFormat": "Estimated loss",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#c4cbd6"
-          },
-          "mappings": [],
-          "decimals": 2,
-          "noValue": "Value unset"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 19,
-      "gridPos": {
-        "x": 4,
-        "y": 30,
-        "w": 4,
-        "h": 3
+        "x": 10,
+        "y": 35,
+        "w": 14,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -1971,7 +2146,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 42,
         "w": 12,
         "h": 7
       },
@@ -2107,7 +2282,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 42,
         "w": 12,
         "h": 7
       },
@@ -2274,7 +2449,7 @@
       "id": 36,
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 49,
         "w": 15,
         "h": 7
       },
@@ -2423,7 +2598,7 @@
       "id": 37,
       "gridPos": {
         "x": 15,
-        "y": 40,
+        "y": 49,
         "w": 9,
         "h": 7
       },
@@ -2440,9 +2615,91 @@
       "id": 27,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 56,
         "w": 24,
         "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Incident status",
+      "description": "Firing takes precedence over pending. Quiet requires both selected request telemetry and an incident rule evaluation.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(2 + 0 * count(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"})) or (1 + 0 * count(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"})) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any)) or (3 + 0 * count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}))",
+          "legendFormat": "Incident status",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#747c89"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Quiet",
+                  "color": "#30a46c"
+                },
+                "1": {
+                  "text": "Pending",
+                  "color": "#f5a524"
+                },
+                "2": {
+                  "text": "Firing",
+                  "color": "#e5484d"
+                },
+                "3": {
+                  "text": "Awaiting rules",
+                  "color": "#747c89"
+                }
+              }
+            }
+          ],
+          "decimals": 0,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 42,
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 8,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -2496,8 +2753,12 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#30a46c",
+                      "color": "#747c89",
                       "value": null
+                    },
+                    {
+                      "color": "#30a46c",
+                      "value": 0
                     },
                     {
                       "color": "#e5484d",
@@ -2530,10 +2791,105 @@
       },
       "id": 9,
       "gridPos": {
-        "x": 0,
-        "y": 48,
+        "x": 8,
+        "y": 57,
         "w": 4,
-        "h": 3
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pending incidents",
+      "description": "Rules waiting for their configured hold time.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
+          "legendFormat": "Pending incidents",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#c4cbd6"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Unmeasured"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pending incidents"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#747c89",
+                      "value": null
+                    },
+                    {
+                      "color": "#30a46c",
+                      "value": 0
+                    },
+                    {
+                      "color": "#f5a524",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 57,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -2568,7 +2924,42 @@
           "decimals": 0,
           "noValue": "Head unmeasured"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head age"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#747c89",
+                      "value": null
+                    },
+                    {
+                      "color": "#30a46c",
+                      "value": 0
+                    },
+                    {
+                      "color": "#e5484d",
+                      "value": 180.000001
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -2590,10 +2981,70 @@
       },
       "id": 11,
       "gridPos": {
-        "x": 4,
-        "y": 48,
+        "x": 16,
+        "y": 57,
         "w": 4,
-        "h": 3
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Head lag (blocks)",
+      "description": "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(rpc_xray_head_lag_blocks{chain=~\"$chain\", provider=~\"$provider\"} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
+          "legendFormat": "Head lag (blocks)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#a9cddd"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Needs two heads"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 20,
+        "y": 57,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -2663,130 +3114,10 @@
       },
       "id": 13,
       "gridPos": {
-        "x": 8,
-        "y": 48,
-        "w": 16,
-        "h": 6
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Pending incidents",
-      "description": "Rules waiting for their configured hold time.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "count(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$chain\", provider=~\"$provider\"}) or (0 * (count(rpc_xray_requests_total{chain=~\"$chain\", provider=~\"$provider\"}) and on () rpc_xray:incident_any))",
-          "legendFormat": "Pending incidents",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#c4cbd6"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 10,
-      "gridPos": {
         "x": 0,
-        "y": 51,
-        "w": 4,
-        "h": 3
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Head lag (blocks)",
-      "description": "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "max(rpc_xray_head_lag_blocks{chain=~\"$chain\", provider=~\"$provider\"} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
-          "legendFormat": "Head lag (blocks)",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#a9cddd"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Needs two heads"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
-      },
-      "id": 12,
-      "gridPos": {
-        "x": 4,
-        "y": 51,
-        "w": 4,
-        "h": 3
+        "y": 61,
+        "w": 24,
+        "h": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -2886,7 +3217,7 @@
       "id": 38,
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 67,
         "w": 12,
         "h": 7
       },
@@ -2988,7 +3319,7 @@
       "id": 39,
       "gridPos": {
         "x": 12,
-        "y": 54,
+        "y": 67,
         "w": 12,
         "h": 7
       },
@@ -3005,9 +3336,178 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 74,
         "w": 24,
         "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Weekly failure trend",
+      "description": "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require at least 99% sample coverage.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sgn(round((sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)) - round((sum_over_time(rpc_xray:failed_requests:rate5m_total[7d] offset 7d) * 300) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d] offset 7d) >= 1996)))",
+          "legendFormat": "Weekly failure trend",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#747c89"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Fewer failures",
+                  "color": "#30a46c"
+                },
+                "0": {
+                  "text": "Unchanged",
+                  "color": "#747c89"
+                },
+                "1": {
+                  "text": "More failures",
+                  "color": "#f5a524"
+                }
+              }
+            }
+          ],
+          "decimals": 0,
+          "noValue": "Need two weeks"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 43,
+      "gridPos": {
+        "x": 0,
+        "y": 75,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Incident minutes (7d)",
+      "description": "Fleet-wide time with a firing incident, in five-minute samples.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rpc_xray:incident_minutes:7d",
+          "legendFormat": "Incident minutes (7d)",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#c4cbd6"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "Collecting history"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Incident minutes (7d)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#747c89",
+                      "value": null
+                    },
+                    {
+                      "color": "#f5a524",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "text": {
+          "valueSize": 24
+        },
+        "wideLayout": true
+      },
+      "id": 24,
+      "gridPos": {
+        "x": 4,
+        "y": 75,
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -3075,9 +3575,9 @@
       },
       "id": 22,
       "gridPos": {
-        "x": 0,
-        "y": 62,
-        "w": 10,
+        "x": 8,
+        "y": 75,
+        "w": 8,
         "h": 4
       },
       "datasource": {
@@ -3146,9 +3646,9 @@
       },
       "id": 23,
       "gridPos": {
-        "x": 10,
-        "y": 62,
-        "w": 10,
+        "x": 16,
+        "y": 75,
+        "w": 8,
         "h": 4
       },
       "datasource": {
@@ -3157,9 +3657,125 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Incident minutes (7d)",
-      "description": "Fleet-wide time with a firing incident, in five-minute samples.",
+      "type": "timeseries",
+      "title": "Weekly failure comparison",
+      "description": "Rolling seven-day failure estimates across the fleet at each point in the selected time range. Both lines require a complete week of samples.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)",
+          "legendFormat": "Trailing week",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(sum_over_time(rpc_xray:failed_requests:rate5m_total[7d] offset 7d) * 300) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d] offset 7d) >= 1996)",
+          "legendFormat": "Previous week",
+          "refId": "B",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trailing week"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8eaff5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Previous week"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#747c89"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 44,
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Incident minutes over time",
+      "description": "Rolling fleet-wide minutes with at least one firing incident over the trailing seven days. Simultaneous incidents count once.",
       "targets": [
         {
           "datasource": {
@@ -3167,49 +3783,66 @@
             "uid": "${datasource}"
           },
           "expr": "rpc_xray:incident_minutes:7d",
-          "legendFormat": "Incident minutes (7d)",
+          "legendFormat": "Trailing seven days",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "instant": false,
+          "range": true
         }
       ],
+      "transformations": [],
       "fieldConfig": {
         "defaults": {
           "unit": "m",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 13,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
           },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "Collecting history"
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trailing seven days"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e8b68e"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "text": {
-          "valueSize": 24
-        },
-        "wideLayout": true
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "id": 24,
+      "id": 45,
       "gridPos": {
-        "x": 20,
-        "y": 62,
-        "w": 4,
-        "h": 4
+        "x": 12,
+        "y": 79,
+        "w": 12,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",

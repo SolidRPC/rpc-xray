@@ -1,8 +1,34 @@
+from itertools import groupby
 import json
 from pathlib import Path
 
 dashboard = json.loads(Path(__file__).with_name("rpc-xray.json").read_text())
 panels = {panel["title"]: panel for panel in dashboard["panels"]}
+
+
+sections = [
+    list(group)
+    for is_row, group in groupby(dashboard["panels"], key=lambda p: p["type"] == "row")
+    if not is_row
+]
+assert len(sections) == 4
+for section in sections:
+    first_y = section[0]["gridPos"]["y"]
+    strip = [p for p in section if p["gridPos"]["y"] == first_y]
+    assert all(p["type"] in {"stat", "gauge"} for p in strip)
+    assert len({p["gridPos"]["h"] for p in strip}) == 1
+    covered = [
+        x
+        for p in strip
+        for x in range(p["gridPos"]["x"], p["gridPos"]["x"] + p["gridPos"]["w"])
+    ]
+    assert sorted(covered) == list(range(24))
+    below = section[len(strip) :]
+    assert below and all(
+        p["gridPos"]["y"] >= first_y + strip[0]["gridPos"]["h"]
+        and p["type"] not in {"stat", "gauge"}
+        for p in below
+    )
 
 
 def check(title, values, *, ref=0, chain=".*", provider=".*"):
@@ -75,6 +101,7 @@ tests = [
         [
             check("Provider failures", scalar(0)),
             check("Firing incidents", scalar(0)),
+            check("Incident status", scalar(0)),
             check("Head lag (blocks)", []),
             check("Head age", []),
             check("Estimated loss", []),
@@ -87,6 +114,7 @@ tests = [
         [
             check("Firing incidents", []),
             check("Pending incidents", []),
+            check("Incident status", scalar(3)),
             check("Incident history", [('{incident="Awaiting rules"}', 2)]),
         ],
     ),
@@ -166,6 +194,7 @@ tests = [
         ],
         [
             check("Firing incidents", scalar(2)),
+            check("Incident status", scalar(2)),
             check(
                 "Incident history",
                 [
@@ -228,6 +257,7 @@ tests.extend(
             ],
             [
                 check("Error rate · 5m", scalar(0.05)),
+                check("Over error budget", scalar(1)),
                 check("Provider success", scalar(0.95)),
                 check(
                     "Provider traffic now",
@@ -254,7 +284,11 @@ tests.extend(
         test(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
-            [check("Error rate · 5m", []), check("Provider success", [])],
+            [
+                check("Error rate · 5m", []),
+                check("Provider success", []),
+                check("Over error budget", []),
+            ],
         ),
         test(
             "scrape health includes unreachable configured targets and excludes other jobs",
@@ -277,6 +311,50 @@ tests.extend(
         ),
     ]
 )
+pending_alert = {
+    "series": 'ALERTS{alertname="RpcXraySlow",alertstate="pending",rpc_xray="incident",chain="ethereum",provider="west.test"}',
+    "values": "1x20",
+}
+tests.append(
+    test(
+        "pending incident is visible before it fires",
+        [ok, pending_alert],
+        [check("Incident status", scalar(1))],
+    )
+)
+tests.append(
+    test(
+        "firing takes precedence over another pending rule",
+        [
+            ok,
+            pending_alert,
+            {
+                "series": 'ALERTS{alertname="RpcXrayStale",alertstate="firing",rpc_xray="incident",chain="ethereum",provider="west.test"}',
+                "values": "1x20",
+            },
+        ],
+        [check("Incident status", scalar(2))],
+    )
+)
+for label, values, expected in [
+    ("more", "0x2016 1x2015", scalar(1)),
+    ("fewer", "1x2016 0x2015", scalar(-1)),
+    ("unchanged", "0x4032", scalar(0)),
+    ("incomplete", "_x2016 1x2015", []),
+]:
+    query = check("Weekly failure trend", expected)
+    query["eval_time"] = "14d"
+    tests.append(
+        {
+            "name": "weekly trend: " + label,
+            "interval": "5m",
+            "input_series": [
+                {"series": "rpc_xray:failed_requests:rate5m_total", "values": values}
+            ],
+            "promql_expr_test": [query],
+        }
+    )
+
 tests.append(
     test(
         "all panel expressions accept an empty datasource",

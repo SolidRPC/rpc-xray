@@ -4,7 +4,7 @@
 
 Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
 
-![RPC performance in Grafana shows provider success falling to 92.49%, the Ethereum block rate and a p95 latency spike on the archive endpoint](assets/dashboard.png)
+![RPC performance in Grafana shows provider success falling to 92.49%, a reachable app metrics endpoint and a p95 latency spike on the archive endpoint](assets/dashboard.png)
 
 In this simulated Ethereum workload, `eth_getLogs` traffic rose around 10:25 UTC. The archive endpoint’s p95 response time peaked at 1.37 seconds. The primary stayed near 100 ms, below the 300 ms target.
 
@@ -170,21 +170,23 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-**RPC performance.** The success gauge and error percentage use the same five minutes of application calls, weighted by traffic across the selected endpoints. A valid caller rejection counts as a successful provider response. Green meets your success target, amber misses it, and red means the error rate exceeds ten times the allowed percentage. The one-hour success trend shows each endpoint separately. **Requests observed** is the current total from running SDK processes and resets when they restart.
+Each section opens with a row of status cards. Start there, then use the charts and tables underneath to investigate. [Preview the four status rows](assets/section-status.png).
+
+**RPC performance.** The success gauge here and the percentage in **RPC errors and issues** use the same five minutes of application calls, weighted by traffic across the selected endpoints. A valid caller rejection counts as a successful provider response. Green meets your success target, amber misses it, and red means the error rate exceeds ten times the allowed percentage. The one-hour success trend shows each endpoint separately. **Requests observed** is the current total from running SDK processes and resets when they restart.
 
 **Provider traffic now** ranks endpoints by calls per second. Share uses all traffic on the selected chains, so you can filter to one provider and still see its contribution. In this simulated incident, the archive endpoint carried 64.70% of traffic. Select a chain in **Network performance** to filter the dashboard.
 
-![Provider traffic and block activity for two simulated Ethereum endpoints](assets/provider-traffic.png)
+![Provider traffic share, observed head heights and network performance for two simulated Ethereum endpoints](assets/provider-traffic.png)
 
 **App metrics** shows how many Prometheus targets in **App scrape jobs** are reachable. The default job pattern `rpc-xray.*` covers the bundled configurations. Enter your scrape job if you use another name. **App block reads** counts application calls to `eth_blockNumber` and `eth_getBlockByNumber`, including historical block reads. **Latest head and probes** shows observed height, time since the head last advanced, and the separate probe rate. **Chain block rate** measures the fastest observed head growth per selected chain over ten minutes across all providers.
 
-**RPC errors and issues.** The archive endpoint failed 11.60% of its calls in the five minutes pictured below. The primary recorded zero failures in the same window. Use the provider and method tables to see volume, failure counts and percentages together. The HTTP chart reports the exact status code observed by the SDK. One batch returns one HTTP response. A JSON-RPC error inside an HTTP 200 appears under both `HTTP 200` and its RPC outcome. A timeout before headers has a call outcome only. Older SDKs have no HTTP status series.
+**RPC errors and issues.** The error percentage and the number of endpoints over budget describe the last five minutes. **Provider failures** and **Caller errors** show counters since each running exporter started. The archive endpoint failed 11.60% of its calls in the five minutes pictured below. The primary recorded zero failures in the same window. Use the provider and method tables to see volume, failure counts and percentages together. The HTTP chart reports the exact status code observed by the SDK. One batch returns one HTTP response. A JSON-RPC error inside an HTTP 200 appears under both `HTTP 200` and its RPC outcome. A timeout before headers has a call outcome only. Older SDKs have no HTTP status series.
 
 ![The archive endpoint leads failures, with errors by RPC method and HTTP 200, 429, 502 and 503 response rates](assets/provider-failures.png)
 
-**Incidents.** Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
+**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
-**Fleet history** covers every chain and provider in the selected datasource. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
+**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have at least 99% sample coverage. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
 
 ## What it does to your requests
 

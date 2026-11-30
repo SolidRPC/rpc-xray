@@ -87,6 +87,19 @@ def stat(
     }
 
 
+def status_tile(panel, states):
+    panel["fieldConfig"]["defaults"]["mappings"] = [
+        {
+            "type": "value",
+            "options": {
+                str(value): {"text": label, "color": color}
+                for value, (label, color) in states.items()
+            },
+        }
+    ]
+    panel["options"]["colorMode"] = "background"
+
+
 def series(
     title,
     description,
@@ -184,7 +197,6 @@ def kpi(
     help_text,
     digits=None,
     empty="Unmeasured",
-    height=3,
 ):
     add(
         panel_id,
@@ -200,7 +212,7 @@ def kpi(
         x,
         y,
         w,
-        height,
+        4,
     )
 
 
@@ -234,7 +246,9 @@ def error_ratio(labels=""):
     return f"{failures(labels)} / ({grouped(TRAFFIC, labels)} > 0)"
 
 
-def target_bands(panel, bands):
+def target_bands(panel, bands, *, measured=None):
+    if measured is None:
+        measured = f"({grouped(TRAFFIC, '')} > 0)"
     config = "vector(1)"
     mappings = []
     for index, (name, formula, color) in enumerate(bands):
@@ -255,9 +269,7 @@ def target_bands(panel, bands):
     }
     panel["targets"].append(
         {
-            **target(
-                f"({config}) and on () ({grouped(TRAFFIC, '')} > 0)", "", "B", True
-            ),
+            **target(f"({config}) and on () {measured}", "", "B", True),
             "format": "table",
         }
     )
@@ -362,7 +374,7 @@ def table(
 
 row(8, "RPC performance", 0)
 
-kpi(2, "Requests observed", total, "locale", 0, 1, 4, "#b9a4ff", observed, 0)
+kpi(2, "Requests observed", total, "locale", 16, 1, 4, "#b9a4ff", observed, 0)
 
 add(
     3,
@@ -386,12 +398,13 @@ add(
             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
             "showThresholdLabels": False,
             "showThresholdMarkers": True,
+            "text": {"valueSize": 20},
         },
     },
-    4,
+    0,
     1,
     4,
-    6,
+    4,
 )
 
 budget = "(1 - $target_success)"
@@ -402,29 +415,6 @@ target_bands(
         ("base", "0", RED),
         ("warning", f"scalar({success_floor})", AMBER),
         ("target", "$target_success", GREEN),
-    ],
-)
-
-kpi(
-    28,
-    "Error rate · 5m",
-    error_ratio(),
-    "percentunit",
-    8,
-    1,
-    4,
-    NEUTRAL,
-    "Provider failures divided by all application calls over five minutes. Caller rejections are excluded from failures.",
-    3,
-    "No traffic",
-    height=6,
-)
-target_bands(
-    panels[-1],
-    [
-        ("base", "0", GREEN),
-        ("warning", f"{budget} + 1e-12", AMBER),
-        ("critical", f"10 * {budget} + 1e-12", RED),
     ],
 )
 
@@ -442,10 +432,10 @@ add(
         fill=6,
         maximum=1,
     ),
+    0,
+    5,
     12,
-    1,
     7,
-    6,
 )
 
 plot(
@@ -454,10 +444,10 @@ plot(
     'rpc_xray:chain_blocks_per_second{chain=~"$chain"}',
     "{{chain}}",
     "suffix: blocks/s",
-    19,
-    1,
-    5,
-    6,
+    12,
+    12,
+    12,
+    7,
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
 )
 
@@ -470,9 +460,9 @@ plot(
     "{{method}}",
     "reqps",
     0,
-    7,
     12,
-    8,
+    12,
+    7,
     "RPC calls per second in the selected range. Batch members count separately.",
 )
 panels[-1]["fieldConfig"]["overrides"] = [
@@ -500,9 +490,9 @@ add(
         fill=9,
     ),
     12,
-    7,
+    5,
     12,
-    8,
+    7,
 )
 
 kpi(
@@ -510,13 +500,32 @@ kpi(
     "Range p95 latency",
     latency_range,
     "s",
-    0,
     4,
+    1,
     4,
     "#b9a4ff",
     "95th percentile across selected HTTP exchanges during the dashboard time range.",
     2,
     "No timed traffic",
+)
+
+target_bands(
+    panels[-1],
+    [("base", "0", GREEN), ("slow", "$target_p95 + 1e-12", AMBER)],
+    measured=f"({latency_range} >= 0)",
+)
+
+kpi(
+    40,
+    "RPC calls/s · 5m",
+    grouped(TRAFFIC, ""),
+    "reqps",
+    12,
+    1,
+    4,
+    "#a9cddd",
+    "Mean application call rate over the last five minutes. Each batch member counts as a call.",
+    2,
 )
 
 app_targets = 'up{job=~"$app_job"}'
@@ -528,8 +537,8 @@ kpi(
     "App metrics",
     health,
     "percentunit",
-    0,
-    15,
+    8,
+    1,
     4,
     NEUTRAL,
     "Prometheus scrape health across the selected app jobs. Independent of provider and chain selection.",
@@ -542,7 +551,9 @@ health_panel["options"].update(
     {
         "textMode": "value_and_name",
         "colorMode": "background",
-        "text": {"valueSize": 22, "titleSize": 12},
+        "text": {"valueSize": 24, "titleSize": 12},
+        "justifyMode": "center",
+        "wideLayout": False,
     }
 )
 health_panel["fieldConfig"]["defaults"].update(
@@ -571,8 +582,8 @@ kpi(
     "App block reads · 5m",
     f"{grouped(block_calls, '', 'increase')} or (0 * {grouped(TRAFFIC, '', 'increase')})",
     "locale",
-    0,
-    18,
+    20,
+    1,
     4,
     "#a9cddd",
     "Estimated application calls to eth_blockNumber and eth_getBlockByNumber, including historical lookups. Background probes use a separate counter.",
@@ -595,9 +606,9 @@ table(
             2,
         ),
     ],
-    4,
-    15,
-    8,
+    0,
+    19,
+    10,
     6,
     "Calls/s",
 )
@@ -628,9 +639,9 @@ table(
             2,
         ),
     ],
-    12,
-    15,
-    12,
+    10,
+    19,
+    14,
     6,
     "Head age",
 )
@@ -658,22 +669,58 @@ table(
         ),
     ],
     0,
-    21,
+    25,
     24,
     5,
     "Calls/s",
     drill_chain=True,
 )
 
-row(15, "RPC errors and issues", 26)
+row(15, "RPC errors and issues", 30)
 
-kpi(4, "Provider failures", failed, "locale", 0, 27, 4, "#e8b68e", observed, 0)
+kpi(
+    28,
+    "Error rate · 5m",
+    error_ratio(),
+    "percentunit",
+    0,
+    31,
+    4,
+    NEUTRAL,
+    "Provider failures divided by all application calls over five minutes. Caller rejections are excluded from failures.",
+    3,
+    "No traffic",
+)
+target_bands(
+    panels[-1],
+    [
+        ("base", "0", GREEN),
+        ("warning", f"{budget} + 1e-12", AMBER),
+        ("critical", f"10 * {budget} + 1e-12", RED),
+    ],
+)
 
+endpoint_errors = error_ratio("chain,provider")
+kpi(
+    41,
+    "Over error budget",
+    f"sum(({endpoint_errors}) > bool {budget})",
+    "short",
+    4,
+    31,
+    4,
+    NEUTRAL,
+    "Number of active chain/provider pairs whose five-minute provider error percentage exceeds the configured budget.",
+    0,
+    "No traffic",
+)
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Provider failures", [(GREEN, None), (RED, 1)])
+    threshold_override("Over error budget", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
 ]
 
-kpi(5, "Caller errors", caller, "locale", 0, 30, 4, "#97b4cf", observed, 0)
+kpi(4, "Provider failures", failed, "locale", 8, 31, 4, "#c4cbd6", observed, 0)
+
+kpi(5, "Caller errors", caller, "locale", 12, 31, 4, "#97b4cf", observed, 0)
 
 window_total = f"sum(increase({TRAFFIC}[$__range]))"
 
@@ -682,8 +729,8 @@ kpi(
     "Excess wait",
     f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
     "s",
-    4,
-    27,
+    16,
+    31,
     4,
     "#a9cddd",
     "Estimated cumulative time spent above one second per exchange.",
@@ -697,8 +744,8 @@ kpi(
     "Estimated loss",
     cost,
     "currencyUSD",
-    4,
-    30,
+    20,
+    31,
     4,
     "#c4cbd6",
     "Estimated failures multiplied by each reporting instance’s configured value per request. Only configured instances contribute.",
@@ -737,10 +784,10 @@ add(
             "valueMode": "text",
         },
     },
-    8,
-    27,
+    0,
+    35,
+    10,
     7,
-    6,
 )
 
 plot(
@@ -749,10 +796,10 @@ plot(
     f'sum by (outcome) (rate(rpc_xray_requests_total{{{SEL}, {FAILED}}}[{rate_window}])) or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "No failures", "__name__", ".*")',
     "{{outcome}}",
     "reqps",
-    15,
-    27,
-    9,
-    6,
+    10,
+    35,
+    14,
+    7,
     "Estimated provider failures per second. Refer to observed errors for first events.",
 )
 
@@ -763,7 +810,7 @@ plot(
     "{{provider}}",
     "percentunit",
     0,
-    33,
+    42,
     12,
     7,
     "Fraction of calls that failed for each provider over five minutes, weighted by its own traffic.",
@@ -777,7 +824,7 @@ plot(
     "HTTP {{status_code}}",
     "reqps",
     12,
-    33,
+    42,
     12,
     7,
     "Actual HTTP responses per second. One response per observed exchange, including batches. Errors inside HTTP 200 retain status 200. Requires an SDK with HTTP status instrumentation.",
@@ -817,7 +864,7 @@ table(
         (None, leading, "short", 0),
     ],
     0,
-    40,
+    49,
     15,
     7,
     "Failed calls",
@@ -834,28 +881,52 @@ table(
         ("Error %", error_ratio("method"), "percentunit", 3),
     ],
     15,
-    40,
+    49,
     9,
     7,
     "Failed calls",
 )
 
-row(27, "Incidents", 47)
+row(27, "Incidents", 56)
+
+incident_status = f"(2 + 0 * count({live_alerts})) or (1 + 0 * count({pending})) or (0 * {monitored}) or (3 + 0 * {signal})"
+kpi(
+    42,
+    "Incident status",
+    incident_status,
+    "short",
+    0,
+    57,
+    8,
+    NEUTRAL,
+    "Firing takes precedence over pending. Quiet requires both selected request telemetry and an incident rule evaluation.",
+    0,
+    "No samples",
+)
+status_tile(
+    panels[-1],
+    {
+        0: ("Quiet", GREEN),
+        1: ("Pending", AMBER),
+        2: ("Firing", RED),
+        3: ("Awaiting rules", NEUTRAL),
+    },
+)
 
 kpi(
     9,
     "Firing incidents",
     f"count({live_alerts}) or (0 * {monitored})",
     "short",
-    0,
-    48,
+    8,
+    57,
     4,
     NEUTRAL,
     "Firing incident rules matching the selected chain and provider.",
     0,
 )
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Firing incidents", [(GREEN, None), (RED, 1)])
+    threshold_override("Firing incidents", [(NEUTRAL, None), (GREEN, 0), (RED, 1)])
 ]
 
 kpi(
@@ -863,21 +934,25 @@ kpi(
     "Pending incidents",
     f"count({pending}) or (0 * {monitored})",
     "short",
-    0,
-    51,
+    12,
+    57,
     4,
     "#c4cbd6",
     "Rules waiting for their configured hold time.",
     0,
 )
 
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Pending incidents", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
+]
+
 kpi(
     11,
     "Head age",
     f"clamp_min(max(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
     "s",
-    4,
-    48,
+    16,
+    57,
     4,
     "#a9cddd",
     "Age of the oldest last advance among measured providers. Requires a recent head observation.",
@@ -885,13 +960,17 @@ kpi(
     "Head unmeasured",
 )
 
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Head age", [(NEUTRAL, None), (GREEN, 0), (RED, 180.000001)])
+]
+
 kpi(
     12,
     "Head lag (blocks)",
     f"max(rpc_xray_head_lag_blocks{{{SEL}}} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
     "short",
-    4,
-    51,
+    20,
+    57,
     4,
     "#a9cddd",
     "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
@@ -946,9 +1025,9 @@ add(
             "tooltip": {"mode": "single"},
         },
     },
-    8,
-    48,
-    16,
+    0,
+    61,
+    24,
     6,
 )
 
@@ -979,15 +1058,38 @@ for panel_id, name, metric, x in [
             minimum=0,
         ),
         x,
-        54,
+        67,
         12,
         7,
     )
 
-row(21, "Fleet history", 61)
+row(21, "Fleet history", 74)
 
 weekly = "sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300"
 complete_week = f"({weekly}) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)"
+
+previous_week = complete_week.replace("[7d]", "[7d] offset 7d")
+kpi(
+    43,
+    "Weekly failure trend",
+    f"sgn(round({complete_week}) - round({previous_week}))",
+    "short",
+    0,
+    75,
+    4,
+    NEUTRAL,
+    "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require at least 99% sample coverage.",
+    0,
+    "Need two weeks",
+)
+status_tile(
+    panels[-1],
+    {
+        -1: ("Fewer failures", GREEN),
+        0: ("Unchanged", NEUTRAL),
+        1: ("More failures", AMBER),
+    },
+)
 
 add(
     22,
@@ -997,7 +1099,7 @@ add(
         [
             target(weekly, "This week", "A", True),
             target(
-                complete_week.replace("[7d]", "[7d] offset 7d"),
+                previous_week,
                 "Previous week",
                 "B",
                 True,
@@ -1008,9 +1110,9 @@ add(
         base_color="#c4cbd6",
         no_value="Collecting history",
     ),
-    0,
-    62,
-    10,
+    8,
+    75,
+    8,
     4,
 )
 panels[-1]["options"]["textMode"] = "value_and_name"
@@ -1029,9 +1131,9 @@ add(
         base_color="#c4cbd6",
         no_value="Collecting history",
     ),
-    10,
-    62,
-    10,
+    16,
+    75,
+    8,
     4,
 )
 panels[-1]["options"]["textMode"] = "value_and_name"
@@ -1041,14 +1143,54 @@ kpi(
     "Incident minutes (7d)",
     "rpc_xray:incident_minutes:7d",
     "m",
-    20,
-    62,
+    4,
+    75,
     4,
     "#c4cbd6",
     "Fleet-wide time with a firing incident, in five-minute samples.",
     0,
     "Collecting history",
-    height=4,
+)
+
+
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Incident minutes (7d)", [(NEUTRAL, None), (AMBER, 1)])
+]
+
+add(
+    44,
+    series(
+        "Weekly failure comparison",
+        "Rolling seven-day failure estimates across the fleet at each point in the selected time range. Both lines require a complete week of samples.",
+        [
+            target(complete_week, "Trailing week", "A"),
+            target(previous_week, "Previous week", "B"),
+        ],
+        "locale",
+        [
+            override("Trailing week", "#8eaff5"),
+            override("Previous week", NEUTRAL, TARGET_LINE),
+        ],
+        fill=4,
+    ),
+    0,
+    79,
+    12,
+    7,
+)
+
+plot(
+    45,
+    "Incident minutes over time",
+    "rpc_xray:incident_minutes:7d",
+    "Trailing seven days",
+    "m",
+    12,
+    79,
+    12,
+    7,
+    "Rolling fleet-wide minutes with at least one firing incident over the trailing seven days. Simultaneous incidents count once.",
+    "#e8b68e",
 )
 
 
@@ -1086,7 +1228,7 @@ dashboard = {
     "description": "See every request your RPC provider failed.",
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 5,
+    "version": 6,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
