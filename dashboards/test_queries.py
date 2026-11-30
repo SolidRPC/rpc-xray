@@ -16,6 +16,10 @@ for section in sections:
     first_y = section[0]["gridPos"]["y"]
     strip = [p for p in section if p["gridPos"]["y"] == first_y]
     assert all(p["type"] in {"stat", "gauge"} for p in strip)
+    assert all(
+        "valueSize" not in p["options"].get("text", {})
+        for p in strip if p["type"] == "stat"
+    )
     assert len({p["gridPos"]["h"] for p in strip}) == 1
     covered = [
         x

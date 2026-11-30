@@ -81,7 +81,6 @@ def stat(
             "textMode": "value",
             "justifyMode": "auto",
             "orientation": "vertical",
-            "text": {"valueSize": 24},
             "wideLayout": True,
         },
     }
@@ -197,6 +196,8 @@ def kpi(
     help_text,
     digits=None,
     empty="Unmeasured",
+    *,
+    height=3,
 ):
     add(
         panel_id,
@@ -212,7 +213,7 @@ def kpi(
         x,
         y,
         w,
-        4,
+        height,
     )
 
 
@@ -374,7 +375,7 @@ def table(
 
 row(8, "RPC performance", 0)
 
-kpi(2, "Requests observed", total, "locale", 16, 1, 4, "#b9a4ff", observed, 0)
+kpi(2, "Requests observed", total, "locale", 16, 1, 4, "#b9a4ff", observed, 0, height=5)
 
 add(
     3,
@@ -398,13 +399,13 @@ add(
             "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
             "showThresholdLabels": False,
             "showThresholdMarkers": True,
-            "text": {"valueSize": 20},
+            "text": {"valueSize": 28},
         },
     },
     0,
     1,
     4,
-    4,
+    5,
 )
 
 budget = "(1 - $target_success)"
@@ -433,7 +434,7 @@ add(
         maximum=1,
     ),
     0,
-    5,
+    6,
     12,
     7,
 )
@@ -445,7 +446,7 @@ plot(
     "{{chain}}",
     "suffix: blocks/s",
     12,
-    12,
+    13,
     12,
     7,
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
@@ -460,7 +461,7 @@ plot(
     "{{method}}",
     "reqps",
     0,
-    12,
+    13,
     12,
     7,
     "RPC calls per second in the selected range. Batch members count separately.",
@@ -490,7 +491,7 @@ add(
         fill=9,
     ),
     12,
-    5,
+    6,
     12,
     7,
 )
@@ -507,6 +508,7 @@ kpi(
     "95th percentile across selected HTTP exchanges during the dashboard time range.",
     2,
     "No timed traffic",
+    height=5,
 )
 
 target_bands(
@@ -526,6 +528,7 @@ kpi(
     "#a9cddd",
     "Mean application call rate over the last five minutes. Each batch member counts as a call.",
     2,
+    height=5,
 )
 
 app_targets = 'up{job=~"$app_job"}'
@@ -544,6 +547,7 @@ kpi(
     "Prometheus scrape health across the selected app jobs. Independent of provider and chain selection.",
     0,
     "No targets",
+    height=5,
 )
 health_panel = panels[-1]
 health_panel["targets"][0]["legendFormat"] = "{{reachable}} / {{total}} reachable"
@@ -551,7 +555,7 @@ health_panel["options"].update(
     {
         "textMode": "value_and_name",
         "colorMode": "background",
-        "text": {"valueSize": 24, "titleSize": 12},
+        "text": {"titleSize": 14},
         "justifyMode": "center",
         "wideLayout": False,
     }
@@ -588,6 +592,7 @@ kpi(
     "#a9cddd",
     "Estimated application calls to eth_blockNumber and eth_getBlockByNumber, including historical lookups. Background probes use a separate counter.",
     0,
+    height=5,
 )
 
 provider_rate = grouped(TRAFFIC, "provider")
@@ -607,7 +612,7 @@ table(
         ),
     ],
     0,
-    19,
+    20,
     10,
     6,
     "Calls/s",
@@ -640,7 +645,7 @@ table(
         ),
     ],
     10,
-    19,
+    20,
     14,
     6,
     "Head age",
@@ -669,14 +674,14 @@ table(
         ),
     ],
     0,
-    25,
+    26,
     24,
     5,
     "Calls/s",
     drill_chain=True,
 )
 
-row(15, "RPC errors and issues", 30)
+row(15, "RPC errors and issues", 31)
 
 kpi(
     28,
@@ -684,7 +689,7 @@ kpi(
     error_ratio(),
     "percentunit",
     0,
-    31,
+    32,
     4,
     NEUTRAL,
     "Provider failures divided by all application calls over five minutes. Caller rejections are excluded from failures.",
@@ -707,7 +712,7 @@ kpi(
     f"sum(({endpoint_errors}) > bool {budget})",
     "short",
     4,
-    31,
+    32,
     4,
     NEUTRAL,
     "Number of active chain/provider pairs whose five-minute provider error percentage exceeds the configured budget.",
@@ -718,9 +723,9 @@ panels[-1]["fieldConfig"]["overrides"] = [
     threshold_override("Over error budget", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
 ]
 
-kpi(4, "Provider failures", failed, "locale", 8, 31, 4, "#c4cbd6", observed, 0)
+kpi(4, "Provider failures", failed, "locale", 8, 32, 4, "#c4cbd6", observed, 0)
 
-kpi(5, "Caller errors", caller, "locale", 12, 31, 4, "#97b4cf", observed, 0)
+kpi(5, "Caller errors", caller, "locale", 12, 32, 4, "#97b4cf", observed, 0)
 
 window_total = f"sum(increase({TRAFFIC}[$__range]))"
 
@@ -730,7 +735,7 @@ kpi(
     f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
     "s",
     16,
-    31,
+    32,
     4,
     "#a9cddd",
     "Estimated cumulative time spent above one second per exchange.",
@@ -745,7 +750,7 @@ kpi(
     cost,
     "currencyUSD",
     20,
-    31,
+    32,
     4,
     "#c4cbd6",
     "Estimated failures multiplied by each reporting instance’s configured value per request. Only configured instances contribute.",
@@ -1026,7 +1031,7 @@ add(
         },
     },
     0,
-    61,
+    60,
     24,
     6,
 )
@@ -1058,12 +1063,12 @@ for panel_id, name, metric, x in [
             minimum=0,
         ),
         x,
-        67,
+        66,
         12,
         7,
     )
 
-row(21, "Fleet history", 74)
+row(21, "Fleet history", 73)
 
 weekly = "sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300"
 complete_week = f"({weekly}) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)"
@@ -1075,7 +1080,7 @@ kpi(
     f"sgn(round({complete_week}) - round({previous_week}))",
     "short",
     0,
-    75,
+    74,
     4,
     NEUTRAL,
     "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require at least 99% sample coverage.",
@@ -1111,11 +1116,13 @@ add(
         no_value="Collecting history",
     ),
     8,
-    75,
+    74,
     8,
-    4,
+    3,
 )
-panels[-1]["options"]["textMode"] = "value_and_name"
+panels[-1]["options"].update(
+    {"textMode": "value_and_name", "wideLayout": False, "text": {"titleSize": 13}}
+)
 
 add(
     23,
@@ -1132,11 +1139,13 @@ add(
         no_value="Collecting history",
     ),
     16,
-    75,
+    74,
     8,
-    4,
+    3,
 )
-panels[-1]["options"]["textMode"] = "value_and_name"
+panels[-1]["options"].update(
+    {"textMode": "value_and_name", "wideLayout": False, "text": {"titleSize": 13}}
+)
 
 kpi(
     24,
@@ -1144,7 +1153,7 @@ kpi(
     "rpc_xray:incident_minutes:7d",
     "m",
     4,
-    75,
+    74,
     4,
     "#c4cbd6",
     "Fleet-wide time with a firing incident, in five-minute samples.",
@@ -1174,7 +1183,7 @@ add(
         fill=4,
     ),
     0,
-    79,
+    77,
     12,
     7,
 )
@@ -1186,7 +1195,7 @@ plot(
     "Trailing seven days",
     "m",
     12,
-    79,
+    77,
     12,
     7,
     "Rolling fleet-wide minutes with at least one firing incident over the trailing seven days. Simultaneous incidents count once.",
@@ -1228,7 +1237,7 @@ dashboard = {
     "description": "See every request your RPC provider failed.",
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 6,
+    "version": 7,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
