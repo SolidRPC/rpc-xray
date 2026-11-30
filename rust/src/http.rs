@@ -32,12 +32,15 @@ impl Xray {
         } else {
             None
         };
-        let mut pending = crate::Pending(observation);
+        let mut pending = crate::Pending {
+            observation,
+            status: 0,
+        };
         match client.execute(request).await {
             Ok(inner) => {
                 let mut response = Response {
                     inner,
-                    observation: pending.0.take(),
+                    observation: pending.observation.take(),
                     buffer: Vec::new(),
                     cap: self.options.max_body_bytes,
                 };
@@ -55,7 +58,7 @@ impl Xray {
                 Ok(response)
             }
             Err(error) => {
-                if let Some(observation) = pending.0.take() {
+                if let Some(observation) = pending.observation.take() {
                     observation.finish(0, None, Some(failure_kind(&error)));
                 }
                 Err(error)

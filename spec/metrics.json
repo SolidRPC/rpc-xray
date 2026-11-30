@@ -1,5 +1,6 @@
 {
   "rpc_xray_requests_total": ["counter", ["chain", "provider", "method", "outcome"]],
+  "rpc_xray_http_responses_total": ["counter", ["chain", "provider", "status_code"]],
   "rpc_xray_request_duration_seconds": ["histogram", ["chain", "provider", "method"]],
   "rpc_xray_slow_seconds_total": ["counter", ["chain", "provider"]],
   "rpc_xray_head_block": ["gauge", ["chain", "provider"]],

@@ -33,5 +33,5 @@ for line in text.splitlines():
 assert buckets == {str(v) for v in contract["buckets"]} | {"+Inf"}, buckets
 assert {key[0] for key in seen} >= set(schema) - {"rpc_xray_request_duration_seconds"}
 print(
-    f"{sys.argv[1]}: all 12 metric families, labels, buckets, and unique samples match"
+    f"{sys.argv[1]}: all {len(schema)} metric families, labels, buckets, and unique samples match"
 )

@@ -269,7 +269,7 @@ def test_metric_contract():
     xray.record_probe("https://rpc.example", "ethereum", 10)
     if path := os.environ.get("RPC_XRAY_METRICS_FIXTURE"):
         Path(path).write_text(xray.metrics())
-    assert len(list(text_string_to_metric_families(xray.metrics()))) == 12
+    assert len(list(text_string_to_metric_families(xray.metrics()))) == 13
 
 
 def gauge(xray, name, provider="rpc.example"):
@@ -415,3 +415,13 @@ def test_passive_latest_block_batch():
     xray = Xray()
     xray.start("https://rpc.example", "ethereum", request).finish(200, response)
     assert gauge(xray, "rpc_xray_head_block") == 41
+
+def test_http_status_is_per_exchange():
+    xray = Xray()
+    batch = b'[' + REQUEST + b',' + REQUEST + b']'
+    for status in (200, 418, 429, 503):
+        xray.start("https://rpc.example", "ethereum", batch).finish(status, b"{}")
+    xray.start("https://rpc.example", "ethereum", REQUEST).finish(failure="timeout")
+    codes = {s.labels["status_code"]: s.value for s in samples(xray)
+             if s.name == "rpc_xray_http_responses_total"}
+    assert codes == {"200": 1, "418": 1, "429": 1, "503": 1}

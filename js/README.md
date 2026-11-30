@@ -67,6 +67,8 @@ Requests that are not JSON-RPC pass through and are not recorded.
 
 ## Metrics
 
+`rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
+
 For a separate server, import and call `serveMetrics({ host: "127.0.0.1", port: 9464 })`. It starts an unreferenced server, so it does not keep an otherwise idle process alive. Your app must own its normal lifecycle.
 
 For an existing Node HTTP server:

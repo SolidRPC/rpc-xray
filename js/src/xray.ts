@@ -37,6 +37,7 @@ export interface WrapOptions extends XrayOptions {
 }
 
 interface Pending {
+  status: number;
   entries: Entry[];
   seconds: number;
   batch: boolean;
@@ -373,16 +374,22 @@ export class Xray {
   private onResponse(context: Context, response: Response, started: number): void {
     const status = response.status;
     if (status >= 400) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started);
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
     }
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(length) && length > cap) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started);
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
     }
-    const copy = response.clone();
+    let copy: Response;
+    try {
+      copy = response.clone();
+    } catch {
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
+      return;
+    }
     readCapped(copy, cap).then(
       (text) => {
         try {
@@ -390,14 +397,14 @@ export class Xray {
             const head = passiveHead(context.request, text);
             if (head !== undefined) this.observeHead(context.endpoint, head);
           }
-          this.finish(context, classifyResponse(context.request, status, text), started);
+          this.finish(context, classifyResponse(context.request, status, text), started, status);
         } catch {
           return;
         }
       },
       () => {
         try {
-          this.finish(context, classifyFailure(context.request, "network"), started);
+          this.finish(context, classifyFailure(context.request, "network"), started, status);
         } catch {
           return;
         }
@@ -405,8 +412,9 @@ export class Xray {
     );
   }
 
-  private finish(context: Context, entries: Entry[], started: number): void {
+  private finish(context: Context, entries: Entry[], started: number, status = 0): void {
     const item: Pending = {
+      status,
       entries,
       seconds: Math.max(0, (nowMs() - started) / 1000),
       batch: context.request.batch,
@@ -434,6 +442,16 @@ export class Xray {
     }
     const first = item.entries[0];
     if (!first) return;
+    if (Number.isInteger(item.status) && item.status >= 100 && item.status <= 599) {
+      this.registry.inc(
+        "rpc_xray_http_responses_total",
+        "Observed HTTP responses by status code.",
+        {
+          ...base,
+          status_code: String(item.status),
+        },
+      );
+    }
     this.registry.observe(
       "rpc_xray_request_duration_seconds",
       "Duration of JSON-RPC HTTP requests.",

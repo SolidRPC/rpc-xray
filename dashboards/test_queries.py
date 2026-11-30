@@ -10,6 +10,7 @@ def check(title, values, *, ref=0, chain=".*", provider=".*"):
     for name, value in {
         "$__range": "5m",
         "$__rate_interval": "1m",
+        "$app_job": "rpc-xray.*",
         "$chain": chain,
         "$provider": provider,
         "$target_success": "0.9999",
@@ -55,7 +56,7 @@ tests = [
         [
             check("Requests observed", scalar(15), provider="west.test"),
             check("Provider failures", scalar(3), provider="west.test"),
-            check("Provider success", scalar(0.8), provider="west.test"),
+            check("Provider success", [], provider="west.test"),
             check(
                 "Observed errors by outcome",
                 [(f'{{outcome="{s}"}}', 1) for s in outcomes],
@@ -65,8 +66,8 @@ tests = [
     ),
     test(
         "caller rejections are visible separately from provider faults",
-        [count("caller_error", "2x20")],
-        [check("Provider success", scalar(1)), check("Caller errors", scalar(2))],
+        [count("caller_error", "0+1x20")],
+        [check("Provider success", scalar(1)), check("Caller errors", scalar(20))],
     ),
     test(
         "a healthy observed provider has zero failures and no measured peer lag",
@@ -143,7 +144,7 @@ tests = [
         [
             check("Requests observed", scalar(3)),
             check("Provider failures", scalar(1)),
-            check("Provider success", scalar(2 / 3)),
+            check("Provider success", scalar(1 - 1 / 3)),
         ],
     ),
     test(
@@ -213,6 +214,66 @@ tests.extend(
             "failures stay visible in the time series",
             [count("ok", "0+30x20"), count("http_error", "0+30x20")],
             [check("Provider failures over time", [('{outcome="http_error"}', 1)])],
+        ),
+    ]
+)
+tests.extend(
+    [
+        test(
+            "percentages are traffic weighted, with share retained under provider filtering",
+            [
+                count("ok", "0+90x20"),
+                count("http_error", "0+10x20"),
+                count("ok", "0+100x20", "north.test"),
+            ],
+            [
+                check("Error rate · 5m", scalar(0.05)),
+                check("Provider success", scalar(0.95)),
+                check(
+                    "Provider traffic now",
+                    [('{provider="west.test"}', 0.5)],
+                    ref=1,
+                    provider="west.test",
+                ),
+                check(
+                    "Error rate by provider · 5m",
+                    [('{provider="west.test"}', 0.1), ('{provider="north.test"}', 0)],
+                ),
+                check(
+                    "Provider failures · 5m",
+                    [
+                        (
+                            '{chain="ethereum",outcome="http_error",provider="west.test"}',
+                            100,
+                        )
+                    ],
+                    ref=3,
+                ),
+            ],
+        ),
+        test(
+            "idle windows do not report a measured success percentage",
+            [count("ok", "100x20")],
+            [check("Error rate · 5m", []), check("Provider success", [])],
+        ),
+        test(
+            "scrape health includes unreachable configured targets and excludes other jobs",
+            [
+                {"series": 'up{job="rpc-xray",instance="a"}', "values": "1x20"},
+                {"series": 'up{job="rpc-xray",instance="b"}', "values": "0x20"},
+                {"series": 'up{job="prometheus",instance="c"}', "values": "1x20"},
+            ],
+            [check("App metrics", [('{reachable="1",total="2"}', 0.5)])],
+        ),
+        test(
+            "HTTP status codes retain one series per observed code",
+            [
+                {
+                    "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="418"}',
+                    "values": "0+30x20",
+                }
+            ],
+            [check("HTTP responses by status code", [('{status_code="418"}', 1)])],
         ),
     ]
 )

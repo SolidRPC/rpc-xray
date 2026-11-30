@@ -4,7 +4,7 @@
 
 Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
 
-![RPC performance in Grafana shows 98.88% provider success, the Ethereum block rate and a p95 latency spike on the archive endpoint](assets/dashboard.png)
+![RPC performance in Grafana shows provider success falling to 92.49%, the Ethereum block rate and a p95 latency spike on the archive endpoint](assets/dashboard.png)
 
 In this simulated Ethereum workload, `eth_getLogs` traffic rose around 10:25 UTC. The archive endpoint’s p95 response time peaked at 1.37 seconds. The primary stayed near 100 ms, below the 300 ms target.
 
@@ -170,15 +170,19 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-**RPC performance** shows request volume, provider success, p95 latency and chain block rate. The gauge combines requests across the selected providers. The chart beside it shows each provider’s rolling one-hour success against your target. The request count and gauge use counters from running SDK processes at the end of the selected range. A restart resets that process’s counters. Valid caller rejections count as successful provider responses.
+**RPC performance.** The success gauge and error percentage use the same five minutes of application calls, weighted by traffic across the selected endpoints. A valid caller rejection counts as a successful provider response. Green meets your success target, amber misses it, and red means the error rate exceeds ten times the allowed percentage. The one-hour success trend shows each endpoint separately. **Requests observed** is the current total from running SDK processes and resets when they restart.
 
-The block-rate chart shows the fastest observed head growth on each selected chain over ten minutes, across all providers. For Ethereum, 0.083 blocks/s is about one block every 12 seconds. The recording rule needs head observations with a positive rate. Traffic and latency charts need at least two scrapes. Adjust the success and p95 targets at the top of the dashboard to move their reference lines.
+**Provider traffic now** ranks endpoints by calls per second. Share uses all traffic on the selected chains, so you can filter to one provider and still see its contribution. In this simulated incident, the archive endpoint carried 64.70% of traffic. Select a chain in **Network performance** to filter the dashboard.
 
-**RPC errors and issues** shows failure counts, caller errors, excess wait and estimated loss. The outcome breakdown includes JSON-RPC errors returned inside HTTP 200 responses. They accounted for 689 of the 1,335 provider failures in this simulated incident. Set a value per request on each measured instance to include its failures in the dollar estimate.
+![Provider traffic and block activity for two simulated Ethereum endpoints](assets/provider-traffic.png)
 
-![Grafana shows 1,335 provider failures, 133 caller errors, and when JSON-RPC errors, rate limits and HTTP errors rose](assets/provider-failures.png)
+**App metrics** shows how many Prometheus targets in **App scrape jobs** are reachable. The default job pattern `rpc-xray.*` covers the bundled configurations. Enter your scrape job if you use another name. **App block reads** counts application calls to `eth_blockNumber` and `eth_getBlockByNumber`, including historical block reads. **Latest head and probes** shows observed height, time since the head last advanced, and the separate probe rate. **Chain block rate** measures the fastest observed head growth per selected chain over ten minutes across all providers.
 
-**Incidents** shows firing and pending alerts, head age, peer lag and a timeline for the selected providers and chains. **Quiet** means the rules evaluated with no firing incidents. **Awaiting rules** means requests arrived before the first incident-rule sample. **No samples** means no matching request telemetry. Peer lag needs two measured providers on one chain in the same SDK registry.
+**RPC errors and issues.** The archive endpoint failed 11.60% of its calls in the five minutes pictured below. The primary recorded zero failures in the same window. Use the provider and method tables to see volume, failure counts and percentages together. The HTTP chart reports the exact status code observed by the SDK. One batch returns one HTTP response. A JSON-RPC error inside an HTTP 200 appears under both `HTTP 200` and its RPC outcome. A timeout before headers has a call outcome only. Older SDKs have no HTTP status series.
+
+![The archive endpoint leads failures, with errors by RPC method and HTTP 200, 429, 502 and 503 response rates](assets/provider-failures.png)
+
+**Incidents.** Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
 **Fleet history** covers every chain and provider in the selected datasource. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
 

@@ -32,7 +32,7 @@ type Options struct {
 	DisableOffers   bool
 	Logger          func(string)
 }
-type labels struct{ chain, provider, method, outcome string }
+type labels struct{ chain, provider, method, outcome, statusCode string }
 type counterKey struct {
 	name   string
 	labels labels
@@ -206,6 +206,11 @@ func (o *Observation) Finish(status int, body []byte, failure string) {
 		if len(entries) == 0 {
 			return
 		}
+		if status >= 100 && status <= 599 {
+			base := o.base
+			base.statusCode = strconv.Itoa(status)
+			x.inc("rpc_xray_http_responses_total", base, 1)
+		}
 		if failure == "" && status < 400 {
 			if head, ok := headFrom(o.request, body); ok {
 				x.observeHead(o.base, head)
@@ -267,7 +272,7 @@ func escape(value string) string {
 }
 func renderLabels(base labels, extraKey, extraValue string) string {
 	parts := []string{}
-	for _, pair := range [][2]string{{"chain", base.chain}, {"provider", base.provider}, {"method", base.method}, {"outcome", base.outcome}, {extraKey, extraValue}} {
+	for _, pair := range [][2]string{{"chain", base.chain}, {"provider", base.provider}, {"method", base.method}, {"outcome", base.outcome}, {"status_code", base.statusCode}, {extraKey, extraValue}} {
 		if pair[0] != "" && pair[1] != "" {
 			parts = append(parts, pair[0]+"=\""+escape(pair[1])+"\"")
 		}
