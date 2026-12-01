@@ -69,6 +69,9 @@ def stat(
         "color": {"mode": "fixed", "fixedColor": base_color},
         "mappings": [],
     }
+    if base_color is None:
+        thresholds = {"mode": "absolute", "steps": [{"value": None, "color": GREEN}]}
+        defaults.update(color={"mode": "thresholds"}, thresholds=thresholds)
     if decimals is not None:
         defaults["decimals"] = decimals
     if no_value is not None:
@@ -431,7 +434,7 @@ def ranking(panel_id, title, labels, expr, legend, x, y, w):
 
 
 row(8, "Overview", 0)
-kpi(2, "Total requests", total, "locale", 0, 1, 4, "blue", observed, 0, height=5)
+kpi(2, "Total requests", total, "locale", 0, 1, 4, None, observed, 0, height=5)
 kpi(
     46,
     "Total bandwidth",
@@ -440,7 +443,7 @@ kpi(
     4,
     1,
     4,
-    "blue",
+    None,
     "Measured HTTP response body bytes over the selected range. Excludes headers and probes.",
     2,
     height=5,
@@ -483,7 +486,7 @@ kpi(
     16,
     1,
     4,
-    "blue",
+    None,
     "Mean calls per second across the selected range.",
     2,
     height=5,
@@ -645,7 +648,7 @@ kpi(
     0,
     1,
     4,
-    "blue",
+    None,
     "Networks with observed calls in the selected range.",
     0,
     height=4,
@@ -658,7 +661,7 @@ kpi(
     0,
     5,
     4,
-    "blue",
+    None,
     "95th percentile across selected HTTP exchanges during the dashboard time range.",
     2,
     "No timed traffic",
@@ -811,7 +814,7 @@ kpi(
     0,
     1,
     4,
-    "blue",
+    None,
     "Provider hosts with observed calls in the selected range.",
     0,
     height=5,
@@ -979,7 +982,7 @@ for panel_id, title, expr, unit, x, help_text in [
         x,
         8,
         6,
-        "blue",
+        None,
         help_text,
         2,
         "No samples",
@@ -1036,7 +1039,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
 
 kpi(4, "Provider failures", failed, "locale", 8, 32, 4, "text", observed, 0)
 
-kpi(5, "Caller errors", caller, "locale", 12, 32, 4, "blue", observed, 0)
+kpi(5, "Caller errors", caller, "locale", 12, 32, 4, None, observed, 0)
 
 window_total = f"sum(increase({TRAFFIC}[$__range]))"
 
@@ -1048,7 +1051,7 @@ kpi(
     16,
     32,
     4,
-    "blue",
+    None,
     "Estimated cumulative time spent above one second per exchange.",
     1,
 )
@@ -1301,7 +1304,7 @@ kpi(
     16,
     57,
     4,
-    "blue",
+    None,
     "Age of the oldest last advance among measured providers. Requires a recent head observation.",
     0,
     "Head unmeasured",
@@ -1319,7 +1322,7 @@ kpi(
     20,
     57,
     4,
-    "blue",
+    None,
     "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
     0,
     "Needs two heads",

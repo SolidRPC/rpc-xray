@@ -92,10 +92,18 @@
             "defaults": {
               "unit": "locale",
               "color": {
-                "mode": "fixed",
-                "fixedColor": "blue"
+                "mode": "thresholds"
               },
               "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
               "decimals": 0,
               "noValue": "Unmeasured"
             },
@@ -149,10 +157,18 @@
             "defaults": {
               "unit": "bytes",
               "color": {
-                "mode": "fixed",
-                "fixedColor": "blue"
+                "mode": "thresholds"
               },
               "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
               "decimals": 2,
               "noValue": "Unmeasured"
             },
@@ -350,10 +366,18 @@
             "defaults": {
               "unit": "reqps",
               "color": {
-                "mode": "fixed",
-                "fixedColor": "blue"
+                "mode": "thresholds"
               },
               "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
               "decimals": 2,
               "noValue": "Unmeasured"
             },
@@ -940,10 +964,18 @@
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 0,
           "noValue": "Unmeasured"
         },
@@ -1273,8 +1305,6 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "decimals": 2,
-          "noValue": "No timed traffic",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1283,7 +1313,9 @@
                 "value": null
               }
             ]
-          }
+          },
+          "decimals": 2,
+          "noValue": "No timed traffic"
         },
         "overrides": []
       },
@@ -1625,10 +1657,18 @@
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 0,
           "noValue": "Unmeasured"
         },
@@ -2172,10 +2212,18 @@
         "defaults": {
           "unit": "reqps",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 2,
           "noValue": "No samples"
         },
@@ -2229,10 +2277,18 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 2,
           "noValue": "No samples"
         },
@@ -2854,10 +2910,18 @@
         "defaults": {
           "unit": "locale",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 0,
           "noValue": "Unmeasured"
         },
@@ -2911,10 +2975,18 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 1,
           "noValue": "Unmeasured"
         },
@@ -4074,10 +4146,18 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 0,
           "noValue": "Head unmeasured"
         },
@@ -4166,10 +4246,18 @@
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
+            "mode": "thresholds"
           },
           "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
           "decimals": 0,
           "noValue": "Needs two heads"
         },
