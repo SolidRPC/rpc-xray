@@ -11,14 +11,16 @@ sections = [
     for is_row, group in groupby(dashboard["panels"], key=lambda p: p["type"] == "row")
     if not is_row
 ]
-assert len(sections) == 4
+assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
+assert len(sections) == 6
 for section in sections:
     first_y = section[0]["gridPos"]["y"]
     strip = [p for p in section if p["gridPos"]["y"] == first_y]
     assert all(p["type"] in {"stat", "gauge"} for p in strip)
     assert all(
         "valueSize" not in p["options"].get("text", {})
-        for p in strip if p["type"] == "stat"
+        for p in strip
+        if p["type"] == "stat"
     )
     assert len({p["gridPos"]["h"] for p in strip}) == 1
     covered = [
@@ -35,16 +37,13 @@ for section in sections:
     )
 
 
-def check(title, values, *, ref=0, chain=".*", provider=".*"):
+def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
-        "$__range": "5m",
+        "$__range": window,
         "$__rate_interval": "1m",
-        "$app_job": "rpc-xray.*",
-        "$chain": chain,
+        "$network": chain,
         "$provider": provider,
-        "$target_success": "0.9999",
-        "$target_p95": "0.3",
     }.items():
         expr = expr.replace(name, value)
     return {
@@ -79,17 +78,17 @@ first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
 tests = [
     test(
-        "first failures count even if each counter was first scraped at one",
+        "first samples alone do not establish an increase",
         [ok]
         + [count(outcome, first) for outcome in outcomes]
         + [count("ok", "100x20", "north.test")],
         [
-            check("Requests observed", scalar(15), provider="west.test"),
-            check("Provider failures", scalar(3), provider="west.test"),
+            check("Total requests", scalar(0), provider="west.test"),
+            check("Provider failures", scalar(0), provider="west.test"),
             check("Provider success", [], provider="west.test"),
             check(
                 "Observed errors by outcome",
-                [(f'{{outcome="{s}"}}', 1) for s in outcomes],
+                [(f'{{outcome="{s}"}}', 0) for s in outcomes],
             ),
             check("Provider failures", scalar(0), provider="north.test"),
         ],
@@ -97,7 +96,7 @@ tests = [
     test(
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
-        [check("Provider success", scalar(1)), check("Caller errors", scalar(20))],
+        [check("Provider success", scalar(1)), check("Caller errors", scalar(10))],
     ),
     test(
         "a healthy observed provider has zero failures and no measured peer lag",
@@ -128,7 +127,7 @@ tests = [
         [
             check(t, [])
             for t in [
-                "Requests observed",
+                "Total requests",
                 "Provider success",
                 "Provider failures",
                 "Firing incidents",
@@ -171,11 +170,11 @@ tests = [
         ],
     ),
     test(
-        "restart reflects active process totals",
+        "range increases survive a process restart",
         [count("ok", "100x18 0 2"), count("http_error", "10x18 0 1")],
         [
-            check("Requests observed", scalar(3)),
-            check("Provider failures", scalar(1)),
+            check("Total requests", scalar(30 / 9)),
+            check("Provider failures", scalar(10 / 9)),
             check("Provider success", scalar(1 - 1 / 3)),
         ],
     ),
@@ -260,7 +259,7 @@ tests.extend(
                 count("ok", "0+100x20", "north.test"),
             ],
             [
-                check("Error rate · 5m", scalar(0.05)),
+                check("Provider error rate", scalar(0.05)),
                 check("Over error budget", scalar(1)),
                 check("Provider success", scalar(0.95)),
                 check(
@@ -289,7 +288,7 @@ tests.extend(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
             [
-                check("Error rate · 5m", []),
+                check("Provider error rate", []),
                 check("Provider success", []),
                 check("Over error budget", []),
             ],
@@ -358,6 +357,36 @@ for label, values, expected in [
             "promql_expr_test": [query],
         }
     )
+
+tests.append(
+    test(
+        "overview totals and weighted rates follow the time picker",
+        [
+            count("ok", "0+27x20"),
+            count("rpc_error", "0+3x20"),
+            {
+                "series": 'rpc_xray_response_bytes_total{chain="ethereum",provider="west.test"}',
+                "values": "0+3000x20",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+                "values": "0+30x20",
+            },
+        ],
+        [
+            check("Total requests", scalar(300)),
+            check("Total requests", scalar(120), window="2m"),
+            check("Total errors", scalar(30)),
+            check("Total errors", scalar(12), window="2m"),
+            check("Total bandwidth", scalar(30000)),
+            check("Total bandwidth", scalar(12000), window="2m"),
+            check("Success rate", scalar(0.9)),
+            check("Error rate", scalar(0.1)),
+            check("Request rate", scalar(1)),
+            check("Requests by HTTP status class", [('{status_class="2xx"}', 300)]),
+        ],
+    )
+)
 
 tests.append(
     test(

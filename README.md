@@ -4,9 +4,9 @@
 
 Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
 
-![RPC performance in Grafana shows provider success falling to 92.49%, a reachable app metrics endpoint and a p95 latency spike on the archive endpoint](assets/dashboard.png)
+![RPC X-Ray overview with range totals, HTTP status classes, traffic rankings and rates](assets/dashboard.png)
 
-In this simulated Ethereum workload, `eth_getLogs` traffic rose around 10:25 UTC. The archive endpoint’s p95 response time peaked at 1.37 seconds. The primary stayed near 100 ms, below the 300 ms target.
+This five-minute sample covers two local RPC endpoints on three simulated networks. The overview shows 1,791 calls and 76 errors. The HTTP status chart groups responses by class, while the error total also includes JSON-RPC failures returned inside HTTP 200.
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships a Grafana dashboard, alert rules and Slack incident messages that work as they are.
 
@@ -170,19 +170,21 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-Each section opens with a row of status cards. Start there, then use the charts and tables underneath to investigate. [Preview the four status rows](assets/section-status.png).
+**Overview.** Select a **Network**, a **Provider** and a time range. The first six values cover that entire range. Total requests and total errors use Prometheus counter increases, with resets handled per series before aggregation. Request rate is the mean calls per second. Success and error percentages are weighted by calls. A range with no traffic has no measured percentage.
 
-**RPC performance.** The success gauge here and the percentage in **RPC errors and issues** use the same five minutes of application calls, weighted by traffic across the selected endpoints. A valid caller rejection counts as a successful provider response. Green meets your success target, amber misses it, and red means the error rate exceeds ten times the allowed percentage. The one-hour success trend shows each endpoint separately. **Requests observed** is the current total from running SDK processes and resets when they restart.
+**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. The **Size coverage** card shows what fraction of HTTP responses contributed a size. Older SDKs have no bandwidth history.
 
-**Provider traffic now** ranks endpoints by calls per second. Share uses all traffic on the selected chains, so you can filter to one provider and still see its contribution. In this simulated incident, the archive endpoint carried 64.70% of traffic. Select a chain in **Network performance** to filter the dashboard.
+**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers contributes to total errors only. The adjacent bars rank providers and networks by application calls over the selected range.
 
-![Provider traffic share, observed head heights and network performance for two simulated Ethereum endpoints](assets/provider-traffic.png)
+**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. Click a network in the table to filter the dashboard. **App metrics** reports scrape health for jobs matching `rpc-xray.*`. The bundled Prometheus datasource UID is `prometheus`. If your installation uses a different UID or job naming scheme, adapt the datasource reference or the App metrics query when installing.
 
-**App metrics** shows how many Prometheus targets in **App scrape jobs** are reachable. The default job pattern `rpc-xray.*` covers the bundled configurations. Enter your scrape job if you use another name. **App block reads** counts application calls to `eth_blockNumber` and `eth_getBlockByNumber`, including historical block reads. **Latest head and probes** shows observed height, time since the head last advanced, and the separate probe rate. **Chain block rate** measures the fastest observed head growth per selected chain over ten minutes across all providers.
+**Performance by provider** compares throughput, latency, success and response bytes. The provider success gauge counts valid caller rejections as successful provider responses. The Overview success rate counts those rejections as unsuccessful application calls. **Provider traffic now** shows each endpoint's five-minute share of traffic on the selected networks.
 
-**RPC errors and issues.** The error percentage and the number of endpoints over budget describe the last five minutes. **Provider failures** and **Caller errors** show counters since each running exporter started. The archive endpoint failed 11.60% of its calls in the five minutes pictured below. The primary recorded zero failures in the same window. Use the provider and method tables to see volume, failure counts and percentages together. The HTTP chart reports the exact status code observed by the SDK. One batch returns one HTTP response. A JSON-RPC error inside an HTTP 200 appears under both `HTTP 200` and its RPC outcome. A timeout before headers has a call outcome only. Older SDKs have no HTTP status series.
+![Provider traffic and observed block heights in the local sample](assets/provider-traffic.png)
 
-![The archive endpoint leads failures, with errors by RPC method and HTTP 200, 429, 502 and 503 response rates](assets/provider-failures.png)
+**Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
+
+![Provider faults and exact HTTP status code rates during the simulated incident](assets/provider-failures.png)
 
 **Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 

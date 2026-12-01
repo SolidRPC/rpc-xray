@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -204,7 +205,10 @@ func TestMetricContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if strings.Count(x.Metrics(), "# TYPE ") != 13 {
+	if gaugeLine(x, "rpc_xray_response_bytes_total", "rpc.example") != strconv.Itoa(len(successBody)) || gaugeLine(x, "rpc_xray_sized_responses_total", "rpc.example") != "1" {
+		t.Fatal(x.Metrics())
+	}
+	if strings.Count(x.Metrics(), "# TYPE ") != 15 {
 		t.Fatal(x.Metrics())
 	}
 }

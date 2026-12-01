@@ -59,6 +59,9 @@ impl XrayHttp {
                 return Err(TransportErrorKind::custom(error));
             }
         };
+        if let Some(observation) = pending.observation.as_mut() {
+            observation.response_length = response.content_length();
+        }
         let status = response.status();
         pending.status = status.as_u16();
         let retry_after = response

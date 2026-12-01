@@ -144,6 +144,8 @@ test("returns the same promise and an untouched body", async () => {
     text,
     /rpc_xray_requests_total\{chain="ethereum",provider="127\.0\.0\.1:\d+",method="eth_gasPrice",outcome="ok"\} 1/,
   );
+  assert.match(text, /rpc_xray_response_bytes_total\{[^}]+\} 39\n/);
+  assert.match(text, /rpc_xray_sized_responses_total\{[^}]+\} 1\n/);
   assert.match(text, /rpc_xray_request_duration_seconds_count\{[^}]*method="eth_gasPrice"\} 1/);
   instance.close();
 });

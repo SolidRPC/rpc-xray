@@ -194,6 +194,7 @@ impl Xray {
         let request = parse_request(body)?;
         let base = self.state.lock().ok()?.endpoint(url, chain)?;
         Some(Observation {
+            response_length: None,
             xray: self.clone(),
             request,
             base,
@@ -338,6 +339,7 @@ impl Xray {
 }
 
 pub struct Observation {
+    response_length: Option<u64>,
     xray: Xray,
     request: Request,
     base: Labels,
@@ -373,6 +375,9 @@ impl Observation {
         }
     }
     fn record(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) -> Option<String> {
+        let size = self
+            .response_length
+            .or_else(|| body.map(|b| b.len() as u64));
         let body = body.filter(|b| b.len() <= self.xray.options.max_body_bytes);
         let entries = classify(&self.request, status, body, failure);
         let seconds = self.started.elapsed().as_secs_f64();
@@ -392,6 +397,14 @@ impl Observation {
         }
         let first = entries.first()?;
         if (100..=599).contains(&status) {
+            if let Some(bytes) = size {
+                state.inc(
+                    "rpc_xray_response_bytes_total",
+                    self.base.clone(),
+                    bytes as f64,
+                );
+                state.inc("rpc_xray_sized_responses_total", self.base.clone(), 1.0);
+            }
             state.inc(
                 "rpc_xray_http_responses_total",
                 with(&self.base, "status_code", &status.to_string()),
@@ -511,7 +524,13 @@ mod metric_tests {
         observation.finish(200, Some(br#"{"id":1,"result":"0x10"}"#), None);
         xray.record_probe("https://rpc.example", "ethereum", Some(10));
         let metrics = xray.metrics();
-        assert_eq!(metrics.matches("# TYPE ").count(), 13);
+        assert_eq!(metrics.matches("# TYPE ").count(), 15);
+        assert!(metrics.contains(
+            r#"rpc_xray_response_bytes_total{chain="ethereum",provider="rpc.example"} 24"#
+        ));
+        assert!(metrics.contains(
+            r#"rpc_xray_sized_responses_total{chain="ethereum",provider="rpc.example"} 1"#
+        ));
         if let Ok(path) = std::env::var("RPC_XRAY_METRICS_FIXTURE") {
             std::fs::write(path, metrics).unwrap();
         }

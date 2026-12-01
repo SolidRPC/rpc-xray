@@ -269,7 +269,9 @@ def test_metric_contract():
     xray.record_probe("https://rpc.example", "ethereum", 10)
     if path := os.environ.get("RPC_XRAY_METRICS_FIXTURE"):
         Path(path).write_text(xray.metrics())
-    assert len(list(text_string_to_metric_families(xray.metrics()))) == 13
+    assert len(list(text_string_to_metric_families(xray.metrics()))) == 15
+    assert gauge(xray, "rpc_xray_response_bytes_total") == len(OK)
+    assert gauge(xray, "rpc_xray_sized_responses_total") == 1
 
 
 def gauge(xray, name, provider="rpc.example"):

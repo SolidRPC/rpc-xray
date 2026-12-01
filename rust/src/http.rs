@@ -38,6 +38,9 @@ impl Xray {
         };
         match client.execute(request).await {
             Ok(inner) => {
+                if let Some(observation) = pending.observation.as_mut() {
+                    observation.response_length = inner.content_length();
+                }
                 let mut response = Response {
                     inner,
                     observation: pending.observation.take(),
