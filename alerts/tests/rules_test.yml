@@ -28,25 +28,33 @@ tests:
               summary: "ethereum: no new block from a.example for 4m 0s"
               description: "The head reported by a.example has not advanced. Every read from this endpoint returns old state. Check the provider status page, then move traffic to another source."
 
-  - name: an endpoint more than 10 seconds of blocks behind is lagging
+  - name: lag must exceed 120 seconds continuously for five minutes
     interval: 30s
     input_series:
       - series: 'rpc_xray_head_block{chain="base", provider="a.example"}'
-        values: "1000+15x60"
-      - series: 'rpc_xray_head_block{chain="base", provider="b.example"}'
-        values: "990+15x60"
-      - series: 'rpc_xray_head_lag_blocks{chain="base", provider="a.example"}'
-        values: "0x60"
+        values: "1000+15x40"
       - series: 'rpc_xray_head_lag_blocks{chain="base", provider="b.example"}'
-        values: "10x60"
+        values: "60x12 75x8 59 75x10 60"
     promql_expr_test:
       - expr: rpc_xray:head_lag_seconds{provider="b.example"}
-        eval_time: 15m
+        eval_time: 6m
         exp_samples:
           - labels: 'rpc_xray:head_lag_seconds{chain="base", provider="b.example"}'
-            value: 20
+            value: 120
+      - expr: ALERTS{alertname="RpcXrayLagging"}
+        eval_time: 6m
+        exp_samples: []
+      - expr: ALERTS{alertname="RpcXrayLagging"}
+        eval_time: 11m
+        exp_samples: []
     alert_rule_test:
-      - eval_time: 15m
+      - eval_time: 10m30s
+        alertname: RpcXrayLagging
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: RpcXrayLagging
+        exp_alerts: []
+      - eval_time: 16m30s
         alertname: RpcXrayLagging
         exp_alerts:
           - exp_labels:
@@ -56,8 +64,11 @@ tests:
               provider: b.example
             exp_annotations:
               incident: "Lagging head"
-              summary: "base: b.example is 20s behind the best source"
-              description: "This endpoint keeps answering, but with blocks older than another source already has. Users see stale balances and missed events."
+              summary: "base: b.example is 2m 30s behind the best source"
+              description: "This endpoint has stayed more than 2 minutes of blocks behind the best observed source for 5 continuous minutes. Reads may return older state."
+      - eval_time: 17m
+        alertname: RpcXrayLagging
+        exp_alerts: []
 
   - name: transport failures above 5 percent open an incident, reverts never do
     interval: 30s

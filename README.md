@@ -142,7 +142,7 @@ An incident is something a person would have been paged for. Defaults, per chain
 | Incident | Opens when |
 |---|---|
 | Stale | No new block for 3 minutes |
-| Lagging | More than 10 seconds of blocks behind your best source, for 3 minutes |
+| Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
 | Failing requests | More than 5% of requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
 | Errors at HTTP 200 | More than 5% of requests over 3 minutes return HTTP 200 with a provider error inside |
 | Slow | p95 latency above 1 second for 3 minutes |
@@ -190,7 +190,7 @@ Expand **Overview** and select a network, provider and time range. Total request
 
 **Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
-For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. The dashed lines mark 180 seconds since the last head advance, 10 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging and Slow require three continuous minutes above theirs. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
+For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
 

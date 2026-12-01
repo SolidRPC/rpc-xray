@@ -505,7 +505,7 @@ tests.append(
                 "values": f"{v}x20",
             }
             for chain, provider, lag, p95, rate in [
-                ("base", "a", 12, 1.5, 0.2),
+                ("base", "a", 150, 1.5, 0.2),
                 ("base", "b", 3, 0.5, 0.3),
                 ("base", "quiet", 0, 2, 0.1),
                 ("ethereum", "a", 7, 3, 1),
@@ -533,7 +533,7 @@ tests.append(
             ),
             check(
                 "Head lag · alert threshold",
-                [('rpc_xray:head_lag_seconds{chain="base",provider="a"}', 12)],
+                [('rpc_xray:head_lag_seconds{chain="base",provider="a"}', 150)],
                 chain="base",
                 provider="a",
             ),
@@ -555,7 +555,7 @@ tests.append(
                 )
                 for title, limit in [
                     ("Head age", 180),
-                    ("Head lag", 10),
+                    ("Head lag", 120),
                     ("p95 latency", 1),
                 ]
             ],

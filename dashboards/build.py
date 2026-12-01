@@ -1445,9 +1445,9 @@ for panel_id, title, signal_query, threshold, x, description in [
         78,
         "Head lag · alert threshold",
         f"rpc_xray:head_lag_seconds{{{SEL}}}",
-        10,
+        120,
         8,
-        "Time behind the best observed head, using the network’s measured block rate. Lagging fires after three continuous minutes above 10 seconds.",
+        "Time behind the best observed head, using the network’s measured block rate. Lagging fires after five continuous minutes above 120 seconds (2 minutes).",
     ),
     (
         79,
