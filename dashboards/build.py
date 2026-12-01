@@ -431,7 +431,7 @@ def ranking(panel_id, title, labels, expr, legend, x, y, w):
 
 
 row(8, "Overview", 0)
-kpi(2, "Total requests", total, "locale", 0, 1, 4, "#b9a4ff", observed, 0)
+kpi(2, "Total requests", total, "locale", 0, 1, 4, "#b9a4ff", observed, 0, height=5)
 kpi(
     46,
     "Total bandwidth",
@@ -441,8 +441,9 @@ kpi(
     1,
     4,
     "#a9cddd",
-    "Measured HTTP response body bytes over the selected range. Excludes headers and probes. Check Size coverage under Performance by provider.",
+    "Measured HTTP response body bytes over the selected range. Excludes headers and probes.",
     2,
+    height=5,
 )
 kpi(
     47,
@@ -455,6 +456,7 @@ kpi(
     NEUTRAL,
     "All unsuccessful application calls, including caller errors, in the selected range.",
     0,
+    height=5,
 )
 ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
 kpi(
@@ -469,8 +471,10 @@ kpi(
     "Successful application calls divided by all calls in the selected range.",
     2,
     "No traffic",
+    height=5,
 )
 ratio_colors(panels[-1], [(None, RED), (0.999, AMBER), (0.9999, GREEN)])
+panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
 kpi(
     40,
     "Request rate",
@@ -482,22 +486,7 @@ kpi(
     "#a9cddd",
     "Mean calls per second across the selected range.",
     2,
-)
-kpi(
-    49,
-    "Error rate",
-    error_fraction,
-    "percentunit",
-    20,
-    1,
-    4,
-    GREEN,
-    "All unsuccessful calls divided by all calls in the selected range.",
-    2,
-    "No traffic",
-)
-ratio_colors(
-    panels[-1], [(None, GREEN), (0.000100000001, AMBER), (0.001000000001, RED)]
+    height=5,
 )
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")}, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
@@ -519,7 +508,7 @@ add(
         "options": {
             "pieType": "donut",
             "legend": {
-                "showLegend": True,
+                "showLegend": False,
                 "displayMode": "table",
                 "placement": "right",
                 "values": ["percent", "value"],
@@ -528,14 +517,14 @@ add(
             "tooltip": {"mode": "single"},
         },
     },
-    0,
+    20,
+    1,
     4,
-    8,
-    7,
+    5,
 )
 for panel_id, label, title, x in [
-    (51, "provider", "Providers by traffic", 8),
-    (52, "chain", "Networks by traffic", 16),
+    (51, "provider", "Providers by traffic", 0),
+    (52, "chain", "Networks by traffic", 8),
 ]:
     ranking(
         panel_id,
@@ -544,7 +533,7 @@ for panel_id, label, title, x in [
         grouped(TRAFFIC, label, "increase", "$__range"),
         "{{" + label + "}}",
         x,
-        4,
+        31,
         8,
     )
 
@@ -562,7 +551,7 @@ plot(
     "Success",
     "percentunit",
     0,
-    11,
+    25,
     8,
     6,
     "Share of successful RPC calls in each interval.",
@@ -575,7 +564,7 @@ plot(
     "Calls/s",
     "reqps",
     8,
-    11,
+    25,
     8,
     6,
     "Application calls per second.",
@@ -587,7 +576,7 @@ plot(
     "Errors",
     "percentunit",
     16,
-    11,
+    25,
     8,
     6,
     "Share of unsuccessful RPC calls in each interval.",
@@ -595,7 +584,7 @@ plot(
 )
 
 
-def performance_trends(label, name, rate_id, success_id, y):
+def performance_trends(label, name, rate_id, success_id, rate_y, success_y):
     denominator = grouped(TRAFFIC, label, "rate", rate_window)
     failed_rate = grouped(
         f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}', label, "rate", rate_window
@@ -608,7 +597,7 @@ def performance_trends(label, name, rate_id, success_id, y):
         legend,
         "reqps",
         0,
-        y,
+        rate_y,
         12,
         7,
         "Application calls per second.",
@@ -620,7 +609,7 @@ def performance_trends(label, name, rate_id, success_id, y):
         legend,
         "percentunit",
         12,
-        y,
+        success_y,
         12,
         7,
         "Successful application calls divided by traffic for each series.",
@@ -634,12 +623,19 @@ plot(
     grouped(TRAFFIC, "method", "rate", rate_window),
     "{{method}}",
     "reqps",
-    0,
-    17,
-    24,
-    6,
+    16,
+    31,
+    8,
+    7,
     "Application requests per second by JSON-RPC method.",
 )
+
+overview = panels[0]
+overview["collapsed"] = True
+overview["panels"] = sorted(
+    panels[1:], key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
+)
+panels[:] = [overview]
 
 row(53, "Performance by network", 0)
 kpi(
@@ -647,44 +643,27 @@ kpi(
     "Active networks",
     f'count({grouped(TRAFFIC, "chain", "increase", "$__range")} > 0) or (0 * {total})',
     "short",
-    18,
+    0,
     1,
-    6,
+    3,
     "#a9cddd",
     "Networks with observed calls in the selected range.",
     0,
-    height=4,
+    height=5,
 )
-block_calls = (
-    f'rpc_xray_requests_total{{{SEL},method=~"eth_blockNumber|eth_getBlockByNumber"}}'
-)
-kpi(
-    30,
-    "App block reads",
-    f"{grouped(block_calls, '', 'increase', '$__range')} or (0 * {grouped(TRAFFIC, '', 'increase', '$__range')})",
-    "locale",
-    6,
-    1,
-    6,
-    "#a9cddd",
-    "Estimated application calls to eth_blockNumber and eth_getBlockByNumber, including historical lookups. Background probes use a separate counter.",
-    0,
-    height=4,
-)
-
 kpi(
     20,
     "Range p95 latency",
     latency_range,
     "s",
-    12,
+    3,
     1,
-    6,
+    4,
     "#b9a4ff",
     "95th percentile across selected HTTP exchanges during the dashboard time range.",
     2,
     "No timed traffic",
-    height=4,
+    height=5,
 )
 
 target_bands(
@@ -693,54 +672,7 @@ target_bands(
     measured=f"({latency_range} >= 0)",
 )
 
-app_targets = 'up{job=~"rpc-xray.*"}'
-reachable = f"sum({app_targets})"
-target_count = f"count({app_targets})"
-health = f'({reachable}/{target_count}) * on () group_left(reachable) count_values("reachable", {reachable}) * on () group_left(total) count_values("total", {target_count})'
-kpi(
-    29,
-    "App metrics",
-    health,
-    "percentunit",
-    0,
-    1,
-    6,
-    NEUTRAL,
-    "Prometheus scrape health for jobs matching rpc-xray.*. Independent of provider and chain selection.",
-    0,
-    "No targets",
-    height=4,
-)
-health_panel = panels[-1]
-health_panel["targets"][0]["legendFormat"] = "{{reachable}} / {{total}} reachable"
-health_panel["options"].update(
-    {
-        "textMode": "value_and_name",
-        "colorMode": "background",
-        "text": {"titleSize": 14},
-        "justifyMode": "center",
-        "wideLayout": False,
-    }
-)
-health_panel["fieldConfig"]["defaults"].update(
-    {
-        "color": {"mode": "thresholds"},
-        "thresholds": {
-            "mode": "absolute",
-            "steps": [
-                {"color": NEUTRAL, "value": None},
-                {"color": RED, "value": 0},
-                {"color": AMBER, "value": 0.000001},
-                {"color": GREEN, "value": 1},
-            ],
-        },
-        "mappings": [
-            {"type": "value", "options": {"0": {"text": "DOWN"}, "1": {"text": "UP"}}}
-        ],
-    }
-)
-
-performance_trends("chain", "network", 55, 56, 5)
+performance_trends("chain", "network", 55, 56, 6, 6)
 plot(
     57,
     "Bandwidth by network",
@@ -748,7 +680,7 @@ plot(
     "{{chain}}",
     "Bps",
     0,
-    12,
+    13,
     12,
     7,
     "Measured response body bytes per second.",
@@ -760,7 +692,7 @@ plot(
     "{{chain}}",
     "suffix: blocks/s",
     12,
-    12,
+    13,
     12,
     7,
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
@@ -788,12 +720,64 @@ table(
             3,
         ),
     ],
-    0,
-    19,
-    24,
+    7,
+    1,
+    13,
     5,
     "Calls/s",
     drill_chain=True,
+)
+
+
+def distribution(panel_id, title, description, expr, legend, unit, x, y, w, placement):
+    options = {
+        "pieType": "pie",
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": False},
+        "legend": {
+            "showLegend": True,
+            "displayMode": "table",
+            "placement": placement,
+            "values": ["percent", "value"],
+        },
+        "tooltip": {"mode": "single", "sort": "desc", "hideZeros": True},
+    }
+    if placement == "bottom":
+        options["displayLabels"] = ["percent"]
+    add(
+        panel_id,
+        {
+            "type": "piechart",
+            "title": title,
+            "description": description,
+            "targets": [target(f"({expr}) > 0", legend, "A", True)],
+            "fieldConfig": {
+                "defaults": {
+                    "unit": unit,
+                    "decimals": 1 if unit == "bytes" else 0,
+                    "color": {"mode": "palette-classic"},
+                },
+                "overrides": [],
+            },
+            "options": options,
+        },
+        x,
+        y,
+        w,
+        8,
+    )
+
+
+distribution(
+    69,
+    "Status Code Distribution per Network",
+    "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
+    grouped(http_responses, "chain,status_code", "increase", "$__range"),
+    "{{chain}} · {{status_code}}",
+    "locale",
+    0,
+    20,
+    24,
+    "right",
 )
 
 row(58, "Performance by provider", 0)
@@ -804,87 +788,13 @@ kpi(
     "short",
     0,
     1,
-    6,
+    3,
     "#a9cddd",
     "Provider hosts with observed calls in the selected range.",
     0,
     height=5,
 )
-add(
-    3,
-    {
-        "type": "gauge",
-        "title": "Provider success",
-        "description": "Traffic-weighted success over the selected time range. Green meets the success target. Amber is below target. Red exceeds ten times the error budget.",
-        "targets": [
-            target(f"1 - ({failed} / ({total} > 0))", "Provider success", "A", True)
-        ],
-        "fieldConfig": {
-            "defaults": {
-                "unit": "percentunit",
-                "min": 0,
-                "max": 1,
-                "decimals": 2,
-                "color": {"mode": "fixed", "fixedColor": "#b9a4ff"},
-                "noValue": "No traffic",
-            },
-            "overrides": [],
-        },
-        "options": {
-            "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
-            "showThresholdLabels": False,
-            "showThresholdMarkers": True,
-            "text": {"valueSize": 28},
-        },
-    },
-    6,
-    1,
-    6,
-    5,
-)
-
-budget = "(1 - 0.9999)"
-success_floor = f"clamp_min(vector(1 - 10 * {budget}), 0)"
-target_bands(
-    panels[-1],
-    [
-        ("base", "0", RED),
-        ("warning", f"scalar({success_floor})", AMBER),
-        ("target", "0.9999", GREEN),
-    ],
-    measured=f"({total} > 0)",
-)
-
-kpi(
-    60,
-    "Provider failures in range",
-    failed,
-    "locale",
-    12,
-    1,
-    6,
-    "#c4cbd6",
-    observed,
-    0,
-    height=5,
-)
-sized = grouped(f"rpc_xray_sized_responses_total{{{SEL}}}", "", "increase", "$__range")
-responses = grouped(http_responses, "", "increase", "$__range")
-kpi(
-    61,
-    "Size coverage",
-    f"({sized} or (0 * {responses})) / ({responses} > 0)",
-    "percentunit",
-    18,
-    1,
-    6,
-    "#a9cddd",
-    "Share of recorded HTTP responses with a known body size in the selected range.",
-    1,
-    "No responses",
-    height=5,
-)
-performance_trends("provider", "provider", 62, 16, 13)
+performance_trends("provider", "provider", 62, 16, 6, 1)
 plot(
     63,
     "Bandwidth by provider",
@@ -892,7 +802,7 @@ plot(
     "{{provider}}",
     "Bps",
     0,
-    6,
+    13,
     12,
     7,
     "Measured response body bytes per second.",
@@ -916,7 +826,7 @@ add(
         fill=9,
     ),
     12,
-    6,
+    8,
     12,
     7,
 )
@@ -971,14 +881,54 @@ table(
         ),
     ],
     12,
-    20,
+    15,
     12,
     6,
     "Head age",
 )
 
 
+distribution(
+    70,
+    "Provider Load Distribution",
+    "Share of RPC calls per provider over the selected range. Each batch member counts as a call.",
+    grouped(TRAFFIC, "provider", "increase", "$__range"),
+    "{{provider}}",
+    "locale",
+    0,
+    26,
+    8,
+    "bottom",
+)
+distribution(
+    71,
+    "Bandwidth Distribution by Provider",
+    "Share of measured HTTP response body bytes per provider over the selected range.",
+    grouped(response_bytes, "provider", "increase", "$__range"),
+    "{{provider}}",
+    "bytes",
+    8,
+    26,
+    8,
+    "bottom",
+)
+http_errors = f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}'
+errors_by_code = grouped(http_errors, "provider,status_code", "increase", "$__range")
+distribution(
+    72,
+    "Provider Error Distribution",
+    "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
+    f'sum by (provider,status_class) (label_replace({errors_by_code}, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
+    "{{provider}} · {{status_class}}",
+    "locale",
+    16,
+    26,
+    8,
+    "right",
+)
+
 row(15, "Error analytics", 31)
+budget = "(1 - 0.9999)"
 
 kpi(
     28,
@@ -1002,6 +952,8 @@ target_bands(
     ],
     measured=f"({total} > 0)",
 )
+
+panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
 
 endpoint_errors = f'{failures("chain,provider", "increase", "$__range")} / ({grouped(TRAFFIC, "chain,provider", "increase", "$__range")} > 0)'
 kpi(
@@ -1555,7 +1507,7 @@ dashboard = {
     "description": "See every request your RPC provider failed.",
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 8,
+    "version": 9,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
@@ -1578,4 +1530,5 @@ dashboard = {
 
 path = pathlib.Path(__file__).with_name("rpc-xray.json")
 path.write_text(json.dumps(dashboard, indent=2) + "\n")
-print(f"wrote {path.name}: {len(panels)} panels")
+panel_count = len(panels) + sum(len(panel.get("panels", [])) for panel in panels)
+print(f"wrote {path.name}: {panel_count} panels")

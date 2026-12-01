@@ -170,17 +170,19 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-**Overview.** Select a **Network**, a **Provider** and a time range. The first six values cover that entire range. Total requests and total errors use Prometheus counter increases, with resets handled per series before aggregation. Request rate is the mean calls per second. Success and error percentages are weighted by calls. A range with no traffic has no measured percentage.
+Expand **Overview** and select a network, provider and time range. Total requests, total bandwidth, total errors, success rate and mean requests per second cover the selected range. Counters handle resets per series before aggregation. The success percentage is weighted by calls. The charts below show when traffic or error rates changed.
 
-**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. The **Size coverage** card shows what fraction of HTTP responses contributed a size. Older SDKs have no bandwidth history.
+**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. Older SDKs have no bandwidth history.
 
-**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers contributes to total errors only. The adjacent bars rank providers and networks by application calls over the selected range.
+**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers contributes to total errors only. The traffic rankings count application calls, including individual batch members.
 
-**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. Click a network in the table to filter the dashboard. **App metrics** reports scrape health for jobs matching `rpc-xray.*`. The bundled Prometheus datasource UID is `prometheus`. If your installation uses a different UID or job naming scheme, adapt the datasource reference or the App metrics query when installing.
+**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. Click a network in the table to filter the dashboard. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
 
-**Performance by provider** compares throughput, latency, success and response bytes. The provider success gauge counts valid caller rejections as successful provider responses. The Overview success rate counts those rejections as unsuccessful application calls. **Provider traffic now** shows each endpoint's five-minute share of traffic on the selected networks.
+![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-![Provider traffic and observed block heights in the local sample](assets/provider-traffic.png)
+**Performance by provider** compares throughput, latency, success and response bytes. **Provider traffic now** shows each endpoint's five-minute share of calls. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+
+![Provider shares of calls, response bytes and HTTP errors in local Grafana during a simulated incident](assets/provider-distribution-pies.png)
 
 **Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
 

@@ -1,40 +1,32 @@
-from itertools import groupby
 import json
 from pathlib import Path
 
 dashboard = json.loads(Path(__file__).with_name("rpc-xray.json").read_text())
-panels = {panel["title"]: panel for panel in dashboard["panels"]}
-
-
-sections = [
-    list(group)
-    for is_row, group in groupby(dashboard["panels"], key=lambda p: p["type"] == "row")
-    if not is_row
-]
+rows = []
+for panel in dashboard["panels"]:
+    if panel["type"] == "row":
+        rows.append((panel["title"], list(panel.get("panels", []))))
+    else:
+        rows[-1][1].append(panel)
+panels = {p["title"]: p for _, section in rows for p in section}
 assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
-assert len(sections) == 6
-for section in sections:
-    first_y = section[0]["gridPos"]["y"]
-    strip = [p for p in section if p["gridPos"]["y"] == first_y]
-    assert all(p["type"] in {"stat", "gauge"} for p in strip)
-    assert all(
-        "valueSize" not in p["options"].get("text", {})
-        for p in strip
-        if p["type"] == "stat"
-    )
-    assert len({p["gridPos"]["h"] for p in strip}) == 1
-    covered = [
-        x
-        for p in strip
-        for x in range(p["gridPos"]["x"], p["gridPos"]["x"] + p["gridPos"]["w"])
-    ]
-    assert sorted(covered) == list(range(24))
-    below = section[len(strip) :]
-    assert below and all(
-        p["gridPos"]["y"] >= first_y + strip[0]["gridPos"]["h"]
-        and p["type"] not in {"stat", "gauge"}
-        for p in below
-    )
+assert len(rows) == 6
+for title, section in rows:
+    occupied = set()
+    for panel in section:
+        grid = panel["gridPos"]
+        cells = {
+            (x, y)
+            for x in range(grid["x"], grid["x"] + grid["w"])
+            for y in range(grid["y"], grid["y"] + grid["h"])
+        }
+        assert grid["x"] >= 0 and grid["x"] + grid["w"] <= 24
+        assert cells and not cells & occupied, panel["title"]
+        occupied.update(cells)
+    if title in {"Incidents", "Error analytics", "Fleet history"}:
+        strip = [p for p in section if p["gridPos"]["y"] == section[0]["gridPos"]["y"]]
+        assert all(p["type"] in {"stat", "gauge"} for p in strip)
+        assert sum(p["gridPos"]["w"] for p in strip) == 24
 
 
 def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
@@ -85,7 +77,6 @@ tests = [
         [
             check("Total requests", scalar(0), provider="west.test"),
             check("Provider failures", scalar(0), provider="west.test"),
-            check("Provider success", [], provider="west.test"),
             check(
                 "Observed errors by outcome",
                 [(f'{{outcome="{s}"}}', 0) for s in outcomes],
@@ -96,7 +87,7 @@ tests = [
     test(
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
-        [check("Provider success", scalar(1)), check("Caller errors", scalar(10))],
+        [check("Provider error rate", scalar(0)), check("Caller errors", scalar(10))],
     ),
     test(
         "a healthy observed provider has zero failures and no measured peer lag",
@@ -128,7 +119,6 @@ tests = [
             check(t, [])
             for t in [
                 "Total requests",
-                "Provider success",
                 "Provider failures",
                 "Firing incidents",
                 "Head age",
@@ -175,7 +165,7 @@ tests = [
         [
             check("Total requests", scalar(30 / 9)),
             check("Provider failures", scalar(10 / 9)),
-            check("Provider success", scalar(1 - 1 / 3)),
+            check("Provider error rate", scalar(1 / 3)),
         ],
     ),
     test(
@@ -261,7 +251,6 @@ tests.extend(
             [
                 check("Provider error rate", scalar(0.05)),
                 check("Over error budget", scalar(1)),
-                check("Provider success", scalar(0.95)),
                 check(
                     "Provider traffic now",
                     [('{provider="west.test"}', 0.5)],
@@ -289,18 +278,8 @@ tests.extend(
             [count("ok", "100x20")],
             [
                 check("Provider error rate", []),
-                check("Provider success", []),
                 check("Over error budget", []),
             ],
-        ),
-        test(
-            "scrape health includes unreachable configured targets and excludes other jobs",
-            [
-                {"series": 'up{job="rpc-xray",instance="a"}', "values": "1x20"},
-                {"series": 'up{job="rpc-xray",instance="b"}', "values": "0x20"},
-                {"series": 'up{job="prometheus",instance="c"}', "values": "1x20"},
-            ],
-            [check("App metrics", [('{reachable="1",total="2"}', 0.5)])],
         ),
         test(
             "HTTP status codes retain one series per observed code",
@@ -381,13 +360,69 @@ tests.append(
             check("Total bandwidth", scalar(30000)),
             check("Total bandwidth", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
-            check("Error rate", scalar(0.1)),
             check("Request rate", scalar(1)),
             check("Requests by HTTP status class", [('{status_class="2xx"}', 300)]),
         ],
     )
 )
 
+tests.append(
+    test(
+        "range distributions respect both filters and exclude zero traffic",
+        [
+            count("ok", "0+5x20"),
+            count("rpc_error", "0+2x20"),
+            count("ok", "0+12x20", "north.test"),
+            *[
+                {
+                    "series": f'rpc_xray_http_responses_total{{chain="{chain}",provider="{provider}",status_code="{code}"}}',
+                    "values": f"0+{rate}x20",
+                }
+                for chain, provider, code, rate in [
+                    ("ethereum", "west.test", "200", 4),
+                    ("ethereum", "west.test", "404", 1),
+                    ("ethereum", "west.test", "429", 2),
+                    ("base", "west.test", "503", 3),
+                    ("ethereum", "north.test", "502", 1),
+                    ("ethereum", "west.test", "500", 0),
+                ]
+            ],
+            {
+                "series": 'rpc_xray_response_bytes_total{chain="ethereum",provider="west.test"}',
+                "values": "0+1800x20",
+            },
+        ],
+        [
+            check(
+                "Status Code Distribution per Network",
+                [
+                    (f'{{chain="ethereum",status_code="{code}"}}', n)
+                    for code, n in [("200", 40), ("404", 10), ("429", 20)]
+                ],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check(
+                "Provider Load Distribution",
+                [('{provider="west.test"}', 70)],
+                provider="west.test",
+            ),
+            check(
+                "Bandwidth Distribution by Provider",
+                [('{provider="west.test"}', 7200)],
+                window="2m",
+            ),
+            check(
+                "Provider Error Distribution",
+                [
+                    ('{provider="west.test",status_class="4xx"}', 30),
+                    ('{provider="north.test",status_class="5xx"}', 10),
+                ],
+                chain="ethereum",
+            ),
+        ],
+    )
+)
 tests.append(
     test(
         "all panel expressions accept an empty datasource",
