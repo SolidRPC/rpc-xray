@@ -180,9 +180,9 @@ Expand **Overview** and select a network, provider and time range. Total request
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. All three follow the time range and filters. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of calls ending in provider-side failures. All four follow the time range and filters. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
-![Provider shares of calls, response bytes and HTTP errors in local Grafana during a simulated incident](assets/provider-distribution-pies.png)
+![Provider summaries during a simulated incident, with archive reporting the highest error rate at 8.54%](assets/provider-summaries.png)
 
 **Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
 

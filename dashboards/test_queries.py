@@ -274,6 +274,36 @@ tests.extend(
 tests.extend(
     [
         test(
+            "rank providers by failure proportion, including healthy and idle selections",
+            [
+                count("ok", "0+98x20"),
+                count("http_error", "0+2x20"),
+                count("caller_error", "0+3x20", "north.test"),
+                count("timeout", "0+1x20", "north.test"),
+                count("ok", "0+2x20", "healthy.test"),
+                count("ok", "1x20", "idle.test"),
+            ],
+            [
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="north.test"}', 0.25)],
+                ),
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="west.test"}', 0.02)],
+                    provider="west.test",
+                    window="2m",
+                ),
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="No provider faults"}', 0)],
+                    provider="healthy.test",
+                ),
+                check("Provider with highest error rate", [], provider="idle.test"),
+                check("Provider with highest error rate", [], chain="base"),
+            ],
+        ),
+        test(
             "provider metrics use call volume and follow provider selection",
             [
                 count("ok", "0+90x20"),

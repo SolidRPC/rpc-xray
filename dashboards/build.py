@@ -819,7 +819,7 @@ kpi(
     0,
     height=5,
 )
-performance_trends("provider", "provider", 62, 16, (0, 14, 11, 6), (11, 14, 12, 7))
+performance_trends("provider", "provider", 62, 16, (0, 6, 12, 7), (11, 31, 12, 7))
 plot(
     63,
     "Bandwidth by provider",
@@ -827,7 +827,7 @@ plot(
     "{{provider}}",
     "Bps",
     12,
-    21,
+    38,
     12,
     7,
     "Measured response body bytes per second.",
@@ -850,8 +850,8 @@ add(
         minimum=0,
         fill=9,
     ),
-    0,
-    21,
+    12,
+    6,
     12,
     7,
 )
@@ -883,7 +883,7 @@ table(
         ),
     ],
     0,
-    8,
+    25,
     12,
     6,
     "Head age",
@@ -897,10 +897,10 @@ distribution(
     grouped(TRAFFIC, "provider", "increase", "$__range"),
     "{{provider}}",
     "locale",
-    4,
-    1,
     5,
-    7,
+    13,
+    5,
+    5,
     True,
 )
 distribution(
@@ -911,7 +911,7 @@ distribution(
     "{{provider}}",
     "bytes",
     15,
-    1,
+    13,
     6,
     7,
     True,
@@ -926,7 +926,7 @@ distribution(
     "{{provider}} · {{status_class}}",
     "locale",
     9,
-    1,
+    18,
     6,
     7,
     True,
@@ -944,9 +944,9 @@ kpi(
     "With faults",
     f"sum({provider_faults} > bool 0) and on () ({total} > 0)",
     "short",
-    21,
+    4,
     1,
-    3,
+    4,
     GREEN,
     "Providers with at least one provider-side failure over the selected range. Caller errors are excluded.",
     0,
@@ -956,13 +956,16 @@ kpi(
 ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
 
 provider_p95 = f"histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[$__range])))"
-for panel_id, title, expr, unit, x, help_text in [
+active_provider_error_ratio = f"{provider_faults} / ({provider_calls} > 0)"
+highest_error_rate = f'topk(1, ({active_provider_error_ratio}) > 0) or on () label_replace(0 * ({total} > 0), "provider", "No provider faults", "", "")'
+for panel_id, title, expr, unit, x, width, help_text in [
     (
         74,
         "Busiest provider",
         f"topk(1, ({provider_calls} > 0) / $__range_s)",
         "reqps",
-        12,
+        8,
+        5,
         "Provider with the highest average application calls per second over the selected range.",
     ),
     (
@@ -970,8 +973,18 @@ for panel_id, title, expr, unit, x, help_text in [
         "Slowest provider p95",
         f"topk(1, {provider_p95} >= 0)",
         "s",
-        18,
+        13,
+        5,
         "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+    ),
+    (
+        76,
+        "Provider with highest error rate",
+        highest_error_rate,
+        "percentunit",
+        18,
+        6,
+        "Highest share of application calls ending in provider-side failures over the selected range. Caller errors are excluded from failures. Ties show one provider.",
     ),
 ]:
     kpi(
@@ -980,16 +993,22 @@ for panel_id, title, expr, unit, x, help_text in [
         expr,
         unit,
         x,
-        8,
-        6,
+        1,
+        width,
         None,
         help_text,
         2,
         "No samples",
-        height=6,
+        height=5,
     )
     panels[-1]["targets"][0]["legendFormat"] = "{{provider}}"
     panels[-1]["options"]["textMode"] = "value_and_name"
+
+    if panel_id == 76:
+        panels[-1]["options"]["wideLayout"] = False
+        ratio_colors(
+            panels[-1], [(None, GREEN), (0.0001 + 1e-12, AMBER), (0.001 + 1e-12, RED)]
+        )
 
 row(15, "Error analytics", 31)
 budget = "(1 - 0.9999)"
