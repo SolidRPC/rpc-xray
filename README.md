@@ -180,7 +180,7 @@ Expand **Overview** and select a network, provider and time range. Total request
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **Provider traffic now** shows each endpoint's five-minute share of calls. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. All three follow the time range and filters. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
 ![Provider shares of calls, response bytes and HTTP errors in local Grafana during a simulated incident](assets/provider-distribution-pies.png)
 

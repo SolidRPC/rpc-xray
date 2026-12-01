@@ -93,7 +93,7 @@
               "unit": "locale",
               "color": {
                 "mode": "fixed",
-                "fixedColor": "#b9a4ff"
+                "fixedColor": "blue"
               },
               "mappings": [],
               "decimals": 0,
@@ -150,7 +150,7 @@
               "unit": "bytes",
               "color": {
                 "mode": "fixed",
-                "fixedColor": "#a9cddd"
+                "fixedColor": "blue"
               },
               "mappings": [],
               "decimals": 2,
@@ -216,11 +216,11 @@
                 "steps": [
                   {
                     "value": null,
-                    "color": "#30a46c"
+                    "color": "green"
                   },
                   {
                     "value": 1,
-                    "color": "#f5a524"
+                    "color": "orange"
                   }
                 ]
               }
@@ -285,15 +285,15 @@
                 "steps": [
                   {
                     "value": null,
-                    "color": "#e5484d"
+                    "color": "red"
                   },
                   {
                     "value": 0.999,
-                    "color": "#f5a524"
+                    "color": "orange"
                   },
                   {
                     "value": 0.9999,
-                    "color": "#30a46c"
+                    "color": "green"
                   }
                 ]
               },
@@ -351,7 +351,7 @@
               "unit": "reqps",
               "color": {
                 "mode": "fixed",
-                "fixedColor": "#a9cddd"
+                "fixedColor": "blue"
               },
               "mappings": [],
               "decimals": 2,
@@ -419,7 +419,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#30a46c"
+                      "fixedColor": "green"
                     }
                   }
                 ]
@@ -434,7 +434,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#8eaff5"
+                      "fixedColor": "blue"
                     }
                   }
                 ]
@@ -449,7 +449,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#f5a524"
+                      "fixedColor": "orange"
                     }
                   }
                 ]
@@ -464,7 +464,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#e5484d"
+                      "fixedColor": "red"
                     }
                   }
                 ]
@@ -473,6 +473,9 @@
           },
           "options": {
             "pieType": "donut",
+            "displayLabels": [
+              "percent"
+            ],
             "legend": {
               "showLegend": false,
               "displayMode": "table",
@@ -551,7 +554,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#30a46c"
+                      "fixedColor": "green"
                     }
                   }
                 ]
@@ -562,7 +565,7 @@
             "legend": {
               "displayMode": "list",
               "placement": "bottom",
-              "showLegend": true
+              "showLegend": false
             },
             "tooltip": {
               "mode": "multi",
@@ -572,7 +575,7 @@
           "id": 66,
           "gridPos": {
             "x": 0,
-            "y": 25,
+            "y": 50,
             "w": 8,
             "h": 6
           },
@@ -623,7 +626,7 @@
             "legend": {
               "displayMode": "list",
               "placement": "bottom",
-              "showLegend": true
+              "showLegend": false
             },
             "tooltip": {
               "mode": "multi",
@@ -633,7 +636,7 @@
           "id": 67,
           "gridPos": {
             "x": 8,
-            "y": 25,
+            "y": 50,
             "w": 8,
             "h": 6
           },
@@ -689,7 +692,7 @@
                     "id": "color",
                     "value": {
                       "mode": "fixed",
-                      "fixedColor": "#e5484d"
+                      "fixedColor": "red"
                     }
                   }
                 ]
@@ -700,7 +703,7 @@
             "legend": {
               "displayMode": "list",
               "placement": "bottom",
-              "showLegend": true
+              "showLegend": false
             },
             "tooltip": {
               "mode": "multi",
@@ -710,7 +713,7 @@
           "id": 68,
           "gridPos": {
             "x": 16,
-            "y": 25,
+            "y": 50,
             "w": 8,
             "h": 6
           },
@@ -744,7 +747,7 @@
               "displayName": "${__field.labels.provider}",
               "color": {
                 "mode": "fixed",
-                "fixedColor": "#8eaff5"
+                "fixedColor": "blue"
               }
             },
             "overrides": []
@@ -763,7 +766,7 @@
           "id": 51,
           "gridPos": {
             "x": 0,
-            "y": 31,
+            "y": 56,
             "w": 8,
             "h": 7
           },
@@ -797,7 +800,7 @@
               "displayName": "${__field.labels.chain}",
               "color": {
                 "mode": "fixed",
-                "fixedColor": "#8eaff5"
+                "fixedColor": "blue"
               }
             },
             "overrides": []
@@ -816,7 +819,7 @@
           "id": 52,
           "gridPos": {
             "x": 8,
-            "y": 31,
+            "y": 56,
             "w": 8,
             "h": 7
           },
@@ -877,7 +880,7 @@
           "id": 6,
           "gridPos": {
             "x": 16,
-            "y": 31,
+            "y": 56,
             "w": 8,
             "h": 7
           },
@@ -938,7 +941,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 0,
@@ -965,8 +968,8 @@
       "gridPos": {
         "x": 0,
         "y": 2,
-        "w": 3,
-        "h": 5
+        "w": 4,
+        "h": 4
       },
       "datasource": {
         "type": "prometheus",
@@ -974,109 +977,69 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Range p95 latency",
-      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
+      "type": "piechart",
+      "title": "Status Code Distribution per Network",
+      "description": "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Range p95 latency",
+          "expr": "(sum by (chain,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
+          "legendFormat": "{{chain}} \u00b7 {{status_code}}",
           "refId": "A",
           "instant": true,
           "range": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector(0.3 + 1e-12))) and on () (histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "locale",
+          "decimals": 0,
           "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "decimals": 2,
-          "noValue": "No timed traffic",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#747c89",
-                "value": null
-              }
-            ]
+            "mode": "palette-classic"
           }
         },
         "overrides": []
       },
       "options": {
+        "pieType": "pie",
+        "displayLabels": [
+          "percent"
+        ],
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "percent",
+            "value"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc",
+          "hideZeros": true
+        }
       },
-      "id": 20,
+      "id": 69,
       "gridPos": {
-        "x": 3,
+        "x": 4,
         "y": 2,
-        "w": 4,
-        "h": 5
+        "w": 8,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
-      },
-      "transformations": [
-        {
-          "id": "configFromData",
-          "options": {
-            "configRefId": "B",
-            "mappings": [
-              {
-                "fieldName": "band_0_base",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "#30a46c"
-                  }
-                }
-              },
-              {
-                "fieldName": "band_1_slow",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "#f5a524"
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ]
+      }
     },
     {
       "type": "table",
@@ -1264,15 +1227,120 @@
       },
       "id": 33,
       "gridPos": {
-        "x": 7,
+        "x": 12,
         "y": 2,
-        "w": 13,
-        "h": 5
+        "w": 12,
+        "h": 8
       },
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       }
+    },
+    {
+      "type": "stat",
+      "title": "Range p95 latency",
+      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
+          "legendFormat": "Range p95 latency",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector(0.3 + 1e-12))) and on () (histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
+          "legendFormat": "",
+          "refId": "B",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "decimals": 2,
+          "noValue": "No timed traffic",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 20,
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "transformations": [
+        {
+          "id": "configFromData",
+          "options": {
+            "configRefId": "B",
+            "mappings": [
+              {
+                "fieldName": "band_0_base",
+                "handlerKey": "threshold1",
+                "handlerArguments": {
+                  "threshold": {
+                    "color": "green"
+                  }
+                }
+              },
+              {
+                "fieldName": "band_1_slow",
+                "handlerKey": "threshold1",
+                "handlerArguments": {
+                  "threshold": {
+                    "color": "orange"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "type": "timeseries",
@@ -1326,7 +1394,7 @@
       "id": 55,
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 10,
         "w": 12,
         "h": 7
       },
@@ -1388,7 +1456,7 @@
       "id": 56,
       "gridPos": {
         "x": 12,
-        "y": 7,
+        "y": 10,
         "w": 12,
         "h": 7
       },
@@ -1449,7 +1517,7 @@
       "id": 57,
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 17,
         "w": 12,
         "h": 7
       },
@@ -1510,71 +1578,9 @@
       "id": 26,
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 17,
         "w": 12,
         "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Status Code Distribution per Network",
-      "description": "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (chain,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
-          "legendFormat": "{{chain}} \u00b7 {{status_code}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "desc",
-          "hideZeros": true
-        }
-      },
-      "id": 69,
-      "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 24,
-        "h": 8
       },
       "datasource": {
         "type": "prometheus",
@@ -1589,7 +1595,7 @@
       "id": 58,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 24,
         "w": 24,
         "h": 1
       },
@@ -1620,7 +1626,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 0,
@@ -1646,8 +1652,8 @@
       "id": 59,
       "gridPos": {
         "x": 0,
-        "y": 30,
-        "w": 3,
+        "y": 25,
+        "w": 4,
         "h": 5
       },
       "datasource": {
@@ -1656,223 +1662,181 @@
       }
     },
     {
-      "type": "timeseries",
-      "title": "Success rate by provider",
-      "description": "Successful application calls divided by traffic for each series.",
+      "type": "piechart",
+      "title": "Provider Load Distribution",
+      "description": "Share of RPC calls per provider over the selected range. Each batch member counts as a call.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1 - ((sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
+          "expr": "(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
           "legendFormat": "{{provider}}",
           "refId": "A",
-          "instant": false,
-          "range": true
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
-      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
+          "unit": "locale",
+          "decimals": 0,
           "color": {
             "mode": "palette-classic-by-name"
-          },
-          "min": 0,
-          "max": 1
+          }
         },
         "overrides": []
       },
       "options": {
+        "pieType": "pie",
+        "displayLabels": [
+          "percent"
+        ],
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+          "showLegend": false,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "percent",
+            "value"
+          ]
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "desc",
+          "hideZeros": true
         }
       },
-      "id": 16,
+      "id": 70,
       "gridPos": {
-        "x": 12,
-        "y": 30,
-        "w": 12,
+        "x": 4,
+        "y": 25,
+        "w": 5,
         "h": 7
       },
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
-      }
+      },
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "provider",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "Value",
+                "handlerKey": "field.value"
+              },
+              {
+                "fieldName": "Time",
+                "handlerKey": "__ignore"
+              }
+            ]
+          }
+        }
+      ]
     },
     {
-      "type": "timeseries",
-      "title": "Request rate by provider",
-      "description": "Application calls per second.",
+      "type": "piechart",
+      "title": "Provider Error Distribution",
+      "description": "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
-          "legendFormat": "{{provider}}",
+          "expr": "(sum by (provider,status_class) (label_replace(sum by (provider,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\",status_code=~\"[45]..\"}[$__range])), \"status_class\", \"${1}xx\", \"status_code\", \"([45])[0-9][0-9]\"))) > 0",
+          "legendFormat": "{{provider}} \u00b7 {{status_class}}",
           "refId": "A",
-          "instant": false,
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
-      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
+          "unit": "locale",
+          "decimals": 0,
           "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 62,
-      "gridPos": {
-        "x": 0,
-        "y": 35,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Response latency \u00b7 p95",
-      "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "vector(0.3) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "Target",
-          "refId": "B",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 9,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
+            "mode": "palette-classic"
+          }
         },
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "Target"
+              "id": "byRegexp",
+              "options": "/ \u00b7 4xx$/"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#747c89"
+                  "fixedColor": "orange"
                 }
-              },
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ \u00b7 5xx$/"
+            },
+            "properties": [
               {
-                "id": "custom.lineStyle",
+                "id": "color",
                 "value": {
-                  "fill": "dash",
-                  "dash": [
-                    8,
-                    6
-                  ]
+                  "mode": "fixed",
+                  "fixedColor": "red"
                 }
-              },
-              {
-                "id": "custom.fillOpacity",
-                "value": 0
               }
             ]
           }
         ]
       },
       "options": {
+        "pieType": "pie",
+        "displayLabels": [
+          "percent"
+        ],
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+          "showLegend": false,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "percent",
+            "value"
+          ]
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "desc",
+          "hideZeros": true
         }
       },
-      "id": 7,
+      "id": 72,
       "gridPos": {
-        "x": 12,
-        "y": 37,
-        "w": 12,
+        "x": 9,
+        "y": 25,
+        "w": 6,
         "h": 7
       },
       "datasource": {
@@ -1881,60 +1845,155 @@
       }
     },
     {
-      "type": "timeseries",
-      "title": "Bandwidth by provider",
-      "description": "Measured response body bytes per second.",
+      "type": "piechart",
+      "title": "Bandwidth Distribution by Provider",
+      "description": "Share of measured HTTP response body bytes per provider over the selected range.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (provider)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+          "expr": "(sum by (provider)(increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
           "legendFormat": "{{provider}}",
           "refId": "A",
-          "instant": false,
-          "range": true
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
-      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "Bps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
+          "unit": "bytes",
+          "decimals": 1,
           "color": {
             "mode": "palette-classic-by-name"
-          },
-          "min": 0
+          }
         },
         "overrides": []
       },
       "options": {
+        "pieType": "pie",
+        "displayLabels": [
+          "percent"
+        ],
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+          "showLegend": false,
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "percent",
+            "value"
+          ]
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "desc"
+          "sort": "desc",
+          "hideZeros": true
         }
       },
-      "id": 63,
+      "id": 71,
       "gridPos": {
-        "x": 0,
-        "y": 42,
-        "w": 12,
+        "x": 15,
+        "y": 25,
+        "w": 6,
         "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "provider",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "Value",
+                "handlerKey": "field.value"
+              },
+              {
+                "fieldName": "Time",
+                "handlerKey": "__ignore"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "With faults",
+      "description": "Providers with at least one provider-side failure over the selected range. Caller errors are excluded.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum((sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) > bool 0) and on () (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)",
+          "legendFormat": "With faults",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "decimals": 0,
+          "noValue": "No calls",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 73,
+      "gridPos": {
+        "x": 21,
+        "y": 25,
+        "w": 3,
+        "h": 5
       },
       "datasource": {
         "type": "prometheus",
@@ -2082,8 +2141,8 @@
       },
       "id": 32,
       "gridPos": {
-        "x": 12,
-        "y": 44,
+        "x": 0,
+        "y": 32,
         "w": 12,
         "h": 6
       },
@@ -2093,118 +2152,338 @@
       }
     },
     {
-      "type": "table",
-      "title": "Provider traffic now",
-      "description": "Calls/s and share over five minutes. Share uses all providers on the selected chains, even if a provider filter is active.",
+      "type": "stat",
+      "title": "Busiest provider",
+      "description": "Provider with the highest average application calls per second over the selected range.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
-          "legendFormat": "",
+          "expr": "topk(1, (sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) / $__range_s)",
+          "legendFormat": "{{provider}}",
           "refId": "A",
           "instant": true,
-          "range": false,
-          "format": "table"
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [],
+          "decimals": 2,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 74,
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Slowest provider p95",
+      "description": "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(1, histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
+          "legendFormat": "{{provider}}",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [],
+          "decimals": 2,
+          "noValue": "No samples"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 75,
+      "gridPos": {
+        "x": 18,
+        "y": 32,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Request rate by provider",
+      "description": "Application calls per second.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+          "legendFormat": "{{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 13,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 62,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 11,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Success rate by provider",
+      "description": "Successful application calls divided by traffic for each series.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - ((sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
+          "legendFormat": "{{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 13,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 11,
+        "y": 38,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Response latency \u00b7 p95",
+      "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))",
+          "legendFormat": "{{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m])) / scalar(sum(rate(rpc_xray_requests_total{chain=~\"$network\"}[5m])) > 0)",
-          "legendFormat": "",
+          "expr": "vector(0.3) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "Target",
           "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
+          "instant": false,
+          "range": true
         }
       ],
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true
-            },
-            "indexByName": {
-              "Time": 0,
-              "provider": 1,
-              "Value #A": 2,
-              "Value #B": 3
-            },
-            "renameByName": {
-              "provider": "Provider",
-              "Value #A": "Calls/s",
-              "Value #B": "Share"
-            }
-          }
-        }
-      ],
+      "transformations": [],
       "fieldConfig": {
         "defaults": {
+          "unit": "s",
           "custom": {
-            "minWidth": 65
-          }
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Calls/s"
+              "options": "Target"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "reqps"
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
               },
               {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Share"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
               },
               {
-                "id": "decimals",
-                "value": 2
+                "id": "custom.fillOpacity",
+                "value": 0
               }
             ]
           }
         ]
       },
       "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "Calls/s",
-            "desc": true
-          }
-        ]
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
-      "id": 31,
+      "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 45,
         "w": 12,
-        "h": 6
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -2212,191 +2491,60 @@
       }
     },
     {
-      "type": "piechart",
-      "title": "Provider Load Distribution",
-      "description": "Share of RPC calls per provider over the selected range. Each batch member counts as a call.",
+      "type": "timeseries",
+      "title": "Bandwidth by provider",
+      "description": "Measured response body bytes per second.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
+          "expr": "sum by (provider)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
           "legendFormat": "{{provider}}",
           "refId": "A",
-          "instant": true,
-          "range": false
+          "instant": false,
+          "range": true
         }
       ],
+      "transformations": [],
       "fieldConfig": {
         "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "desc",
-          "hideZeros": true
-        },
-        "displayLabels": [
-          "percent"
-        ]
-      },
-      "id": 70,
-      "gridPos": {
-        "x": 0,
-        "y": 55,
-        "w": 8,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Bandwidth Distribution by Provider",
-      "description": "Share of measured HTTP response body bytes per provider over the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+          "unit": "Bps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 13,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
           },
-          "expr": "(sum by (provider)(increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "decimals": 1,
           "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "desc",
-          "hideZeros": true
-        },
-        "displayLabels": [
-          "percent"
-        ]
-      },
-      "id": 71,
-      "gridPos": {
-        "x": 8,
-        "y": 55,
-        "w": 8,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Provider Error Distribution",
-      "description": "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "mode": "palette-classic-by-name"
           },
-          "expr": "(sum by (provider,status_class) (label_replace(sum by (provider,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\",status_code=~\"[45]..\"}[$__range])), \"status_class\", \"${1}xx\", \"status_code\", \"([45])[0-9][0-9]\"))) > 0",
-          "legendFormat": "{{provider}} \u00b7 {{status_class}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          }
+          "min": 0
         },
         "overrides": []
       },
       "options": {
-        "pieType": "pie",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
         "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
         "tooltip": {
-          "mode": "single",
-          "sort": "desc",
-          "hideZeros": true
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "id": 72,
+      "id": 63,
       "gridPos": {
-        "x": 16,
-        "y": 55,
-        "w": 8,
-        "h": 8
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -2411,7 +2559,7 @@
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 63,
+        "y": 52,
         "w": 24,
         "h": 1
       },
@@ -2462,7 +2610,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "#747c89",
+                "color": "text",
                 "value": null
               }
             ]
@@ -2490,7 +2638,7 @@
       "id": 28,
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2509,7 +2657,7 @@
                 "handlerKey": "threshold1",
                 "handlerArguments": {
                   "threshold": {
-                    "color": "#30a46c"
+                    "color": "green"
                   }
                 }
               },
@@ -2518,7 +2666,7 @@
                 "handlerKey": "threshold1",
                 "handlerArguments": {
                   "threshold": {
-                    "color": "#f5a524"
+                    "color": "orange"
                   }
                 }
               },
@@ -2527,7 +2675,7 @@
                 "handlerKey": "threshold1",
                 "handlerArguments": {
                   "threshold": {
-                    "color": "#e5484d"
+                    "color": "red"
                   }
                 }
               }
@@ -2558,7 +2706,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#747c89"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -2583,15 +2731,15 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#747c89",
+                      "color": "text",
                       "value": null
                     },
                     {
-                      "color": "#30a46c",
+                      "color": "green",
                       "value": 0
                     },
                     {
-                      "color": "#f5a524",
+                      "color": "orange",
                       "value": 1
                     }
                   ]
@@ -2619,7 +2767,7 @@
       "id": 41,
       "gridPos": {
         "x": 4,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2650,7 +2798,7 @@
           "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -2676,7 +2824,7 @@
       "id": 4,
       "gridPos": {
         "x": 8,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2707,7 +2855,7 @@
           "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#97b4cf"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 0,
@@ -2733,7 +2881,7 @@
       "id": 5,
       "gridPos": {
         "x": 12,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2764,7 +2912,7 @@
           "unit": "s",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 1,
@@ -2790,7 +2938,7 @@
       "id": 18,
       "gridPos": {
         "x": 16,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2821,7 +2969,7 @@
           "unit": "currencyUSD",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 2,
@@ -2847,7 +2995,7 @@
       "id": 19,
       "gridPos": {
         "x": 20,
-        "y": 64,
+        "y": 53,
         "w": 4,
         "h": 3
       },
@@ -2879,7 +3027,7 @@
           "displayName": "${__field.labels.outcome}",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#b9a4ff"
+            "fixedColor": "blue"
           },
           "decimals": 0
         },
@@ -2894,7 +3042,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#97b4cf"
+                  "fixedColor": "blue"
                 }
               }
             ]
@@ -2909,7 +3057,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#747c89"
+                  "fixedColor": "text"
                 }
               }
             ]
@@ -2936,7 +3084,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 56,
         "w": 10,
         "h": 7
       },
@@ -2997,7 +3145,7 @@
       "id": 17,
       "gridPos": {
         "x": 10,
-        "y": 67,
+        "y": 56,
         "w": 14,
         "h": 7
       },
@@ -3058,7 +3206,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 63,
         "w": 12,
         "h": 7
       },
@@ -3116,7 +3264,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#8baac5"
+                  "fixedColor": "green"
                 }
               },
               {
@@ -3143,7 +3291,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f5a524"
+                  "fixedColor": "orange"
                 }
               }
             ]
@@ -3158,7 +3306,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#ca99e2"
+                  "fixedColor": "purple"
                 }
               }
             ]
@@ -3173,7 +3321,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#e5484d"
+                  "fixedColor": "red"
                 }
               }
             ]
@@ -3194,7 +3342,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 74,
+        "y": 63,
         "w": 12,
         "h": 7
       },
@@ -3361,7 +3509,7 @@
       "id": 36,
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 70,
         "w": 15,
         "h": 7
       },
@@ -3510,7 +3658,7 @@
       "id": 37,
       "gridPos": {
         "x": 15,
-        "y": 81,
+        "y": 70,
         "w": 9,
         "h": 7
       },
@@ -3544,7 +3692,7 @@
           "displayName": "${__field.labels.chain}",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#8eaff5"
+            "fixedColor": "blue"
           }
         },
         "overrides": []
@@ -3563,7 +3711,7 @@
       "id": 64,
       "gridPos": {
         "x": 0,
-        "y": 88,
+        "y": 77,
         "w": 12,
         "h": 7
       },
@@ -3597,7 +3745,7 @@
           "displayName": "${__field.labels.status_code}",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#8eaff5"
+            "fixedColor": "blue"
           }
         },
         "overrides": []
@@ -3616,7 +3764,7 @@
       "id": 65,
       "gridPos": {
         "x": 12,
-        "y": 88,
+        "y": 77,
         "w": 12,
         "h": 7
       },
@@ -3633,7 +3781,7 @@
       "id": 27,
       "gridPos": {
         "x": 0,
-        "y": 95,
+        "y": 84,
         "w": 24,
         "h": 1
       },
@@ -3664,7 +3812,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#747c89"
+            "fixedColor": "text"
           },
           "mappings": [
             {
@@ -3672,19 +3820,19 @@
               "options": {
                 "0": {
                   "text": "Quiet",
-                  "color": "#30a46c"
+                  "color": "green"
                 },
                 "1": {
                   "text": "Pending",
-                  "color": "#f5a524"
+                  "color": "orange"
                 },
                 "2": {
                   "text": "Firing",
-                  "color": "#e5484d"
+                  "color": "red"
                 },
                 "3": {
                   "text": "Awaiting rules",
-                  "color": "#747c89"
+                  "color": "text"
                 }
               }
             }
@@ -3712,7 +3860,7 @@
       "id": 42,
       "gridPos": {
         "x": 0,
-        "y": 96,
+        "y": 85,
         "w": 8,
         "h": 3
       },
@@ -3743,7 +3891,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#747c89"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -3768,15 +3916,15 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#747c89",
+                      "color": "text",
                       "value": null
                     },
                     {
-                      "color": "#30a46c",
+                      "color": "green",
                       "value": 0
                     },
                     {
-                      "color": "#e5484d",
+                      "color": "red",
                       "value": 1
                     }
                   ]
@@ -3804,7 +3952,7 @@
       "id": 9,
       "gridPos": {
         "x": 8,
-        "y": 96,
+        "y": 85,
         "w": 4,
         "h": 3
       },
@@ -3835,7 +3983,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -3860,15 +4008,15 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#747c89",
+                      "color": "text",
                       "value": null
                     },
                     {
-                      "color": "#30a46c",
+                      "color": "green",
                       "value": 0
                     },
                     {
-                      "color": "#f5a524",
+                      "color": "orange",
                       "value": 1
                     }
                   ]
@@ -3896,7 +4044,7 @@
       "id": 10,
       "gridPos": {
         "x": 12,
-        "y": 96,
+        "y": 85,
         "w": 4,
         "h": 3
       },
@@ -3927,7 +4075,7 @@
           "unit": "s",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 0,
@@ -3952,15 +4100,15 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#747c89",
+                      "color": "text",
                       "value": null
                     },
                     {
-                      "color": "#30a46c",
+                      "color": "green",
                       "value": 0
                     },
                     {
-                      "color": "#e5484d",
+                      "color": "red",
                       "value": 180.000001
                     }
                   ]
@@ -3988,7 +4136,7 @@
       "id": 11,
       "gridPos": {
         "x": 16,
-        "y": 96,
+        "y": 85,
         "w": 4,
         "h": 3
       },
@@ -4019,7 +4167,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#a9cddd"
+            "fixedColor": "blue"
           },
           "mappings": [],
           "decimals": 0,
@@ -4045,7 +4193,7 @@
       "id": 12,
       "gridPos": {
         "x": 20,
-        "y": 96,
+        "y": 85,
         "w": 4,
         "h": 3
       },
@@ -4084,19 +4232,19 @@
               "options": {
                 "0": {
                   "text": "Quiet",
-                  "color": "#394652"
+                  "color": "dark-green"
                 },
                 "1": {
                   "text": "Firing",
-                  "color": "#e5484d"
+                  "color": "red"
                 },
                 "2": {
                   "text": "Awaiting rules",
-                  "color": "#f5a524"
+                  "color": "orange"
                 },
                 "3": {
                   "text": "No samples",
-                  "color": "#30343c"
+                  "color": "panel-bg"
                 }
               }
             }
@@ -4118,7 +4266,7 @@
       "id": 13,
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 88,
         "w": 24,
         "h": 6
       },
@@ -4185,7 +4333,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f5a524"
+                  "fixedColor": "orange"
                 }
               },
               {
@@ -4220,7 +4368,7 @@
       "id": 38,
       "gridPos": {
         "x": 0,
-        "y": 105,
+        "y": 94,
         "w": 12,
         "h": 7
       },
@@ -4287,7 +4435,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#f5a524"
+                  "fixedColor": "orange"
                 }
               },
               {
@@ -4322,7 +4470,7 @@
       "id": 39,
       "gridPos": {
         "x": 12,
-        "y": 105,
+        "y": 94,
         "w": 12,
         "h": 7
       },
@@ -4339,7 +4487,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 112,
+        "y": 101,
         "w": 24,
         "h": 1
       },
@@ -4370,7 +4518,7 @@
           "unit": "short",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#747c89"
+            "fixedColor": "text"
           },
           "mappings": [
             {
@@ -4378,15 +4526,15 @@
               "options": {
                 "-1": {
                   "text": "Fewer failures",
-                  "color": "#30a46c"
+                  "color": "green"
                 },
                 "0": {
                   "text": "Unchanged",
-                  "color": "#747c89"
+                  "color": "text"
                 },
                 "1": {
                   "text": "More failures",
-                  "color": "#f5a524"
+                  "color": "orange"
                 }
               }
             }
@@ -4414,7 +4562,7 @@
       "id": 43,
       "gridPos": {
         "x": 0,
-        "y": 113,
+        "y": 102,
         "w": 4,
         "h": 3
       },
@@ -4445,7 +4593,7 @@
           "unit": "m",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -4470,11 +4618,11 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#747c89",
+                      "color": "text",
                       "value": null
                     },
                     {
-                      "color": "#f5a524",
+                      "color": "orange",
                       "value": 1
                     }
                   ]
@@ -4502,7 +4650,7 @@
       "id": 24,
       "gridPos": {
         "x": 4,
-        "y": 113,
+        "y": 102,
         "w": 4,
         "h": 3
       },
@@ -4544,7 +4692,7 @@
           "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -4573,7 +4721,7 @@
       "id": 22,
       "gridPos": {
         "x": 8,
-        "y": 113,
+        "y": 102,
         "w": 8,
         "h": 3
       },
@@ -4615,7 +4763,7 @@
           "unit": "locale",
           "color": {
             "mode": "fixed",
-            "fixedColor": "#c4cbd6"
+            "fixedColor": "text"
           },
           "mappings": [],
           "decimals": 0,
@@ -4644,7 +4792,7 @@
       "id": 23,
       "gridPos": {
         "x": 16,
-        "y": 113,
+        "y": 102,
         "w": 8,
         "h": 3
       },
@@ -4710,7 +4858,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#8eaff5"
+                  "fixedColor": "blue"
                 }
               }
             ]
@@ -4725,7 +4873,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#747c89"
+                  "fixedColor": "text"
                 }
               },
               {
@@ -4760,7 +4908,7 @@
       "id": 44,
       "gridPos": {
         "x": 0,
-        "y": 116,
+        "y": 105,
         "w": 12,
         "h": 7
       },
@@ -4816,7 +4964,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#e8b68e"
+                  "fixedColor": "orange"
                 }
               }
             ]
@@ -4837,7 +4985,7 @@
       "id": 45,
       "gridPos": {
         "x": 12,
-        "y": 116,
+        "y": 105,
         "w": 12,
         "h": 7
       },

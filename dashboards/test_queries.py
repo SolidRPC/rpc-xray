@@ -29,9 +29,15 @@ for title, section in rows:
         assert sum(p["gridPos"]["w"] for p in strip) == 24
 
 
+for panel in panels.values():
+    if panel["type"] == "piechart":
+        assert panel["options"]["displayLabels"] == ["percent"], panel["title"]
+
+
 def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
+        "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
         "$__rate_interval": "1m",
         "$network": chain,
@@ -212,6 +218,32 @@ lag = {
     "series": 'rpc_xray_head_lag_blocks{chain="ethereum",provider="west.test",instance="one"}',
     "values": "3x20",
 }
+tests.append(
+    test(
+        "provider summaries identify the busiest and slowest hosts over the selected range",
+        [count("ok", "0+4x20"), count("ok", "0+30x20", "north.test")]
+        + [
+            {
+                "series": f'rpc_xray_request_duration_seconds_bucket{{chain="ethereum",provider="{host}",le="{bound}"}}',
+                "values": f"0+{rate}x20",
+            }
+            for host, fast, slow in [("west.test", 0, 10), ("north.test", 10, 10)]
+            for bound, rate in [("0.1", fast), ("1", slow), ("+Inf", slow)]
+        ],
+        [
+            check("Busiest provider", [('{provider="north.test"}', 1)], window="2m"),
+            check("Slowest provider p95", [('{provider="west.test"}', 0.955)]),
+            check(
+                "Slowest provider p95",
+                [('{provider="north.test"}', 0.095)],
+                provider="north.test",
+            ),
+            check("With faults", [], chain="base"),
+        ],
+    )
+)
+
+
 tests.extend(
     [
         test(
@@ -242,7 +274,7 @@ tests.extend(
 tests.extend(
     [
         test(
-            "percentages are traffic weighted, with share retained under provider filtering",
+            "provider metrics use call volume and follow provider selection",
             [
                 count("ok", "0+90x20"),
                 count("http_error", "0+10x20"),
@@ -251,10 +283,11 @@ tests.extend(
             [
                 check("Provider error rate", scalar(0.05)),
                 check("Over error budget", scalar(1)),
+                check("With faults", scalar(1)),
+                check("With faults", scalar(0), provider="north.test"),
                 check(
-                    "Provider traffic now",
-                    [('{provider="west.test"}', 0.5)],
-                    ref=1,
+                    "Busiest provider",
+                    [('{provider="west.test"}', 100 / 30)],
                     provider="west.test",
                 ),
                 check(
@@ -279,6 +312,9 @@ tests.extend(
             [
                 check("Provider error rate", []),
                 check("Over error budget", []),
+                check("With faults", []),
+                check("Busiest provider", []),
+                check("Slowest provider p95", []),
             ],
         ),
         test(
