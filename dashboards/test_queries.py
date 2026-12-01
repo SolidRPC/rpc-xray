@@ -491,6 +491,79 @@ tests.append(
 )
 tests.append(
     test(
+        "incident charts show raw values across thresholds and apply the slow alert traffic gate",
+        [
+            {
+                "series": f'rpc_xray_head_last_advance_timestamp_seconds{{chain="base",provider="a",instance="{instance}"}}',
+                "values": f"{ts}x20",
+            }
+            for instance, ts in [("one", 300), ("two", 390)]
+        ]
+        + [
+            {
+                "series": f'{metric}{{chain="{chain}",provider="{provider}"}}',
+                "values": f"{v}x20",
+            }
+            for chain, provider, lag, p95, rate in [
+                ("base", "a", 12, 1.5, 0.2),
+                ("base", "b", 3, 0.5, 0.3),
+                ("base", "quiet", 0, 2, 0.1),
+                ("ethereum", "a", 7, 3, 1),
+            ]
+            for metric, v in [
+                ("rpc_xray:head_lag_seconds", lag),
+                ("rpc_xray:latency_seconds:p95_1m", p95),
+                ("rpc_xray:requests:rate3m", rate),
+            ]
+        ]
+        + [
+            {
+                "series": 'rpc_xray_head_last_advance_timestamp_seconds{chain="base",provider="b",instance="two"}',
+                "values": "590x20",
+            }
+        ],
+        [
+            check(
+                "Head age · alert threshold",
+                [
+                    ('{chain="base",provider="a"}', 210),
+                    ('{chain="base",provider="b"}', 10),
+                ],
+                chain="base",
+            ),
+            check(
+                "Head lag · alert threshold",
+                [('rpc_xray:head_lag_seconds{chain="base",provider="a"}', 12)],
+                chain="base",
+                provider="a",
+            ),
+            check(
+                "p95 latency · alert threshold",
+                [
+                    ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="a"}', 1.5),
+                    ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="b"}', 0.5),
+                ],
+                chain="base",
+            ),
+            *[
+                check(
+                    title + " · alert threshold",
+                    scalar(limit),
+                    ref=1,
+                    chain="base",
+                    provider="a",
+                )
+                for title, limit in [
+                    ("Head age", 180),
+                    ("Head lag", 10),
+                    ("p95 latency", 1),
+                ]
+            ],
+        ],
+    )
+)
+tests.append(
+    test(
         "all panel expressions accept an empty datasource",
         [],
         [

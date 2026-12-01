@@ -4641,6 +4641,312 @@
       }
     },
     {
+      "type": "timeseries",
+      "title": "Head age \u00b7 alert threshold",
+      "description": "Seconds since the last observed head advance. Stale fires at the first evaluation above 180 seconds.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector(180) and on () count(time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}))",
+          "legendFormat": "Threshold \u00b7 180 s",
+          "refId": "B",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Threshold \u00b7 180 s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 77,
+      "gridPos": {
+        "x": 0,
+        "y": 118,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Head lag \u00b7 alert threshold",
+      "description": "Time behind the best observed head, using the network\u2019s measured block rate. Lagging fires after three continuous minutes above 10 seconds.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rpc_xray:head_lag_seconds{chain=~\"$network\", provider=~\"$provider\"}",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector(10) and on () count(rpc_xray:head_lag_seconds{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "Threshold \u00b7 10 s",
+          "refId": "B",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Threshold \u00b7 10 s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 78,
+      "gridPos": {
+        "x": 8,
+        "y": 118,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 latency \u00b7 alert threshold",
+      "description": "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s. Gaps indicate missing or ineligible samples.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1)",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector(1) and on () count(rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1))",
+          "legendFormat": "Threshold \u00b7 1 s",
+          "refId": "B",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Threshold \u00b7 1 s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 79,
+      "gridPos": {
+        "x": 16,
+        "y": 118,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
       "type": "row",
       "title": "Fleet history",
       "collapsed": false,
@@ -4648,7 +4954,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 118,
+        "y": 126,
         "w": 24,
         "h": 1
       },
@@ -4723,7 +5029,7 @@
       "id": 43,
       "gridPos": {
         "x": 0,
-        "y": 119,
+        "y": 127,
         "w": 4,
         "h": 3
       },
@@ -4811,7 +5117,7 @@
       "id": 24,
       "gridPos": {
         "x": 4,
-        "y": 119,
+        "y": 127,
         "w": 4,
         "h": 3
       },
@@ -4882,7 +5188,7 @@
       "id": 22,
       "gridPos": {
         "x": 8,
-        "y": 119,
+        "y": 127,
         "w": 8,
         "h": 3
       },
@@ -4953,7 +5259,7 @@
       "id": 23,
       "gridPos": {
         "x": 16,
-        "y": 119,
+        "y": 127,
         "w": 8,
         "h": 3
       },
@@ -5069,7 +5375,7 @@
       "id": 44,
       "gridPos": {
         "x": 0,
-        "y": 122,
+        "y": 130,
         "w": 12,
         "h": 7
       },
@@ -5146,7 +5452,7 @@
       "id": 45,
       "gridPos": {
         "x": 12,
-        "y": 122,
+        "y": 130,
         "w": 12,
         "h": 7
       },

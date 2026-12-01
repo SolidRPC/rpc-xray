@@ -1432,6 +1432,56 @@ for panel_id, name, metric, x in [
         7,
     )
 
+for panel_id, title, signal_query, threshold, x, description in [
+    (
+        77,
+        "Head age · alert threshold",
+        f"time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
+        180,
+        0,
+        "Seconds since the last observed head advance. Stale fires at the first evaluation above 180 seconds.",
+    ),
+    (
+        78,
+        "Head lag · alert threshold",
+        f"rpc_xray:head_lag_seconds{{{SEL}}}",
+        10,
+        8,
+        "Time behind the best observed head, using the network’s measured block rate. Lagging fires after three continuous minutes above 10 seconds.",
+    ),
+    (
+        79,
+        "p95 latency · alert threshold",
+        f"rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (rpc_xray:requests:rate3m{{{SEL}}} > 0.1)",
+        1,
+        16,
+        "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s. Gaps indicate missing or ineligible samples.",
+    ),
+]:
+    threshold_label = f"Threshold · {threshold} s"
+    add(
+        panel_id,
+        series(
+            title,
+            description,
+            [
+                target(signal_query, "{{chain}} · {{provider}}", "A"),
+                target(
+                    f"vector({threshold}) and on () count({signal_query})",
+                    threshold_label,
+                    "B",
+                ),
+            ],
+            "s",
+            [override(threshold_label, AMBER, TARGET_LINE)],
+            minimum=0,
+        ),
+        x,
+        73,
+        8,
+        8,
+    )
+
 row(21, "Fleet history", 73)
 
 weekly = "sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300"
