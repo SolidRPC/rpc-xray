@@ -3,6 +3,12 @@ rule_files:
 
 evaluation_interval: 30s
 
+group_eval_order:
+  - rpc-xray.recording
+  - rpc-xray.incidents
+  - rpc-xray.rollup
+  - rpc-xray.offer
+
 tests:
   - name: stale head opens an incident after 3 minutes and a moving head does not
     interval: 30s
