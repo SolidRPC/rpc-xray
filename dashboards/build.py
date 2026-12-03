@@ -1022,13 +1022,29 @@ row(15, "Error analytics", 31)
 budget = "(1 - 0.9999)"
 
 kpi(
-    28,
-    "Provider error rate",
-    f"{failed} / ({total} > 0)",
+    80,
+    "Error rate",
+    error_fraction,
     "percentunit",
     0,
     32,
     4,
+    NEUTRAL,
+    "All failed RPC calls divided by all calls in the selected period. This includes provider failures and request or contract errors. For example, 3 provider failures and 2 rejected requests in 100 calls give 5%.",
+    3,
+    "No traffic",
+)
+ratio_colors(panels[-1], [(None, GREEN), (0.0001 + 1e-12, AMBER), (0.001 + 1e-12, RED)])
+panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
+
+kpi(
+    28,
+    "Provider error rate",
+    f"{failed} / ({total} > 0)",
+    "percentunit",
+    4,
+    32,
+    5,
     NEUTRAL,
     "Percentage of all RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Request and contract errors count only in the total.",
     3,
@@ -1051,7 +1067,7 @@ kpi(
     "Provider failures",
     failed,
     "locale",
-    4,
+    9,
     32,
     4,
     "text",
@@ -1064,9 +1080,9 @@ kpi(
     "Request or contract errors",
     caller,
     "locale",
-    8,
+    13,
     32,
-    5,
+    6,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1079,13 +1095,34 @@ kpi(
     "Wait beyond 1 second",
     f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
     "s",
-    13,
+    19,
     32,
-    4,
+    5,
     None,
     "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
 )
+
+http_error_colors = [
+    override("HTTP 429", AMBER),
+    override("HTTP 502", "purple"),
+    override("HTTP 503", RED),
+]
+http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
+distribution(
+    81,
+    "HTTP error status code distribution",
+    "Each slice shows one status code’s share of HTTP 4xx and 5xx responses in the selected period. A batch counts once. Errors inside HTTP 200 and calls without an HTTP response are excluded.",
+    http_error_counts,
+    "HTTP {{status_code}}",
+    "locale",
+    0,
+    35,
+    8,
+    7,
+    False,
+)
+panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
 mix = f'sum by (outcome) (increase(rpc_xray_requests_total{{{SEL},outcome!="ok"}}[$__range])) or on () label_replace(0 * {total}, "outcome", "No errors", "__name__", ".*")'
 
@@ -1118,9 +1155,9 @@ add(
             "valueMode": "text",
         },
     },
-    0,
+    8,
     35,
-    10,
+    7,
     7,
 )
 
@@ -1130,9 +1167,9 @@ plot(
     f'sum by (outcome) (rate(rpc_xray_requests_total{{{SEL}, {FAILED}}}[{rate_window}])) or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "No failures", "__name__", ".*")',
     "{{outcome}}",
     "reqps",
-    10,
+    15,
     35,
-    14,
+    9,
     7,
     "Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
 )
@@ -1177,9 +1214,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
             {"id": "custom.fillOpacity", "value": 0},
         ],
     ),
-    override("HTTP 429", AMBER),
-    override("HTTP 502", "purple"),
-    override("HTTP 503", RED),
+    *http_error_colors,
 ]
 
 outcome_counts = grouped(
@@ -1240,12 +1275,7 @@ ranking(
     65,
     "HTTP error codes",
     "status_code",
-    grouped(
-        f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}',
-        "status_code",
-        "increase",
-        "$__range",
-    ),
+    http_error_counts,
     "{{status_code}}",
     12,
     56,

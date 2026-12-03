@@ -44,9 +44,7 @@ for title, section in rows:
     if title in {"Incidents", "Error analytics", "Fleet history"}:
         strip = [p for p in section if p["gridPos"]["y"] == section[0]["gridPos"]["y"]]
         assert all(p["type"] in {"stat", "gauge"} for p in strip)
-        assert sum(p["gridPos"]["w"] for p in strip) == (
-            17 if title == "Error analytics" else 24
-        )
+        assert sum(p["gridPos"]["w"] for p in strip) == 24
 
 
 for panel in panels.values():
@@ -96,6 +94,21 @@ first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
 tests = [
     test(
+        "overall error rate includes rejected calls and weights providers by call volume",
+        [
+            count("ok", "0+75x20"),
+            count("caller_error", "0+2x20"),
+            count("timeout", "0+3x20"),
+            count("ok", "0+20x20", "north.test"),
+        ],
+        [
+            check("Error rate", scalar(0.05)),
+            check("Provider error rate", scalar(0.03)),
+            check("Error rate", scalar(0), provider="north.test"),
+            check("HTTP error status code distribution", []),
+        ],
+    ),
+    test(
         "first samples alone do not establish an increase",
         [ok]
         + [count(outcome, first) for outcome in outcomes]
@@ -114,6 +127,7 @@ tests = [
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
         [
+            check("Error rate", scalar(1)),
             check("Provider error rate", scalar(0)),
             check("Request or contract errors", scalar(10)),
         ],
@@ -361,6 +375,7 @@ tests.extend(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
             [
+                check("Error rate", []),
                 check("Provider error rate", []),
                 check("With faults", []),
                 check("Busiest provider", []),
@@ -475,6 +490,18 @@ tests.append(
             ],
         ],
         [
+            check(
+                "HTTP error status code distribution",
+                [('{status_code="404"}', 10), ('{status_code="429"}', 20)],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check(
+                "HTTP error status code distribution",
+                [('{status_code="503"}', 12)],
+                chain="base",
+                window="2m",
+            ),
             check(
                 "Status Code Distribution per Network",
                 [
