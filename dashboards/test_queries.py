@@ -26,7 +26,9 @@ for title, section in rows:
     if title in {"Incidents", "Error analytics", "Fleet history"}:
         strip = [p for p in section if p["gridPos"]["y"] == section[0]["gridPos"]["y"]]
         assert all(p["type"] in {"stat", "gauge"} for p in strip)
-        assert sum(p["gridPos"]["w"] for p in strip) == 24
+        assert sum(p["gridPos"]["w"] for p in strip) == (
+            20 if title == "Error analytics" else 24
+        )
 
 
 for panel in panels.values():
@@ -93,7 +95,10 @@ tests = [
     test(
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
-        [check("Provider error rate", scalar(0)), check("Caller errors", scalar(10))],
+        [
+            check("Provider error rate", scalar(0)),
+            check("Request or contract errors", scalar(10)),
+        ],
     ),
     test(
         "a healthy observed provider has zero failures and no measured peer lag",
@@ -104,7 +109,7 @@ tests = [
             check("Incident status", scalar(0)),
             check("Head lag (blocks)", []),
             check("Head age", []),
-            check("Estimated loss", []),
+            check("Est. value of failed calls", []),
             check("Incident history", [('{incident="Quiet"}', 0)]),
         ],
     ),
@@ -261,7 +266,7 @@ tests.extend(
             [count("ok", "0+30x20")],
             [
                 check("Provider failures over time", [('{outcome="No failures"}', 0)]),
-                check("Excess wait", [("{}", 0)]),
+                check("Wait beyond 1 second", [("{}", 0)]),
             ],
         ),
         test(
@@ -312,7 +317,6 @@ tests.extend(
             ],
             [
                 check("Provider error rate", scalar(0.05)),
-                check("Over error budget", scalar(1)),
                 check("With faults", scalar(1)),
                 check("With faults", scalar(0), provider="north.test"),
                 check(
@@ -341,7 +345,6 @@ tests.extend(
             [count("ok", "100x20")],
             [
                 check("Provider error rate", []),
-                check("Over error budget", []),
                 check("With faults", []),
                 check("Busiest provider", []),
                 check("Slowest provider p95", []),
@@ -453,10 +456,6 @@ tests.append(
                     ("ethereum", "west.test", "500", 0),
                 ]
             ],
-            {
-                "series": 'rpc_xray_response_bytes_total{chain="ethereum",provider="west.test"}',
-                "values": "0+1800x20",
-            },
         ],
         [
             check(
@@ -472,11 +471,6 @@ tests.append(
                 "Provider Load Distribution",
                 [('{provider="west.test"}', 70)],
                 provider="west.test",
-            ),
-            check(
-                "Bandwidth Distribution by Provider",
-                [('{provider="west.test"}', 7200)],
-                window="2m",
             ),
             check(
                 "Provider Error Distribution",

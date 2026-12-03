@@ -74,7 +74,7 @@
         {
           "type": "stat",
           "title": "Total requests",
-          "description": "Estimated calls in the selected time range. Prometheus accounts for counter resets and extrapolates between scrapes.",
+          "description": "RPC calls your app made during the selected period, including failed calls. A batch of five counts as five calls. Background probes are excluded.",
           "targets": [
             {
               "datasource": {
@@ -929,8 +929,685 @@
     {
       "type": "row",
       "title": "Performance by network",
-      "collapsed": false,
-      "panels": [],
+      "collapsed": true,
+      "panels": [
+        {
+          "type": "stat",
+          "title": "Active networks",
+          "description": "Networks with observed calls in the selected range.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "count(sum by (chain)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
+              "legendFormat": "Active networks",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
+              "decimals": 0,
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 54,
+          "gridPos": {
+            "x": 0,
+            "y": 2,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "piechart",
+          "title": "Status Code Distribution per Network",
+          "description": "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum by (chain,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
+              "legendFormat": "{{chain}} \u00b7 {{status_code}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "locale",
+              "decimals": 0,
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "pieType": "pie",
+            "displayLabels": [
+              "percent"
+            ],
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "values": false
+            },
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "right",
+              "values": [
+                "percent",
+                "value"
+              ]
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          },
+          "id": 69,
+          "gridPos": {
+            "x": 4,
+            "y": 2,
+            "w": 8,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "table",
+          "title": "Network performance",
+          "description": "Five-minute application traffic, errors and HTTP latency by chain. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
+              "legendFormat": "",
+              "refId": "A",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[5m])) or (0 * sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m])))) / (sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m])) > 0)",
+              "legendFormat": "",
+              "refId": "B",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "histogram_quantile(0.95,sum by (chain,le)(rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[5m])))",
+              "legendFormat": "",
+              "refId": "C",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$network\"} and on(chain) sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
+              "legendFormat": "",
+              "refId": "D",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true
+                },
+                "indexByName": {
+                  "Time": 0,
+                  "chain": 1,
+                  "Value #A": 2,
+                  "Value #B": 3,
+                  "Value #C": 4,
+                  "Value #D": 5
+                },
+                "renameByName": {
+                  "chain": "Network",
+                  "Value #A": "Calls/s",
+                  "Value #B": "Error %",
+                  "Value #C": "p95",
+                  "Value #D": "Blocks/s"
+                }
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "minWidth": 65
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Calls/s"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Error %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "p95"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Blocks/s"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "suffix: blocks/s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Network"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "title": "Filter to this network",
+                        "url": "d/${__dashboard.uid}/rpc-x-ray?var-network=${__value.raw:percentencode}&${provider:queryparam}&from=${__from}&to=${__to}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Calls/s",
+                "desc": true
+              }
+            ]
+          },
+          "id": 33,
+          "gridPos": {
+            "x": 12,
+            "y": 2,
+            "w": 12,
+            "h": 8
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Range p95 latency",
+          "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
+              "legendFormat": "Range p95 latency",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector(0.3 + 1e-12))) and on () (histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
+              "legendFormat": "",
+              "refId": "B",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 2,
+              "noValue": "No timed traffic"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 20,
+          "gridPos": {
+            "x": 0,
+            "y": 6,
+            "w": 4,
+            "h": 4
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "transformations": [
+            {
+              "id": "configFromData",
+              "options": {
+                "configRefId": "B",
+                "mappings": [
+                  {
+                    "fieldName": "band_0_base",
+                    "handlerKey": "threshold1",
+                    "handlerArguments": {
+                      "threshold": {
+                        "color": "green"
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "band_1_slow",
+                    "handlerKey": "threshold1",
+                    "handlerArguments": {
+                      "threshold": {
+                        "color": "orange"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Request rate by network",
+          "description": "Application calls per second.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+              "legendFormat": "{{chain}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 55,
+          "gridPos": {
+            "x": 0,
+            "y": 10,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Success rate by network",
+          "description": "Successful application calls divided by traffic for each series.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1 - ((sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
+              "legendFormat": "{{chain}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 56,
+          "gridPos": {
+            "x": 12,
+            "y": 10,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Bandwidth by network",
+          "description": "Measured response body bytes per second.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (chain)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+              "legendFormat": "{{chain}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 57,
+          "gridPos": {
+            "x": 0,
+            "y": 17,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Chain block rate",
+          "description": "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$network\"}",
+              "legendFormat": "{{chain}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "suffix: blocks/s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 26,
+          "gridPos": {
+            "x": 12,
+            "y": 17,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
       "id": 53,
       "gridPos": {
         "x": 0,
@@ -944,1736 +1621,974 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Active networks",
-      "description": "Networks with observed calls in the selected range.",
-      "targets": [
+      "type": "row",
+      "title": "Performance by provider",
+      "collapsed": true,
+      "panels": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(sum by (chain)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Active networks",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 54,
-      "gridPos": {
-        "x": 0,
-        "y": 2,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Status Code Distribution per Network",
-      "description": "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (chain,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
-          "legendFormat": "{{chain}} \u00b7 {{status_code}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "displayLabels": [
-          "percent"
-        ],
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "single",
-          "sort": "desc",
-          "hideZeros": true
-        }
-      },
-      "id": 69,
-      "gridPos": {
-        "x": 4,
-        "y": 2,
-        "w": 8,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "table",
-      "title": "Network performance",
-      "description": "Five-minute application traffic, errors and HTTP latency by chain. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
-          "legendFormat": "",
-          "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[5m])) or (0 * sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m])))) / (sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m])) > 0)",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95,sum by (chain,le)(rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[5m])))",
-          "legendFormat": "",
-          "refId": "C",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$network\"} and on(chain) sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
-          "legendFormat": "",
-          "refId": "D",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true
-            },
-            "indexByName": {
-              "Time": 0,
-              "chain": 1,
-              "Value #A": 2,
-              "Value #B": 3,
-              "Value #C": 4,
-              "Value #D": 5
-            },
-            "renameByName": {
-              "chain": "Network",
-              "Value #A": "Calls/s",
-              "Value #B": "Error %",
-              "Value #C": "p95",
-              "Value #D": "Blocks/s"
+          "type": "stat",
+          "title": "Active providers",
+          "description": "Provider hosts with observed calls in the selected range.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "count(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
+              "legendFormat": "Active providers",
+              "refId": "A",
+              "instant": true,
+              "range": false
             }
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "minWidth": 65
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
+              "decimals": 0,
+              "noValue": "Unmeasured"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 59,
+          "gridPos": {
+            "x": 0,
+            "y": 3,
+            "w": 4,
+            "h": 5
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
           }
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Calls/s"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "reqps"
+        {
+          "type": "stat",
+          "title": "With faults",
+          "description": "Providers with at least one provider-side failure over the selected range. Request and contract errors are excluded.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
               },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Error %"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
+              "expr": "sum((sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) > bool 0) and on () (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)",
+              "legendFormat": "With faults",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "color": {
+                "mode": "thresholds"
               },
-              {
-                "id": "decimals",
-                "value": 3
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "p95"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "s"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Blocks/s"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "suffix: blocks/s"
-              },
-              {
-                "id": "decimals",
-                "value": 3
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Network"
-            },
-            "properties": [
-              {
-                "id": "links",
-                "value": [
+              "mappings": [],
+              "decimals": 0,
+              "noValue": "No calls",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
                   {
-                    "title": "Filter to this network",
-                    "url": "d/${__dashboard.uid}/rpc-x-ray?var-network=${__value.raw:percentencode}&${provider:queryparam}&from=${__from}&to=${__to}"
+                    "value": null,
+                    "color": "green"
+                  },
+                  {
+                    "value": 1,
+                    "color": "orange"
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 73,
+          "gridPos": {
+            "x": 4,
+            "y": 3,
+            "w": 4,
+            "h": 5
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Busiest provider",
+          "description": "Provider with the highest average application calls per second over the selected range.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(1, (sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) / $__range_s)",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
+              "decimals": 2,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 74,
+          "gridPos": {
+            "x": 8,
+            "y": 3,
+            "w": 5,
+            "h": 5
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Slowest provider p95",
+          "description": "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(1, histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  }
+                ]
+              },
+              "decimals": 2,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": true
+          },
+          "id": 75,
+          "gridPos": {
+            "x": 13,
+            "y": 3,
+            "w": 5,
+            "h": 5
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Provider with highest error rate",
+          "description": "Highest share of application calls ending in provider-side failures over the selected range. Request and contract errors are excluded from failures. Ties show one provider.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "topk(1, ((sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) / (sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)) > 0) or on () label_replace(0 * (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0), \"provider\", \"No provider faults\", \"\", \"\")",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "value": null,
+                    "color": "green"
+                  },
+                  {
+                    "value": 0.000100000001,
+                    "color": "orange"
+                  },
+                  {
+                    "value": 0.001000000001,
+                    "color": "red"
+                  }
+                ]
+              },
+              "decimals": 2,
+              "noValue": "No samples"
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "justifyMode": "auto",
+            "orientation": "vertical",
+            "wideLayout": false
+          },
+          "id": 76,
+          "gridPos": {
+            "x": 18,
+            "y": 3,
+            "w": 6,
+            "h": 5
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Request rate by provider",
+          "description": "Application calls per second.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 62,
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Response latency \u00b7 p95",
+          "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "vector(0.3) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
+              "legendFormat": "Target",
+              "refId": "B",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 9,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Target"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "text"
+                    }
+                  },
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "fill": "dash",
+                      "dash": [
+                        8,
+                        6
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
                   }
                 ]
               }
             ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "Calls/s",
-            "desc": true
-          }
-        ]
-      },
-      "id": 33,
-      "gridPos": {
-        "x": 12,
-        "y": 2,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Range p95 latency",
-      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Range p95 latency",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector(0.3 + 1e-12))) and on () (histogram_quantile(0.95, sum by (le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 2,
-          "noValue": "No timed traffic"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 20,
-      "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "transformations": [
-        {
-          "id": "configFromData",
           "options": {
-            "configRefId": "B",
-            "mappings": [
-              {
-                "fieldName": "band_0_base",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "green"
-                  }
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 7,
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Success rate by provider",
+          "description": "Successful application calls divided by traffic for each series.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "1 - ((sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
                 }
               },
-              {
-                "fieldName": "band_1_slow",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "orange"
-                  }
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 16,
+          "gridPos": {
+            "x": 0,
+            "y": 15,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Bandwidth by provider",
+          "description": "Measured response body bytes per second.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (provider)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "transformations": [],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 13,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 63,
+          "gridPos": {
+            "x": 12,
+            "y": 15,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "table",
+          "title": "Latest head and probes",
+          "description": "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. A blank probe cell means no probe samples.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max by (chain,provider)(rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})",
+              "legendFormat": "",
+              "refId": "A",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}), 0)",
+              "legendFormat": "",
+              "refId": "B",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (chain,provider)(rate(rpc_xray_probe_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
+              "legendFormat": "",
+              "refId": "C",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true
+                },
+                "indexByName": {
+                  "Time": 0,
+                  "chain": 1,
+                  "provider": 2,
+                  "Value #A": 3,
+                  "Value #B": 4,
+                  "Value #C": 5
+                },
+                "renameByName": {
+                  "chain": "Network",
+                  "provider": "Provider",
+                  "Value #A": "Latest block",
+                  "Value #B": "Head age",
+                  "Value #C": "Probes/s"
                 }
               }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "minWidth": 65
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Latest block"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Head age"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Probes/s"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              }
             ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Head age",
+                "desc": true
+              }
+            ]
+          },
+          "id": 32,
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 12,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "type": "piechart",
+          "title": "Provider Load Distribution",
+          "description": "Share of RPC calls per provider over the selected range. Each batch member counts as a call.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
+              "legendFormat": "{{provider}}",
+              "refId": "A",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "locale",
+              "decimals": 0,
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "pieType": "pie",
+            "displayLabels": [
+              "percent"
+            ],
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "values": false
+            },
+            "legend": {
+              "showLegend": false,
+              "displayMode": "table",
+              "placement": "right",
+              "values": [
+                "percent",
+                "value"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          },
+          "id": 70,
+          "gridPos": {
+            "x": 12,
+            "y": 22,
+            "w": 6,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "transformations": [
+            {
+              "id": "rowsToFields",
+              "options": {
+                "mappings": [
+                  {
+                    "fieldName": "provider",
+                    "handlerKey": "field.name"
+                  },
+                  {
+                    "fieldName": "Value",
+                    "handlerKey": "field.value"
+                  },
+                  {
+                    "fieldName": "Time",
+                    "handlerKey": "__ignore"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "piechart",
+          "title": "Provider Error Distribution",
+          "description": "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "(sum by (provider,status_class) (label_replace(sum by (provider,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\",status_code=~\"[45]..\"}[$__range])), \"status_class\", \"${1}xx\", \"status_code\", \"([45])[0-9][0-9]\"))) > 0",
+              "legendFormat": "{{provider}} \u00b7 {{status_class}}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "locale",
+              "decimals": 0,
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/ \u00b7 4xx$/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "orange"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/ \u00b7 5xx$/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "red"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "pieType": "pie",
+            "displayLabels": [
+              "percent"
+            ],
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "values": false
+            },
+            "legend": {
+              "showLegend": false,
+              "displayMode": "table",
+              "placement": "right",
+              "values": [
+                "percent",
+                "value"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          },
+          "id": 72,
+          "gridPos": {
+            "x": 18,
+            "y": 22,
+            "w": 6,
+            "h": 7
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
           }
         }
-      ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Request rate by network",
-      "description": "Application calls per second.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
-          "legendFormat": "{{chain}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
       ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 55,
-      "gridPos": {
-        "x": 0,
-        "y": 10,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Success rate by network",
-      "description": "Successful application calls divided by traffic for each series.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1 - ((sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (chain)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
-          "legendFormat": "{{chain}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0,
-          "max": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 56,
-      "gridPos": {
-        "x": 12,
-        "y": 10,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Bandwidth by network",
-      "description": "Measured response body bytes per second.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (chain)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
-          "legendFormat": "{{chain}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 57,
-      "gridPos": {
-        "x": 0,
-        "y": 17,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Chain block rate",
-      "description": "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "rpc_xray:chain_blocks_per_second{chain=~\"$network\"}",
-          "legendFormat": "{{chain}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "suffix: blocks/s",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 26,
-      "gridPos": {
-        "x": 12,
-        "y": 17,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "row",
-      "title": "Performance by provider",
-      "collapsed": false,
-      "panels": [],
       "id": 58,
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 2,
         "w": 24,
         "h": 1
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Active providers",
-      "description": "Provider hosts with observed calls in the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Active providers",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "decimals": 0,
-          "noValue": "Unmeasured"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 59,
-      "gridPos": {
-        "x": 0,
-        "y": 25,
-        "w": 4,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "With faults",
-      "description": "Providers with at least one provider-side failure over the selected range. Caller errors are excluded.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum((sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) > bool 0) and on () (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)",
-          "legendFormat": "With faults",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "No calls",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "orange"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 73,
-      "gridPos": {
-        "x": 4,
-        "y": 25,
-        "w": 4,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Busiest provider",
-      "description": "Provider with the highest average application calls per second over the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "topk(1, (sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) / $__range_s)",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "decimals": 2,
-          "noValue": "No samples"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 74,
-      "gridPos": {
-        "x": 8,
-        "y": 25,
-        "w": 5,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Slowest provider p95",
-      "description": "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "topk(1, histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) >= 0)",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "decimals": 2,
-          "noValue": "No samples"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 75,
-      "gridPos": {
-        "x": 13,
-        "y": 25,
-        "w": 5,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Provider with highest error rate",
-      "description": "Highest share of application calls ending in provider-side failures over the selected range. Caller errors are excluded from failures. Ties show one provider.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "topk(1, ((sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) / (sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)) > 0) or on () label_replace(0 * (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0), \"provider\", \"No provider faults\", \"\", \"\")",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 0.000100000001,
-                "color": "orange"
-              },
-              {
-                "value": 0.001000000001,
-                "color": "red"
-              }
-            ]
-          },
-          "decimals": 2,
-          "noValue": "No samples"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": false
-      },
-      "id": 76,
-      "gridPos": {
-        "x": 18,
-        "y": 25,
-        "w": 6,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Request rate by provider",
-      "description": "Application calls per second.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 62,
-      "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Response latency \u00b7 p95",
-      "description": "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "vector(0.3) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "Target",
-          "refId": "B",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 9,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Target"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "text"
-                }
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    8,
-                    6
-                  ]
-                }
-              },
-              {
-                "id": "custom.fillOpacity",
-                "value": 0
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 7,
-      "gridPos": {
-        "x": 12,
-        "y": 30,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Provider Load Distribution",
-      "description": "Share of RPC calls per provider over the selected range. Each batch member counts as a call.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic-by-name"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "displayLabels": [
-          "percent"
-        ],
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": false,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc",
-          "hideZeros": true
-        }
-      },
-      "id": 70,
-      "gridPos": {
-        "x": 5,
-        "y": 37,
-        "w": 5,
-        "h": 5
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "transformations": [
-        {
-          "id": "rowsToFields",
-          "options": {
-            "mappings": [
-              {
-                "fieldName": "provider",
-                "handlerKey": "field.name"
-              },
-              {
-                "fieldName": "Value",
-                "handlerKey": "field.value"
-              },
-              {
-                "fieldName": "Time",
-                "handlerKey": "__ignore"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "type": "piechart",
-      "title": "Bandwidth Distribution by Provider",
-      "description": "Share of measured HTTP response body bytes per provider over the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (provider)(increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))) > 0",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "decimals": 1,
-          "color": {
-            "mode": "palette-classic-by-name"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "pieType": "pie",
-        "displayLabels": [
-          "percent"
-        ],
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": false,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc",
-          "hideZeros": true
-        }
-      },
-      "id": 71,
-      "gridPos": {
-        "x": 15,
-        "y": 37,
-        "w": 6,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "transformations": [
-        {
-          "id": "rowsToFields",
-          "options": {
-            "mappings": [
-              {
-                "fieldName": "provider",
-                "handlerKey": "field.name"
-              },
-              {
-                "fieldName": "Value",
-                "handlerKey": "field.value"
-              },
-              {
-                "fieldName": "Time",
-                "handlerKey": "__ignore"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "type": "piechart",
-      "title": "Provider Error Distribution",
-      "description": "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(sum by (provider,status_class) (label_replace(sum by (provider,status_code)(increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\",status_code=~\"[45]..\"}[$__range])), \"status_class\", \"${1}xx\", \"status_code\", \"([45])[0-9][0-9]\"))) > 0",
-          "legendFormat": "{{provider}} \u00b7 {{status_class}}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "locale",
-          "decimals": 0,
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/ \u00b7 4xx$/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "orange"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": "/ \u00b7 5xx$/"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "pieType": "pie",
-        "displayLabels": [
-          "percent"
-        ],
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        },
-        "legend": {
-          "showLegend": false,
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "percent",
-            "value"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc",
-          "hideZeros": true
-        }
-      },
-      "id": 72,
-      "gridPos": {
-        "x": 9,
-        "y": 42,
-        "w": 6,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "table",
-      "title": "Latest head and probes",
-      "description": "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. A blank probe cell means no probe samples.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (chain,provider)(rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "",
-          "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}), 0)",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (chain,provider)(rate(rpc_xray_probe_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
-          "legendFormat": "",
-          "refId": "C",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true
-            },
-            "indexByName": {
-              "Time": 0,
-              "chain": 1,
-              "provider": 2,
-              "Value #A": 3,
-              "Value #B": 4,
-              "Value #C": 5
-            },
-            "renameByName": {
-              "chain": "Network",
-              "provider": "Provider",
-              "Value #A": "Latest block",
-              "Value #B": "Head age",
-              "Value #C": "Probes/s"
-            }
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "minWidth": 65
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Latest block"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "locale"
-              },
-              {
-                "id": "decimals",
-                "value": 0
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Head age"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "s"
-              },
-              {
-                "id": "decimals",
-                "value": 0
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Probes/s"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "reqps"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "sortBy": [
-          {
-            "displayName": "Head age",
-            "desc": true
-          }
-        ]
-      },
-      "id": 32,
-      "gridPos": {
-        "x": 0,
-        "y": 49,
-        "w": 12,
-        "h": 6
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Success rate by provider",
-      "description": "Successful application calls divided by traffic for each series.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1 - ((sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__rate_interval])) or (0 * sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])))) / (sum by (provider)(rate(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval])) > 0))",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0,
-          "max": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 16,
-      "gridPos": {
-        "x": 11,
-        "y": 55,
-        "w": 12,
-        "h": 7
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Bandwidth by provider",
-      "description": "Measured response body bytes per second.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (provider)(rate(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__rate_interval]))",
-          "legendFormat": "{{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "transformations": [],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 13,
-            "showPoints": "never",
-            "spanNulls": false,
-            "stacking": {
-              "mode": "none"
-            }
-          },
-          "color": {
-            "mode": "palette-classic-by-name"
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "id": 63,
-      "gridPos": {
-        "x": 12,
-        "y": 62,
-        "w": 12,
-        "h": 7
       },
       "datasource": {
         "type": "prometheus",
@@ -2688,7 +2603,7 @@
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 3,
         "w": 24,
         "h": 1
       },
@@ -2700,7 +2615,7 @@
     {
       "type": "stat",
       "title": "Provider error rate",
-      "description": "Provider failures divided by all application calls in the selected range. Caller rejections are excluded from failures.",
+      "description": "Percentage of all RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Request and contract errors count only in the total.",
       "targets": [
         {
           "datasource": {
@@ -2767,7 +2682,7 @@
       "id": 28,
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 4,
         "w": 4,
         "h": 3
       },
@@ -2815,100 +2730,8 @@
     },
     {
       "type": "stat",
-      "title": "Over error budget",
-      "description": "Number of active chain/provider pairs whose provider error percentage exceeds 0.01% in the selected range.",
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(((sum by (chain,provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by (chain,provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) / (sum by (chain,provider)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)) > bool (1 - 0.9999))",
-          "legendFormat": "Over error budget",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          },
-          "mappings": [],
-          "decimals": 0,
-          "noValue": "No traffic"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Over error budget"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "thresholds"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "text",
-                      "value": null
-                    },
-                    {
-                      "color": "green",
-                      "value": 0
-                    },
-                    {
-                      "color": "orange",
-                      "value": 1
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "vertical",
-        "wideLayout": true
-      },
-      "id": 41,
-      "gridPos": {
-        "x": 4,
-        "y": 70,
-        "w": 4,
-        "h": 3
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      }
-    },
-    {
-      "type": "stat",
       "title": "Provider failures",
-      "description": "Estimated calls in the selected time range. Prometheus accounts for counter resets and extrapolates between scrapes.",
+      "description": "Calls that hit an HTTP error, a rate limit, a timeout, a network failure or a provider JSON-RPC error. An invalid response also counts. Check the breakdown below to see which happened.",
       "targets": [
         {
           "datasource": {
@@ -2952,8 +2775,8 @@
       },
       "id": 4,
       "gridPos": {
-        "x": 8,
-        "y": 70,
+        "x": 4,
+        "y": 4,
         "w": 4,
         "h": 3
       },
@@ -2964,8 +2787,8 @@
     },
     {
       "type": "stat",
-      "title": "Caller errors",
-      "description": "Estimated calls in the selected time range. Prometheus accounts for counter resets and extrapolates between scrapes.",
+      "title": "Request or contract errors",
+      "description": "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
       "targets": [
         {
           "datasource": {
@@ -2973,7 +2796,7 @@
             "uid": "prometheus"
           },
           "expr": "(sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome=\"caller_error\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))))",
-          "legendFormat": "Caller errors",
+          "legendFormat": "Request or contract errors",
           "refId": "A",
           "instant": true,
           "range": false
@@ -3017,8 +2840,8 @@
       },
       "id": 5,
       "gridPos": {
-        "x": 12,
-        "y": 70,
+        "x": 8,
+        "y": 4,
         "w": 4,
         "h": 3
       },
@@ -3029,8 +2852,8 @@
     },
     {
       "type": "stat",
-      "title": "Excess wait",
-      "description": "Estimated cumulative time spent above one second per exchange.",
+      "title": "Wait beyond 1 second",
+      "description": "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
       "targets": [
         {
           "datasource": {
@@ -3038,7 +2861,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(increase(rpc_xray_slow_seconds_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))",
-          "legendFormat": "Excess wait",
+          "legendFormat": "Wait beyond 1 second",
           "refId": "A",
           "instant": true,
           "range": false
@@ -3082,8 +2905,8 @@
       },
       "id": 18,
       "gridPos": {
-        "x": 16,
-        "y": 70,
+        "x": 12,
+        "y": 4,
         "w": 4,
         "h": 3
       },
@@ -3094,8 +2917,8 @@
     },
     {
       "type": "stat",
-      "title": "Estimated loss",
-      "description": "Estimated failures multiplied by each reporting instance\u2019s configured value per request. Only configured instances contribute.",
+      "title": "Est. value of failed calls",
+      "description": "Estimate based on the USD value you assign to a call. For each app instance, multiply provider failures by its configured value, then add the results. At $0.002 per call, 553 failures give $1.11. Instances without a value are omitted. Actual revenue and successful retries are unknown.",
       "targets": [
         {
           "datasource": {
@@ -3103,7 +2926,7 @@
             "uid": "prometheus"
           },
           "expr": "sum((sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\", outcome=~\"http_error|rate_limited|rpc_error|timeout|network\"}[$__range])) or (0 * sum by(job,instance)(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) * on(job,instance) rpc_xray_value_per_request_usd)",
-          "legendFormat": "Estimated loss",
+          "legendFormat": "Est. value of failed calls",
           "refId": "A",
           "instant": true,
           "range": false
@@ -3139,8 +2962,8 @@
       },
       "id": 19,
       "gridPos": {
-        "x": 20,
-        "y": 70,
+        "x": 16,
+        "y": 4,
         "w": 4,
         "h": 3
       },
@@ -3152,7 +2975,7 @@
     {
       "type": "bargauge",
       "title": "Observed errors by outcome",
-      "description": "Estimated calls in the selected time range. Prometheus accounts for counter resets and extrapolates between scrapes.",
+      "description": "Each failed RPC call appears once. HTTP errors include 4xx and 5xx responses. Rate limits include HTTP 429 and RPC throttling. A timeout means the deadline expired. A network failure means the connection failed. RPC errors include invalid responses. Caller errors include rejected requests and contract reverts.",
       "targets": [
         {
           "datasource": {
@@ -3229,7 +3052,7 @@
       "id": 14,
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 7,
         "w": 10,
         "h": 7
       },
@@ -3241,7 +3064,7 @@
     {
       "type": "timeseries",
       "title": "Provider failures over time",
-      "description": "Estimated provider failures per second. Grouped by SDK error classification.",
+      "description": "Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
       "targets": [
         {
           "datasource": {
@@ -3290,7 +3113,7 @@
       "id": 17,
       "gridPos": {
         "x": 10,
-        "y": 73,
+        "y": 7,
         "w": 14,
         "h": 7
       },
@@ -3351,7 +3174,7 @@
       "id": 34,
       "gridPos": {
         "x": 0,
-        "y": 80,
+        "y": 14,
         "w": 12,
         "h": 7
       },
@@ -3487,7 +3310,7 @@
       "id": 35,
       "gridPos": {
         "x": 12,
-        "y": 80,
+        "y": 14,
         "w": 12,
         "h": 7
       },
@@ -3654,7 +3477,7 @@
       "id": 36,
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 21,
         "w": 15,
         "h": 7
       },
@@ -3803,7 +3626,7 @@
       "id": 37,
       "gridPos": {
         "x": 15,
-        "y": 87,
+        "y": 21,
         "w": 9,
         "h": 7
       },
@@ -3856,7 +3679,7 @@
       "id": 64,
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 28,
         "w": 12,
         "h": 7
       },
@@ -3909,7 +3732,7 @@
       "id": 65,
       "gridPos": {
         "x": 12,
-        "y": 94,
+        "y": 28,
         "w": 12,
         "h": 7
       },
@@ -3926,7 +3749,7 @@
       "id": 27,
       "gridPos": {
         "x": 0,
-        "y": 101,
+        "y": 35,
         "w": 24,
         "h": 1
       },
@@ -4005,7 +3828,7 @@
       "id": 42,
       "gridPos": {
         "x": 0,
-        "y": 102,
+        "y": 36,
         "w": 8,
         "h": 3
       },
@@ -4097,7 +3920,7 @@
       "id": 9,
       "gridPos": {
         "x": 8,
-        "y": 102,
+        "y": 36,
         "w": 4,
         "h": 3
       },
@@ -4189,7 +4012,7 @@
       "id": 10,
       "gridPos": {
         "x": 12,
-        "y": 102,
+        "y": 36,
         "w": 4,
         "h": 3
       },
@@ -4289,7 +4112,7 @@
       "id": 11,
       "gridPos": {
         "x": 16,
-        "y": 102,
+        "y": 36,
         "w": 4,
         "h": 3
       },
@@ -4354,7 +4177,7 @@
       "id": 12,
       "gridPos": {
         "x": 20,
-        "y": 102,
+        "y": 36,
         "w": 4,
         "h": 3
       },
@@ -4427,7 +4250,7 @@
       "id": 13,
       "gridPos": {
         "x": 0,
-        "y": 105,
+        "y": 39,
         "w": 24,
         "h": 6
       },
@@ -4438,8 +4261,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Transport errors \u00b7 alert threshold",
-      "description": "Each chain/provider is evaluated separately. Above 5% over three minutes with more than 0.1 calls/s for one minute fires the alert.",
+      "title": "HTTP errors, rate limits, timeouts and connection failures",
+      "description": "Share of calls that returned HTTP 4xx or 5xx, hit a rate limit, timed out or had a network failure. Rate limits include throttling reported inside HTTP 200. Check Error analytics for the cause. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 calls/s on that network and provider.",
       "targets": [
         {
           "datasource": {
@@ -4529,7 +4352,7 @@
       "id": 38,
       "gridPos": {
         "x": 0,
-        "y": 111,
+        "y": 45,
         "w": 12,
         "h": 7
       },
@@ -4541,7 +4364,7 @@
     {
       "type": "timeseries",
       "title": "JSON-RPC errors \u00b7 alert threshold",
-      "description": "Each chain/provider is evaluated separately. Above 5% over three minutes with more than 0.1 calls/s for one minute fires the alert.",
+      "description": "Share of calls with a provider error or an invalid JSON-RPC response, even when HTTP reports success. The adjacent chart counts rate limits. Request and contract errors are excluded. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 calls/s on that network and provider.",
       "targets": [
         {
           "datasource": {
@@ -4631,7 +4454,7 @@
       "id": 39,
       "gridPos": {
         "x": 12,
-        "y": 111,
+        "y": 45,
         "w": 12,
         "h": 7
       },
@@ -4733,7 +4556,7 @@
       "id": 77,
       "gridPos": {
         "x": 0,
-        "y": 118,
+        "y": 52,
         "w": 8,
         "h": 8
       },
@@ -4835,7 +4658,7 @@
       "id": 78,
       "gridPos": {
         "x": 8,
-        "y": 118,
+        "y": 52,
         "w": 8,
         "h": 8
       },
@@ -4937,7 +4760,7 @@
       "id": 79,
       "gridPos": {
         "x": 16,
-        "y": 118,
+        "y": 52,
         "w": 8,
         "h": 8
       },
@@ -4954,7 +4777,7 @@
       "id": 21,
       "gridPos": {
         "x": 0,
-        "y": 126,
+        "y": 60,
         "w": 24,
         "h": 1
       },
@@ -5029,7 +4852,7 @@
       "id": 43,
       "gridPos": {
         "x": 0,
-        "y": 127,
+        "y": 61,
         "w": 4,
         "h": 3
       },
@@ -5117,7 +4940,7 @@
       "id": 24,
       "gridPos": {
         "x": 4,
-        "y": 127,
+        "y": 61,
         "w": 4,
         "h": 3
       },
@@ -5188,7 +5011,7 @@
       "id": 22,
       "gridPos": {
         "x": 8,
-        "y": 127,
+        "y": 61,
         "w": 8,
         "h": 3
       },
@@ -5259,7 +5082,7 @@
       "id": 23,
       "gridPos": {
         "x": 16,
-        "y": 127,
+        "y": 61,
         "w": 8,
         "h": 3
       },
@@ -5375,7 +5198,7 @@
       "id": 44,
       "gridPos": {
         "x": 0,
-        "y": 130,
+        "y": 64,
         "w": 12,
         "h": 7
       },
@@ -5452,7 +5275,7 @@
       "id": 45,
       "gridPos": {
         "x": 12,
-        "y": 130,
+        "y": 64,
         "w": 12,
         "h": 7
       },

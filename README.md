@@ -170,25 +170,34 @@ To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rat
 
 ## Read the dashboard
 
-Expand **Overview** and select a network, provider and time range. Total requests, total bandwidth, total errors, success rate and mean requests per second cover the selected range. Counters handle resets per series before aggregation. The success percentage is weighted by calls. The charts below show when traffic or error rates changed.
+Expand **Overview** and select a network, provider and time range. Total requests, total bandwidth, total errors, success rate and mean requests per second cover the selected range. The success percentage is weighted by calls. The charts below show when traffic or error rates changed.
 
 **Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. Older SDKs have no bandwidth history.
 
-**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers contributes to total errors only. The traffic rankings count application calls, including individual batch members.
+**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
 
 **Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. Click a network in the table to filter the dashboard. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of calls ending in provider-side failures. All four follow the time range and filters. Three pie charts cover the selected time range. **Provider Load Distribution** counts application calls, **Bandwidth Distribution by Provider** sums measured response bytes, and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
 ![Provider summaries during a simulated incident, with archive reporting the highest error rate at 8.54%](assets/provider-summaries.png)
 
 **Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
 
+| Card | What it counts |
+|---|---|
+| Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
+| Request or contract errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
+| Wait beyond 1 second | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
+| Est. value of failed calls | Multiply each app instance’s provider failures by its configured USD value per call, then sum across instances. Instances without a configured value contribute nothing to the estimate. |
+
+The sample app assumes **$0.002 per call**. At that setting, 553 provider failures × $0.002 = $1.106, displayed as **$1.11**. The estimate assumes every failed call costs its full assigned value, even if a retry succeeds. RPC X-Ray has no sales data. Set `valuePerRequest` in JavaScript to supply your own assumption. The [metrics specification](spec/README.md) lists the exported gauge, `rpc_xray_value_per_request_usd`.
+
 ![Provider faults and exact HTTP status code rates during the simulated incident](assets/provider-failures.png)
 
-**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare each provider’s transport and JSON-RPC error percentages with the dashed 5% line. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
+**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
 For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
 
@@ -223,7 +232,7 @@ The following options apply to JavaScript. See the language SDK READMEs for Pyth
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
 | `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
-| `valuePerRequest` | not set | Value of one request in USD, for the loss estimate |
+| `valuePerRequest` | not set | Assumed USD value of one failed call, used by the optional estimate |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
 | `offers` | `true` | Set to `false` to disable optional offer messages |
 | `logger` | `console.info` | Where the single offer line is written |

@@ -47,6 +47,16 @@ def row(panel_id, title, y):
     )
 
 
+def collapse_section():
+    index = max(i for i, panel in enumerate(panels) if panel["type"] == "row")
+    section = panels[index]
+    section["collapsed"] = True
+    section["panels"] = sorted(
+        panels[index + 1 :], key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
+    )
+    del panels[index + 1 :]
+
+
 def override(name, color, extra=None):
     properties = [{"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]
     properties.extend(extra or [])
@@ -197,7 +207,6 @@ live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
 pending = live_alerts.replace('"firing"', '"pending"')
 signal = f"count({TRAFFIC})"
 monitored = f"({signal} and on () rpc_xray:incident_any)"
-observed = "Estimated calls in the selected time range. Prometheus accounts for counter resets and extrapolates between scrapes."
 
 
 def kpi(
@@ -434,7 +443,19 @@ def ranking(panel_id, title, labels, expr, legend, x, y, w):
 
 
 row(8, "Overview", 0)
-kpi(2, "Total requests", total, "locale", 0, 1, 4, None, observed, 0, height=5)
+kpi(
+    2,
+    "Total requests",
+    total,
+    "locale",
+    0,
+    1,
+    4,
+    None,
+    "RPC calls your app made during the selected period, including failed calls. A batch of five counts as five calls. Background probes are excluded.",
+    0,
+    height=5,
+)
 kpi(
     46,
     "Total bandwidth",
@@ -632,12 +653,7 @@ for panel in panels:
     if panel["id"] in (66, 67, 68):
         panel["options"]["legend"]["showLegend"] = False
 
-overview = panels[0]
-overview["collapsed"] = True
-overview["panels"] = sorted(
-    panels[1:], key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
-)
-panels[:] = [overview]
+collapse_section()
 
 row(53, "Performance by network", 0)
 kpi(
@@ -805,6 +821,8 @@ distribution(
     False,
 )
 
+collapse_section()
+
 row(58, "Performance by provider", 0)
 kpi(
     59,
@@ -819,7 +837,7 @@ kpi(
     0,
     height=5,
 )
-performance_trends("provider", "provider", 62, 16, (0, 6, 12, 7), (11, 31, 12, 7))
+performance_trends("provider", "provider", 62, 16, (0, 6, 12, 7), (0, 13, 12, 7))
 plot(
     63,
     "Bandwidth by provider",
@@ -827,7 +845,7 @@ plot(
     "{{provider}}",
     "Bps",
     12,
-    38,
+    13,
     12,
     7,
     "Measured response body bytes per second.",
@@ -883,9 +901,9 @@ table(
         ),
     ],
     0,
-    25,
+    20,
     12,
-    6,
+    7,
     "Head age",
 )
 
@@ -897,21 +915,8 @@ distribution(
     grouped(TRAFFIC, "provider", "increase", "$__range"),
     "{{provider}}",
     "locale",
-    5,
-    13,
-    5,
-    5,
-    True,
-)
-distribution(
-    71,
-    "Bandwidth Distribution by Provider",
-    "Share of measured HTTP response body bytes per provider over the selected range.",
-    grouped(response_bytes, "provider", "increase", "$__range"),
-    "{{provider}}",
-    "bytes",
-    15,
-    13,
+    12,
+    20,
     6,
     7,
     True,
@@ -925,8 +930,8 @@ distribution(
     f'sum by (provider,status_class) (label_replace({errors_by_code}, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
     "locale",
-    9,
     18,
+    20,
     6,
     7,
     True,
@@ -948,7 +953,7 @@ kpi(
     1,
     4,
     GREEN,
-    "Providers with at least one provider-side failure over the selected range. Caller errors are excluded.",
+    "Providers with at least one provider-side failure over the selected range. Request and contract errors are excluded.",
     0,
     "No calls",
     height=5,
@@ -984,7 +989,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
         "percentunit",
         18,
         6,
-        "Highest share of application calls ending in provider-side failures over the selected range. Caller errors are excluded from failures. Ties show one provider.",
+        "Highest share of application calls ending in provider-side failures over the selected range. Request and contract errors are excluded from failures. Ties show one provider.",
     ),
 ]:
     kpi(
@@ -1010,6 +1015,8 @@ for panel_id, title, expr, unit, x, width, help_text in [
             panels[-1], [(None, GREEN), (0.0001 + 1e-12, AMBER), (0.001 + 1e-12, RED)]
         )
 
+collapse_section()
+
 row(15, "Error analytics", 31)
 budget = "(1 - 0.9999)"
 
@@ -1022,7 +1029,7 @@ kpi(
     32,
     4,
     NEUTRAL,
-    "Provider failures divided by all application calls in the selected range. Caller rejections are excluded from failures.",
+    "Percentage of all RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Request and contract errors count only in the total.",
     3,
     "No traffic",
 )
@@ -1038,40 +1045,44 @@ target_bands(
 
 panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
 
-endpoint_errors = f'{failures("chain,provider", "increase", "$__range")} / ({grouped(TRAFFIC, "chain,provider", "increase", "$__range")} > 0)'
 kpi(
-    41,
-    "Over error budget",
-    f"sum(({endpoint_errors}) > bool {budget})",
-    "short",
+    4,
+    "Provider failures",
+    failed,
+    "locale",
     4,
     32,
     4,
-    NEUTRAL,
-    "Number of active chain/provider pairs whose provider error percentage exceeds 0.01% in the selected range.",
+    "text",
+    "Calls that hit an HTTP error, a rate limit, a timeout, a network failure or a provider JSON-RPC error. An invalid response also counts. Check the breakdown below to see which happened.",
     0,
-    "No traffic",
 )
-panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Over error budget", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
-]
 
-kpi(4, "Provider failures", failed, "locale", 8, 32, 4, "text", observed, 0)
-
-kpi(5, "Caller errors", caller, "locale", 12, 32, 4, None, observed, 0)
+kpi(
+    5,
+    "Request or contract errors",
+    caller,
+    "locale",
+    8,
+    32,
+    4,
+    None,
+    "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
+    0,
+)
 
 window_total = f"sum(increase({TRAFFIC}[$__range]))"
 
 kpi(
     18,
-    "Excess wait",
+    "Wait beyond 1 second",
     f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
     "s",
-    16,
+    12,
     32,
     4,
     None,
-    "Estimated cumulative time spent above one second per exchange.",
+    "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
 )
 
@@ -1079,14 +1090,14 @@ cost = f"sum((sum by(job,instance)(increase(rpc_xray_requests_total{{{SEL}, {FAI
 
 kpi(
     19,
-    "Estimated loss",
+    "Est. value of failed calls",
     cost,
     "currencyUSD",
-    20,
+    16,
     32,
     4,
     "text",
-    "Estimated failures multiplied by each reporting instance’s configured value per request. Only configured instances contribute.",
+    "Estimate based on the USD value you assign to a call. For each app instance, multiply provider failures by its configured value, then add the results. At $0.002 per call, 553 failures give $1.11. Instances without a value are omitted. Actual revenue and successful retries are unknown.",
     2,
     "Value unset",
 )
@@ -1098,7 +1109,7 @@ add(
     {
         "type": "bargauge",
         "title": "Observed errors by outcome",
-        "description": observed,
+        "description": "Each failed RPC call appears once. HTTP errors include 4xx and 5xx responses. Rate limits include HTTP 429 and RPC throttling. A timeout means the deadline expired. A network failure means the connection failed. RPC errors include invalid responses. Caller errors include rejected requests and contract reverts.",
         "targets": [target(mix, "{{outcome}}", "A", True)],
         "fieldConfig": {
             "defaults": {
@@ -1138,7 +1149,7 @@ plot(
     35,
     14,
     7,
-    "Estimated provider failures per second. Grouped by SDK error classification.",
+    "Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
 )
 
 plot(
@@ -1400,20 +1411,28 @@ add(
     6,
 )
 
-for panel_id, name, metric, x in [
+for panel_id, name, metric, explanation, x in [
     (
         38,
-        "Transport errors · alert threshold",
+        "HTTP errors, rate limits, timeouts and connection failures",
         "rpc_xray:transport_error_ratio:rate3m",
+        "Share of calls that returned HTTP 4xx or 5xx, hit a rate limit, timed out or had a network failure. Rate limits include throttling reported inside HTTP 200. Check Error analytics for the cause.",
         0,
     ),
-    (39, "JSON-RPC errors · alert threshold", "rpc_xray:rpc_error_ratio:rate3m", 12),
+    (
+        39,
+        "JSON-RPC errors · alert threshold",
+        "rpc_xray:rpc_error_ratio:rate3m",
+        "Share of calls with a provider error or an invalid JSON-RPC response, even when HTTP reports success. The adjacent chart counts rate limits. Request and contract errors are excluded.",
+        12,
+    ),
 ]:
     add(
         panel_id,
         series(
             name,
-            "Each chain/provider is evaluated separately. Above 5% over three minutes with more than 0.1 calls/s for one minute fires the alert.",
+            explanation
+            + " The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 calls/s on that network and provider.",
             [
                 target(
                     f"{metric}{{{SEL}}} or (0 * (rpc_xray:requests:rate3m{{{SEL}}} > 0))",
