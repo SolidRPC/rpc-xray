@@ -1,16 +1,34 @@
 import json
 from pathlib import Path
 
-dashboard = json.loads(Path(__file__).with_name("rpc-xray.json").read_text())
+def load(uid):
+    dashboard = json.loads(Path(__file__).with_name(uid + ".json").read_text())
+    assert dashboard["uid"] == uid
+    return dashboard
+
+
+performance = load("rpc-xray")
+errors = load("rpc-xray-errors")
 rows = []
-for panel in dashboard["panels"]:
-    if panel["type"] == "row":
-        rows.append((panel["title"], list(panel.get("panels", []))))
-    else:
-        rows[-1][1].append(panel)
+for dashboard, other, expected in [
+    (performance, errors, ["Overview", "Performance by network", "Performance by provider"]),
+    (errors, performance, ["Error analytics", "Incidents", "Fleet history"]),
+]:
+    assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
+    assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
+    link = dashboard["links"][0]
+    assert link["title"] == other["title"]
+    assert link["url"].startswith(f"d/{other['uid']}/")
+    assert link["includeVars"] and link["keepTime"]
+    assert dashboard["panels"][0]["gridPos"]["y"] == 0
+    assert not dashboard["panels"][0]["collapsed"]
+    for panel in dashboard["panels"]:
+        if panel["type"] == "row":
+            rows.append((panel["title"], list(panel.get("panels", []))))
+        else:
+            rows[-1][1].append(panel)
 panels = {p["title"]: p for _, section in rows for p in section}
-assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
-assert len(rows) == 6
+assert len(panels) == sum(len(section) for _, section in rows)
 for title, section in rows:
     occupied = set()
     for panel in section:
@@ -27,7 +45,7 @@ for title, section in rows:
         strip = [p for p in section if p["gridPos"]["y"] == section[0]["gridPos"]["y"]]
         assert all(p["type"] in {"stat", "gauge"} for p in strip)
         assert sum(p["gridPos"]["w"] for p in strip) == (
-            20 if title == "Error analytics" else 24
+            17 if title == "Error analytics" else 24
         )
 
 
@@ -109,7 +127,6 @@ tests = [
             check("Incident status", scalar(0)),
             check("Head lag (blocks)", []),
             check("Head age", []),
-            check("Est. value of failed calls", []),
             check("Incident history", [('{incident="Quiet"}', 0)]),
         ],
     ),

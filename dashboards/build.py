@@ -558,7 +558,7 @@ for panel_id, label, title, x in [
         grouped(TRAFFIC, label, "increase", "$__range"),
         "{{" + label + "}}",
         x,
-        56,
+        12,
         8,
     )
 
@@ -576,7 +576,7 @@ plot(
     "Success",
     "percentunit",
     0,
-    50,
+    6,
     8,
     6,
     "Share of successful RPC calls in each interval.",
@@ -589,7 +589,7 @@ plot(
     "Calls/s",
     "reqps",
     8,
-    50,
+    6,
     8,
     6,
     "Application calls per second.",
@@ -601,7 +601,7 @@ plot(
     "Errors",
     "percentunit",
     16,
-    50,
+    6,
     8,
     6,
     "Share of unsuccessful RPC calls in each interval.",
@@ -643,7 +643,7 @@ plot(
     "{{method}}",
     "reqps",
     16,
-    56,
+    12,
     8,
     7,
     "Application requests per second by JSON-RPC method.",
@@ -652,8 +652,6 @@ plot(
 for panel in panels:
     if panel["id"] in (66, 67, 68):
         panel["options"]["legend"]["showLegend"] = False
-
-collapse_section()
 
 row(53, "Performance by network", 0)
 kpi(
@@ -1017,6 +1015,9 @@ for panel_id, title, expr, unit, x, width, help_text in [
 
 collapse_section()
 
+performance = panels
+panels = []
+
 row(15, "Error analytics", 31)
 budget = "(1 - 0.9999)"
 
@@ -1065,7 +1066,7 @@ kpi(
     "locale",
     8,
     32,
-    4,
+    5,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1078,28 +1079,12 @@ kpi(
     "Wait beyond 1 second",
     f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
     "s",
-    12,
+    13,
     32,
     4,
     None,
     "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
-)
-
-cost = f"sum((sum by(job,instance)(increase(rpc_xray_requests_total{{{SEL}, {FAILED}}}[$__range])) or (0 * sum by(job,instance)(increase({TRAFFIC}[$__range])))) * on(job,instance) rpc_xray_value_per_request_usd)"
-
-kpi(
-    19,
-    "Est. value of failed calls",
-    cost,
-    "currencyUSD",
-    16,
-    32,
-    4,
-    "text",
-    "Estimate based on the USD value you assign to a call. For each app instance, multiply provider failures by its configured value, then add the results. At $0.002 per call, 553 failures give $1.11. Instances without a value are omitted. Actual revenue and successful retries are unknown.",
-    2,
-    "Value unset",
 )
 
 mix = f'sum by (outcome) (increase(rpc_xray_requests_total{{{SEL},outcome!="ok"}}[$__range])) or on () label_replace(0 * {total}, "outcome", "No errors", "__name__", ".*")'
@@ -1653,13 +1638,10 @@ def query_variable(name, label, query):
     }
 
 
-dashboard = {
-    "uid": "rpc-xray",
-    "title": "RPC X-Ray · Request health",
-    "description": "See every request your RPC provider failed.",
+defaults = {
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 9,
+    "version": 10,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
@@ -1677,10 +1659,45 @@ dashboard = {
             ),
         ]
     },
-    "panels": sorted(panels, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])),
 }
 
-path = pathlib.Path(__file__).with_name("rpc-xray.json")
-path.write_text(json.dumps(dashboard, indent=2) + "\n")
-panel_count = len(panels) + sum(len(panel.get("panels", [])) for panel in panels)
-print(f"wrote {path.name}: {panel_count} panels")
+
+def write_dashboard(uid, title, description, sections, other_uid, other_title):
+    dashboard = {
+        **defaults,
+        "uid": uid,
+        "title": title,
+        "description": description,
+        "links": [
+            {
+                "type": "link",
+                "title": other_title,
+                "url": f"d/{other_uid}/{other_title.lower().replace(' ', '-')}",
+                "includeVars": True,
+                "keepTime": True,
+                "targetBlank": False,
+            }
+        ],
+        "panels": sorted(sections, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])),
+    }
+    path = pathlib.Path(__file__).with_name(uid + ".json")
+    path.write_text(json.dumps(dashboard, indent=2) + "\n")
+    print(f"wrote {path.name}")
+
+
+write_dashboard(
+    "rpc-xray",
+    "RPC Performance",
+    "Compare RPC traffic, success rates, bandwidth and latency by network and provider.",
+    performance,
+    "rpc-xray-errors",
+    "Errors and Incidents",
+)
+write_dashboard(
+    "rpc-xray-errors",
+    "Errors and Incidents",
+    "Investigate failed calls, check incident thresholds and compare weekly fleet history.",
+    panels,
+    "rpc-xray",
+    "RPC Performance",
+)
