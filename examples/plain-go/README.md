@@ -2,7 +2,7 @@
 
 A complete app that reads `eth_blockNumber` from one endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. It uses the published Go SDK. [Installation guide](../../go/README.md)
 
-The example uses SDK v0.1.1, which classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
+The Go transport classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
 
 ## Install and run
 
@@ -33,6 +33,16 @@ curl http://127.0.0.1:9464/metrics
 Expect JSON with `status`, `chain`, and `blockNumber` at `/`. After a successful poll, `/metrics` includes `rpc_xray_requests_total` with `outcome="ok"`. Upstream errors produce `status="error"` without printing upstream messages or endpoint credentials.
 
 Press Ctrl+C to stop. Shutdown stops polling and closes the HTTP listener. Shutdown cancels an in-flight request. Do not leave the example running when you no longer need its RPC traffic.
+
+## Check the 0.2.0 metrics
+
+After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
+
+```sh
+curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
+```
+
+With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and bandwidth. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Prometheus
 

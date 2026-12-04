@@ -4,7 +4,7 @@ A complete `ethclient` app that reads `eth_blockNumber` from one existing endpoi
 
 This example requires Go 1.24 or newer because it uses go-ethereum v1.17.5. The SDK itself requires Go 1.23 and has no dependencies outside the standard library. This example is a separate module using the released Go SDK. [Installation guide](../../go/README.md)
 
-The example uses SDK v0.1.1, which classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
+The Go transport classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
 
 ## Install and run
 
@@ -37,6 +37,16 @@ curl http://127.0.0.1:9464/metrics
 The root endpoint returns `chain`, `status`, and `blockNumber`. A successful poll produces `status="ok"` and `rpc_xray_requests_total` with `method="eth_blockNumber"` and `outcome="ok"`. A failed poll changes the status to `error`, without printing the endpoint URL or upstream message.
 
 Press Ctrl+C to stop. Shutdown cancels an in-flight request, stops polling, closes the metrics listener, and closes the RPC client. Stop the app when you no longer need its provider traffic.
+
+## Check the 0.2.0 metrics
+
+After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
+
+```sh
+curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
+```
+
+With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and bandwidth. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Integrate an existing client
 

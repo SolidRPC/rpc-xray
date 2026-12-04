@@ -35,6 +35,16 @@ The wrapper uses `probeIntervalSeconds: 0` **and** an explicit `chain`. Together
 
 Press **Ctrl+C** to stop the app. Shutdown clears polling, aborts the pending request, closes telemetry timers, and closes the HTTP server.
 
+## Check the 0.2.0 metrics
+
+After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
+
+```sh
+curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
+```
+
+With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and bandwidth. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+
 ## Scrape with Prometheus
 
 From this directory, in another terminal:

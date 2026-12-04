@@ -32,6 +32,16 @@ Expect JSON with `status`, `chain`, and `blockNumber` at `/`. After a successful
 
 Press Ctrl+C to stop. Shutdown stops polling and closes the HTTP listener. Shutdown cancels an in-flight request. Do not leave the example running when you no longer need its RPC traffic.
 
+## Check the 0.2.0 metrics
+
+After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
+
+```sh
+curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
+```
+
+With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and bandwidth. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+
 ## Prometheus
 
 In another terminal in this directory:

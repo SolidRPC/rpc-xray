@@ -43,6 +43,11 @@ test("plain Node serves metrics without extra RPCs and shuts down polling", asyn
     metrics,
     /rpc_xray_requests_total\{[^\n]*chain="ethereum"[^\n]*outcome="ok"[^\n]*\} 1/,
   );
+  assert.match(
+    metrics,
+    /^rpc_xray_http_responses_total[{][^}]*status_code="200"[^}]*[}] 1/m,
+  );
+  assert.match(metrics, /^rpc_xray_response_bytes_total[{][^}]*[}] [1-9]/m);
   assert.doesNotMatch(
     metrics,
     /secret-path|secret-query|rpc_xray_probe_requests_total/,
