@@ -1023,19 +1023,18 @@ budget = "(1 - 0.9999)"
 
 kpi(
     80,
-    "Error rate",
-    error_fraction,
-    "percentunit",
+    "Errors per second",
+    f"{errors} / $__range_s",
+    "suffix: errors/s",
     0,
     32,
     4,
     NEUTRAL,
-    "All failed RPC calls divided by all calls in the selected period. This includes provider failures and request or contract errors. For example, 3 provider failures and 2 rejected requests in 100 calls give 5%.",
+    "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
     3,
-    "No traffic",
+    "No samples",
 )
-ratio_colors(panels[-1], [(None, GREEN), (0.0001 + 1e-12, AMBER), (0.001 + 1e-12, RED)])
-panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
+ratio_colors(panels[-1], [(None, GREEN), (1e-12, AMBER)])
 
 kpi(
     28,

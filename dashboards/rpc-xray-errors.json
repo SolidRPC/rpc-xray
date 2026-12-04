@@ -95,16 +95,16 @@
     },
     {
       "type": "stat",
-      "title": "Error rate",
-      "description": "All failed RPC calls divided by all calls in the selected period. This includes provider failures and request or contract errors. For example, 3 provider failures and 2 rejected requests in 100 calls give 5%.",
+      "title": "Errors per second",
+      "description": "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) / (sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0)",
-          "legendFormat": "Error rate",
+          "expr": "(sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\",outcome!=\"ok\"}[$__range])) or (0 * sum(increase(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) / $__range_s",
+          "legendFormat": "Errors per second",
           "refId": "A",
           "instant": true,
           "range": false
@@ -112,13 +112,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "suffix: errors/s",
           "color": {
             "mode": "thresholds"
           },
           "mappings": [],
           "decimals": 3,
-          "noValue": "No traffic",
+          "noValue": "No samples",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -127,17 +127,11 @@
                 "color": "green"
               },
               {
-                "value": 0.000100000001,
+                "value": 1e-12,
                 "color": "orange"
-              },
-              {
-                "value": 0.001000000001,
-                "color": "red"
               }
             ]
-          },
-          "min": 0,
-          "max": 1
+          }
         },
         "overrides": []
       },

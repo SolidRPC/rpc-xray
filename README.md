@@ -197,7 +197,7 @@ Start in **Overview** and select a network, provider and time range. Total reque
 
 | Card | What it counts |
 |---|---|
-| Error rate | All failed RPC calls divided by all calls, including request and contract errors in the failure count. |
+| Errors per second | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
 | Provider error rate | Provider failures divided by all calls. |
 | Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
 | Request or contract errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
@@ -205,7 +205,7 @@ Start in **Overview** and select a network, provider and time range. Total reque
 
 **HTTP error status code distribution** shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
-![Overall and provider error rates with the HTTP error status code distribution during a simulated incident](assets/provider-failures.png)
+![Errors per second and provider error percentage with the HTTP error status code distribution during a simulated incident](assets/provider-failures.png)
 
 **Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 

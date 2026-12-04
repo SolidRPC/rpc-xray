@@ -94,7 +94,7 @@ first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
 tests = [
     test(
-        "overall error rate includes rejected calls and weights providers by call volume",
+        "errors per second includes rejected calls and uses the selected duration",
         [
             count("ok", "0+75x20"),
             count("caller_error", "0+2x20"),
@@ -102,9 +102,11 @@ tests = [
             count("ok", "0+20x20", "north.test"),
         ],
         [
-            check("Error rate", scalar(0.05)),
+            check("Errors per second", scalar(5 / 30)),
+            check("Errors per second", scalar(5 / 30), window="2m"),
+            check("Errors per second", [], chain="base"),
             check("Provider error rate", scalar(0.03)),
-            check("Error rate", scalar(0), provider="north.test"),
+            check("Errors per second", scalar(0), provider="north.test"),
             check("HTTP error status code distribution", []),
         ],
     ),
@@ -127,7 +129,7 @@ tests = [
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
         [
-            check("Error rate", scalar(1)),
+            check("Errors per second", scalar(1 / 30)),
             check("Provider error rate", scalar(0)),
             check("Request or contract errors", scalar(10)),
         ],
@@ -375,7 +377,7 @@ tests.extend(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
             [
-                check("Error rate", []),
+                check("Errors per second", scalar(0)),
                 check("Provider error rate", []),
                 check("With faults", []),
                 check("Busiest provider", []),
