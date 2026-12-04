@@ -6,9 +6,18 @@ Instrument your existing RPC client to see which methods drive traffic, when an 
 
 ![RPC X-Ray overview with range totals, HTTP status classes, traffic rankings and rates](assets/dashboard.png)
 
-This five-minute sample covers two local RPC endpoints on three simulated networks. The overview shows 1,791 calls and 76 errors. The HTTP status chart groups responses by class, while the error total also includes JSON-RPC failures returned inside HTTP 200.
+This 30-minute sample covers two local RPC endpoints on three simulated networks. The overview shows 10,764 calls and 274 errors. The HTTP status chart groups responses by class, while the error total also includes JSON-RPC failures returned inside HTTP 200.
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
+
+## Upgrading to 0.2.0
+
+Upgrade your SDK to collect exact HTTP status codes and response bandwidth. Reload the [Prometheus rules](alerts/rpc-xray.rules.yml) and import both Grafana dashboards. Back up any local edits first.
+
+- [RPC Performance](dashboards/rpc-xray.json) keeps the original dashboard UID. Start here to compare traffic, latency and success across networks and providers.
+- [Errors and Incidents](dashboards/rpc-xray-errors.json) shows errors per second, HTTP error codes, incident thresholds and fleet history.
+
+The links between dashboards preserve your filters and time range. New metrics start with the first scrape after the upgrade. Historical samples cannot supply missing HTTP codes or response sizes.
 
 ## Install
 
@@ -44,10 +53,10 @@ All four SDKs use the same metric names, labels, histogram buckets, and error cl
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.1.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.1.3) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.1.1 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.1.1/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.1.1](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.1.1) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.1.1 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.1.1) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.0) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.0/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
 
@@ -189,7 +198,7 @@ Start in **Overview** and select a network, provider and time range. Total reque
 
 **Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
-![Provider summaries during a simulated incident, with archive reporting the highest error rate at 8.54%](assets/provider-summaries.png)
+![Provider summaries during a simulated incident, with archive reporting the highest error rate at 5.09%](assets/provider-summaries.png)
 
 ### Errors and Incidents
 
@@ -266,10 +275,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.1.3.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.0.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.1.3.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.0.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.
