@@ -106,6 +106,8 @@ class RequestsAdapter(BaseAdapter):
         if observation:
             try:
                 length = response.headers.get("Content-Length")
+                if length and length.isascii() and length.isdecimal() and len(length) < 20:
+                    observation.response_length = int(length)
                 encodings = tuple(
                     encoding.strip().lower()
                     for encoding in response.headers.get("Content-Encoding", "").split(

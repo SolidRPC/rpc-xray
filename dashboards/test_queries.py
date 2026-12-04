@@ -1,19 +1,66 @@
 import json
 from pathlib import Path
 
-dashboard = json.loads(Path(__file__).with_name("rpc-xray.json").read_text())
-panels = {panel["title"]: panel for panel in dashboard["panels"]}
+def load(uid):
+    dashboard = json.loads(Path(__file__).with_name(uid + ".json").read_text())
+    assert dashboard["uid"] == uid
+    return dashboard
 
 
-def check(title, values, *, ref=0, chain=".*", provider=".*"):
+performance = load("rpc-xray")
+errors = load("rpc-xray-errors")
+rows = []
+for dashboard, other, expected in [
+    (performance, errors, ["Overview", "Performance by network", "Performance by provider"]),
+    (errors, performance, ["Error analytics", "Incidents", "Fleet history"]),
+]:
+    assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
+    assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
+    link = dashboard["links"][0]
+    assert link["title"] == other["title"]
+    assert link["url"].startswith(f"d/{other['uid']}/")
+    assert link["includeVars"] and link["keepTime"]
+    assert dashboard["panels"][0]["gridPos"]["y"] == 0
+    assert all(not p["collapsed"] for p in dashboard["panels"] if p["type"] == "row")
+    for panel in dashboard["panels"]:
+        if panel["type"] == "row":
+            rows.append((panel["title"], list(panel.get("panels", []))))
+        else:
+            rows[-1][1].append(panel)
+panels = {p["title"]: p for _, section in rows for p in section}
+assert len(panels) == sum(len(section) for _, section in rows)
+for title, section in rows:
+    occupied = set()
+    for panel in section:
+        grid = panel["gridPos"]
+        cells = {
+            (x, y)
+            for x in range(grid["x"], grid["x"] + grid["w"])
+            for y in range(grid["y"], grid["y"] + grid["h"])
+        }
+        assert grid["x"] >= 0 and grid["x"] + grid["w"] <= 24
+        assert cells and not cells & occupied, panel["title"]
+        occupied.update(cells)
+    if title in {"Incidents", "Error analytics", "Fleet history"}:
+        strip = [p for p in section if p["gridPos"]["y"] == section[0]["gridPos"]["y"]]
+        assert all(p["type"] in {"stat", "gauge"} for p in strip)
+        assert sum(p["gridPos"]["w"] for p in strip) == 24
+
+
+for panel in panels.values():
+    if panel["type"] == "piechart":
+        labels = [] if panel["title"] == "Requests by HTTP status class" else ["percent"]
+        assert panel["options"]["displayLabels"] == labels, panel["title"]
+
+
+def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
-        "$__range": "5m",
+        "$__range_s": str(int(window[:-1]) * 60),
+        "$__range": window,
         "$__rate_interval": "1m",
-        "$chain": chain,
+        "$network": chain,
         "$provider": provider,
-        "$target_success": "0.9999",
-        "$target_p95": "0.3",
     }.items():
         expr = expr.replace(name, value)
     return {
@@ -48,25 +95,45 @@ first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
 tests = [
     test(
-        "first failures count even if each counter was first scraped at one",
+        "errors per second includes rejected calls and uses the selected duration",
+        [
+            count("ok", "0+75x20"),
+            count("caller_error", "0+2x20"),
+            count("timeout", "0+3x20"),
+            count("ok", "0+20x20", "north.test"),
+        ],
+        [
+            check("Errors per second", scalar(5 / 30)),
+            check("Errors per second", scalar(5 / 30), window="2m"),
+            check("Errors per second", [], chain="base"),
+            check("Provider error rate", scalar(0.03)),
+            check("Errors per second", scalar(0), provider="north.test"),
+            check("HTTP error status code distribution", []),
+        ],
+    ),
+    test(
+        "first samples alone do not establish an increase",
         [ok]
         + [count(outcome, first) for outcome in outcomes]
         + [count("ok", "100x20", "north.test")],
         [
-            check("Requests observed", scalar(15), provider="west.test"),
-            check("Provider failures", scalar(3), provider="west.test"),
-            check("Provider success", scalar(0.8), provider="west.test"),
+            check("Total requests", scalar(0), provider="west.test"),
+            check("Provider failures", scalar(0), provider="west.test"),
             check(
                 "Observed errors by outcome",
-                [(f'{{outcome="{s}"}}', 1) for s in outcomes],
+                [(f'{{outcome="{s}"}}', 0) for s in outcomes],
             ),
             check("Provider failures", scalar(0), provider="north.test"),
         ],
     ),
     test(
         "caller rejections are visible separately from provider faults",
-        [count("caller_error", "2x20")],
-        [check("Provider success", scalar(1)), check("Caller errors", scalar(2))],
+        [count("caller_error", "0+1x20")],
+        [
+            check("Errors per second", scalar(1 / 30)),
+            check("Provider error rate", scalar(0)),
+            check("Request or contract errors", scalar(10)),
+        ],
     ),
     test(
         "a healthy observed provider has zero failures and no measured peer lag",
@@ -74,9 +141,9 @@ tests = [
         [
             check("Provider failures", scalar(0)),
             check("Firing incidents", scalar(0)),
-            check("Head lag · blocks", []),
-            check("Time since head advanced", []),
-            check("Estimated loss · selected range", []),
+            check("Incident status", scalar(0)),
+            check("Head lag (blocks)", []),
+            check("Head age", []),
             check("Incident history", [('{incident="Quiet"}', 0)]),
         ],
     ),
@@ -86,6 +153,7 @@ tests = [
         [
             check("Firing incidents", []),
             check("Pending incidents", []),
+            check("Incident status", scalar(3)),
             check("Incident history", [('{incident="Awaiting rules"}', 2)]),
         ],
     ),
@@ -95,27 +163,58 @@ tests = [
         [
             check(t, [])
             for t in [
-                "Requests observed",
-                "Provider success",
+                "Total requests",
                 "Provider failures",
                 "Firing incidents",
-                "Time since head advanced",
+                "Head age",
                 "Projected failures · all providers",
-                "SolidRPC offer · fleet",
+                "Chain block rate",
             ]
         ],
     ),
     test(
-        "restart reflects active process totals",
-        [count("ok", "100x18 0 2"), count("http_error", "10x18 0 1")],
+        "head age stays nonnegative when the exporter clock is ahead",
         [
-            check("Requests observed", scalar(3)),
-            check("Provider failures", scalar(1)),
-            check("Provider success", scalar(2 / 3)),
+            {
+                "series": 'rpc_xray_head_last_advance_timestamp_seconds{chain="ethereum",provider="west.test"}',
+                "values": "601x20",
+            }
+        ],
+        [check("Head age", scalar(0))],
+    ),
+    test(
+        "block rate follows chain selection across all providers",
+        [
+            {
+                "series": 'rpc_xray:chain_blocks_per_second{chain="ethereum"}',
+                "values": "0.08x20",
+            },
+            {
+                "series": 'rpc_xray:chain_blocks_per_second{chain="base"}',
+                "values": "0.5x20",
+            },
+        ],
+        [
+            check(
+                "Chain block rate",
+                [('rpc_xray:chain_blocks_per_second{chain="ethereum"}', 0.08)],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check("Chain block rate", [], chain="polygon"),
         ],
     ),
     test(
-        "visible alert labels and opt out",
+        "range increases survive a process restart",
+        [count("ok", "100x18 0 2"), count("http_error", "10x18 0 1")],
+        [
+            check("Total requests", scalar(30 / 9)),
+            check("Provider failures", scalar(10 / 9)),
+            check("Provider error rate", scalar(1 / 3)),
+        ],
+    ),
+    test(
+        "only incident alerts contribute to counts and history",
         [
             ok,
             {
@@ -130,10 +229,10 @@ tests = [
                 "series": 'ALERTS{alertname="RpcXrayTrialOffer",alertstate="firing"}',
                 "values": "1x20",
             },
-            {"series": "rpc_xray_offers_enabled", "values": "0x20"},
         ],
         [
             check("Firing incidents", scalar(2)),
+            check("Incident status", scalar(2)),
             check(
                 "Incident history",
                 [
@@ -142,7 +241,6 @@ tests = [
                 ],
             ),
             check("Firing incidents", [], provider="north.test"),
-            check("SolidRPC offer · fleet", []),
         ],
     ),
 ]
@@ -159,24 +257,50 @@ lag = {
     "series": 'rpc_xray_head_lag_blocks{chain="ethereum",provider="west.test",instance="one"}',
     "values": "3x20",
 }
+tests.append(
+    test(
+        "provider summaries identify the busiest and slowest hosts over the selected range",
+        [count("ok", "0+4x20"), count("ok", "0+30x20", "north.test")]
+        + [
+            {
+                "series": f'rpc_xray_request_duration_seconds_bucket{{chain="ethereum",provider="{host}",le="{bound}"}}',
+                "values": f"0+{rate}x20",
+            }
+            for host, fast, slow in [("west.test", 0, 10), ("north.test", 10, 10)]
+            for bound, rate in [("0.1", fast), ("1", slow), ("+Inf", slow)]
+        ],
+        [
+            check("Busiest provider", [('{provider="north.test"}', 1)], window="2m"),
+            check("Slowest provider p95", [('{provider="west.test"}', 0.955)]),
+            check(
+                "Slowest provider p95",
+                [('{provider="north.test"}', 0.095)],
+                provider="north.test",
+            ),
+            check("With faults", [], chain="base"),
+        ],
+    )
+)
+
+
 tests.extend(
     [
         test(
             "two heads in one exporter permit a peer comparison",
             [head("west.test", "one", 10), head("north.test", "one", 13), lag],
-            [check("Head lag · blocks", scalar(3), provider="west.test")],
+            [check("Head lag (blocks)", scalar(3), provider="west.test")],
         ),
         test(
             "heads in independent registries do not imply a measured peer lag",
             [head("west.test", "one", 10), head("north.test", "two", 13), lag],
-            [check("Head lag · blocks", [])],
+            [check("Head lag (blocks)", [])],
         ),
         test(
             "time series distinguish measured zero from missing data",
             [count("ok", "0+30x20")],
             [
                 check("Provider failures over time", [('{outcome="No failures"}', 0)]),
-                check("Excess wait · selected range", [("{}", 0)]),
+                check("Wait beyond 1 second", [("{}", 0)]),
             ],
         ),
         test(
@@ -186,12 +310,309 @@ tests.extend(
         ),
     ]
 )
+tests.extend(
+    [
+        test(
+            "rank providers by failure proportion, including healthy and idle selections",
+            [
+                count("ok", "0+98x20"),
+                count("http_error", "0+2x20"),
+                count("caller_error", "0+3x20", "north.test"),
+                count("timeout", "0+1x20", "north.test"),
+                count("ok", "0+2x20", "healthy.test"),
+                count("ok", "1x20", "idle.test"),
+            ],
+            [
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="north.test"}', 0.25)],
+                ),
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="west.test"}', 0.02)],
+                    provider="west.test",
+                    window="2m",
+                ),
+                check(
+                    "Provider with highest error rate",
+                    [('{provider="No provider faults"}', 0)],
+                    provider="healthy.test",
+                ),
+                check("Provider with highest error rate", [], provider="idle.test"),
+                check("Provider with highest error rate", [], chain="base"),
+            ],
+        ),
+        test(
+            "provider metrics use call volume and follow provider selection",
+            [
+                count("ok", "0+90x20"),
+                count("http_error", "0+10x20"),
+                count("ok", "0+100x20", "north.test"),
+            ],
+            [
+                check("Provider error rate", scalar(0.05)),
+                check("With faults", scalar(1)),
+                check("With faults", scalar(0), provider="north.test"),
+                check(
+                    "Busiest provider",
+                    [('{provider="west.test"}', 100 / 30)],
+                    provider="west.test",
+                ),
+                check(
+                    "Error rate by provider · 5m",
+                    [('{provider="west.test"}', 0.1), ('{provider="north.test"}', 0)],
+                ),
+                check(
+                    "Provider failures · 5m",
+                    [
+                        (
+                            '{chain="ethereum",outcome="http_error",provider="west.test"}',
+                            100,
+                        )
+                    ],
+                    ref=3,
+                ),
+            ],
+        ),
+        test(
+            "idle windows do not report a measured success percentage",
+            [count("ok", "100x20")],
+            [
+                check("Errors per second", scalar(0)),
+                check("Provider error rate", []),
+                check("With faults", []),
+                check("Busiest provider", []),
+                check("Slowest provider p95", []),
+            ],
+        ),
+        test(
+            "HTTP status codes retain one series per observed code",
+            [
+                {
+                    "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="418"}',
+                    "values": "0+30x20",
+                }
+            ],
+            [check("HTTP responses by status code", [('{status_code="418"}', 1)])],
+        ),
+    ]
+)
+pending_alert = {
+    "series": 'ALERTS{alertname="RpcXraySlow",alertstate="pending",rpc_xray="incident",chain="ethereum",provider="west.test"}',
+    "values": "1x20",
+}
+tests.append(
+    test(
+        "pending incident is visible before it fires",
+        [ok, pending_alert],
+        [check("Incident status", scalar(1))],
+    )
+)
+tests.append(
+    test(
+        "firing takes precedence over another pending rule",
+        [
+            ok,
+            pending_alert,
+            {
+                "series": 'ALERTS{alertname="RpcXrayStale",alertstate="firing",rpc_xray="incident",chain="ethereum",provider="west.test"}',
+                "values": "1x20",
+            },
+        ],
+        [check("Incident status", scalar(2))],
+    )
+)
+for label, values, expected in [
+    ("more", "0x2016 1x2015", scalar(1)),
+    ("fewer", "1x2016 0x2015", scalar(-1)),
+    ("unchanged", "0x4032", scalar(0)),
+    ("incomplete", "_x2016 1x2015", []),
+]:
+    query = check("Weekly failure trend", expected)
+    query["eval_time"] = "14d"
+    tests.append(
+        {
+            "name": "weekly trend: " + label,
+            "interval": "5m",
+            "input_series": [
+                {"series": "rpc_xray:failed_requests:rate5m_total", "values": values}
+            ],
+            "promql_expr_test": [query],
+        }
+    )
+
+tests.append(
+    test(
+        "overview totals and weighted rates follow the time picker",
+        [
+            count("ok", "0+27x20"),
+            count("rpc_error", "0+3x20"),
+            {
+                "series": 'rpc_xray_response_bytes_total{chain="ethereum",provider="west.test"}',
+                "values": "0+3000x20",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+                "values": "0+30x20",
+            },
+        ],
+        [
+            check("Total requests", scalar(300)),
+            check("Total requests", scalar(120), window="2m"),
+            check("Total errors", scalar(30)),
+            check("Total errors", scalar(12), window="2m"),
+            check("Total bandwidth", scalar(30000)),
+            check("Total bandwidth", scalar(12000), window="2m"),
+            check("Success rate", scalar(0.9)),
+            check("Request rate", scalar(1)),
+            check("Requests by HTTP status class", [('{status_class="2xx"}', 300)]),
+        ],
+    )
+)
+
+tests.append(
+    test(
+        "range distributions respect both filters and exclude zero traffic",
+        [
+            count("ok", "0+5x20"),
+            count("rpc_error", "0+2x20"),
+            count("ok", "0+12x20", "north.test"),
+            *[
+                {
+                    "series": f'rpc_xray_http_responses_total{{chain="{chain}",provider="{provider}",status_code="{code}"}}',
+                    "values": f"0+{rate}x20",
+                }
+                for chain, provider, code, rate in [
+                    ("ethereum", "west.test", "200", 4),
+                    ("ethereum", "west.test", "404", 1),
+                    ("ethereum", "west.test", "429", 2),
+                    ("base", "west.test", "503", 3),
+                    ("ethereum", "north.test", "502", 1),
+                    ("ethereum", "west.test", "500", 0),
+                ]
+            ],
+        ],
+        [
+            check(
+                "HTTP error status code distribution",
+                [('{status_code="404"}', 10), ('{status_code="429"}', 20)],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check(
+                "HTTP error status code distribution",
+                [('{status_code="503"}', 12)],
+                chain="base",
+                window="2m",
+            ),
+            check(
+                "Status Code Distribution per Network",
+                [
+                    (f'{{chain="ethereum",status_code="{code}"}}', n)
+                    for code, n in [("200", 40), ("404", 10), ("429", 20)]
+                ],
+                chain="ethereum",
+                provider="west.test",
+            ),
+            check(
+                "Provider Load Distribution",
+                [('{provider="west.test"}', 70)],
+                provider="west.test",
+            ),
+            check(
+                "Provider Error Distribution",
+                [
+                    ('{provider="west.test",status_class="4xx"}', 30),
+                    ('{provider="north.test",status_class="5xx"}', 10),
+                ],
+                chain="ethereum",
+            ),
+        ],
+    )
+)
+tests.append(
+    test(
+        "incident charts show raw values across thresholds and apply the slow alert traffic gate",
+        [
+            {
+                "series": f'rpc_xray_head_last_advance_timestamp_seconds{{chain="base",provider="a",instance="{instance}"}}',
+                "values": f"{ts}x20",
+            }
+            for instance, ts in [("one", 300), ("two", 390)]
+        ]
+        + [
+            {
+                "series": f'{metric}{{chain="{chain}",provider="{provider}"}}',
+                "values": f"{v}x20",
+            }
+            for chain, provider, lag, p95, rate in [
+                ("base", "a", 150, 1.5, 0.2),
+                ("base", "b", 3, 0.5, 0.3),
+                ("base", "quiet", 0, 2, 0.1),
+                ("ethereum", "a", 7, 3, 1),
+            ]
+            for metric, v in [
+                ("rpc_xray:head_lag_seconds", lag),
+                ("rpc_xray:latency_seconds:p95_1m", p95),
+                ("rpc_xray:requests:rate3m", rate),
+            ]
+        ]
+        + [
+            {
+                "series": 'rpc_xray_head_last_advance_timestamp_seconds{chain="base",provider="b",instance="two"}',
+                "values": "590x20",
+            }
+        ],
+        [
+            check(
+                "Head age · alert threshold",
+                [
+                    ('{chain="base",provider="a"}', 210),
+                    ('{chain="base",provider="b"}', 10),
+                ],
+                chain="base",
+            ),
+            check(
+                "Head lag · alert threshold",
+                [('rpc_xray:head_lag_seconds{chain="base",provider="a"}', 150)],
+                chain="base",
+                provider="a",
+            ),
+            check(
+                "p95 latency · alert threshold",
+                [
+                    ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="a"}', 1.5),
+                    ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="b"}', 0.5),
+                ],
+                chain="base",
+            ),
+            *[
+                check(
+                    title + " · alert threshold",
+                    scalar(limit),
+                    ref=1,
+                    chain="base",
+                    provider="a",
+                )
+                for title, limit in [
+                    ("Head age", 180),
+                    ("Head lag", 120),
+                    ("p95 latency", 1),
+                ]
+            ],
+        ],
+    )
+)
 tests.append(
     test(
         "all panel expressions accept an empty datasource",
         [],
         [
-            check(title, [('{incident="No samples"}', 3)] if title == "Incident history" else [], ref=i)
+            check(
+                title,
+                [('{incident="No samples"}', 3)] if title == "Incident history" else [],
+                ref=i,
+            )
             for title, panel in panels.items()
             for i, _ in enumerate(panel.get("targets", []))
         ],

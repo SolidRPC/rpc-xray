@@ -45,12 +45,16 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `provider` | URL host, lower-cased, including any non-default port. `other` once more than 32 endpoints have been seen |
 | `method` | A name from the built-in method list, `other` for anything else, `batch` on the duration histogram for a batched request |
 | `outcome` | One of the seven outcomes above |
+| `status_code` | The three-digit HTTP status observed by the adapter, from `100` through `599` |
 
 ## Metrics
 
 | Metric | Type | Labels |
 |---|---|---|
 | `rpc_xray_requests_total` | counter | `chain`, `provider`, `method`, `outcome` |
+| `rpc_xray_response_bytes_total` | counter | `chain`, `provider` |
+| `rpc_xray_sized_responses_total` | counter | `chain`, `provider` |
+| `rpc_xray_http_responses_total` | counter | `chain`, `provider`, `status_code` |
 | `rpc_xray_request_duration_seconds` | histogram | `chain`, `provider`, `method` |
 | `rpc_xray_slow_seconds_total` | counter | `chain`, `provider` |
 | `rpc_xray_head_block` | gauge | `chain`, `provider` |
@@ -63,6 +67,8 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `rpc_xray_offers_enabled` | gauge | none |
 | `rpc_xray_info` | gauge | `version`, `lang` |
 
+- Response bandwidth counts the response body length reported by the HTTP client, falling back to the byte length of a fully captured body. Automatic decompression can expose decoded sizes. Headers, framing, probes and requests without a measured response size are excluded. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. A batch contributes once.
+- Each observed application HTTP response increments its exact status code once, including a response to a JSON-RPC batch. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"`, and each call keeps its classified outcome. A body read failure after headers retains the observed code. A connection failure or timeout before headers contributes only to the call outcome. SDK probes have their own counter. The HTTP client determines which responses an adapter sees during redirects or retries.
 - Histogram buckets, in seconds: 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10.
 - Duration is measured from the call to the end of the inspected body, or to the response headers when the body is not inspected.
 - `rpc_xray_slow_seconds_total` adds `duration - 1` for every request slower than 1 second.

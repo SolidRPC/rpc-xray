@@ -144,6 +144,8 @@ test("returns the same promise and an untouched body", async () => {
     text,
     /rpc_xray_requests_total\{chain="ethereum",provider="127\.0\.0\.1:\d+",method="eth_gasPrice",outcome="ok"\} 1/,
   );
+  assert.match(text, /rpc_xray_response_bytes_total\{[^}]+\} 39\n/);
+  assert.match(text, /rpc_xray_sized_responses_total\{[^}]+\} 1\n/);
   assert.match(text, /rpc_xray_request_duration_seconds_count\{[^}]*method="eth_gasPrice"\} 1/);
   instance.close();
 });
@@ -161,6 +163,16 @@ test("classifies live outcomes and batches", async () => {
   ];
   await (await wrapped(mock.url, { method: "POST", body: JSON.stringify(batch) })).json();
   const text = await until(() => instance.metrics(), /method="batch"/);
+  for (const [status, count] of [
+    [200, 3],
+    [429, 1],
+    [502, 1],
+  ]) {
+    assert.match(
+      text,
+      new RegExp(`rpc_xray_http_responses_total\\{[^}]*status_code="${status}"\\} ${count}\\n`),
+    );
+  }
   assert.match(text, /chain="base",[^}]*method="eth_call",outcome="caller_error"\} 2/);
   assert.match(text, /method="eth_getBalance",outcome="rpc_error"\} 1/);
   assert.match(text, /method="eth_getLogs",outcome="rate_limited"\} 1/);
@@ -179,6 +191,7 @@ test("a rejected request reaches the caller unchanged", async () => {
   );
   const text = await until(() => instance.metrics(), /outcome="network"/);
   assert.match(text, /provider="rpc\.invalid",method="eth_call",outcome="network"\} 1/);
+  assert.doesNotMatch(text, /rpc_xray_http_responses_total/);
   const timeout = Object.assign(new Error("aborted"), { name: "AbortError" });
   const aborted = instance.wrap<FetchLike>(() => Promise.reject(timeout), { chain: "ethereum" });
   await assert.rejects(aborted("http://rpc.invalid/", rpc("eth_call")));

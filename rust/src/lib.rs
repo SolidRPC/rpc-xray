@@ -194,6 +194,7 @@ impl Xray {
         let request = parse_request(body)?;
         let base = self.state.lock().ok()?.endpoint(url, chain)?;
         Some(Observation {
+            response_length: None,
             xray: self.clone(),
             request,
             base,
@@ -338,18 +339,22 @@ impl Xray {
 }
 
 pub struct Observation {
+    response_length: Option<u64>,
     xray: Xray,
     request: Request,
     base: Labels,
     started: Instant,
 }
 #[cfg(any(feature = "reqwest", feature = "alloy"))]
-struct Pending(Option<Observation>);
+struct Pending {
+    observation: Option<Observation>,
+    status: u16,
+}
 #[cfg(any(feature = "reqwest", feature = "alloy"))]
 impl Drop for Pending {
     fn drop(&mut self) {
-        if let Some(observation) = self.0.take() {
-            observation.finish(0, None, Some("timeout"));
+        if let Some(observation) = self.observation.take() {
+            observation.finish(self.status, None, Some("timeout"));
         }
     }
 }
@@ -370,6 +375,9 @@ impl Observation {
         }
     }
     fn record(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) -> Option<String> {
+        let size = self
+            .response_length
+            .or_else(|| body.map(|b| b.len() as u64));
         let body = body.filter(|b| b.len() <= self.xray.options.max_body_bytes);
         let entries = classify(&self.request, status, body, failure);
         let seconds = self.started.elapsed().as_secs_f64();
@@ -388,6 +396,21 @@ impl Observation {
             );
         }
         let first = entries.first()?;
+        if (100..=599).contains(&status) {
+            if let Some(bytes) = size {
+                state.inc(
+                    "rpc_xray_response_bytes_total",
+                    self.base.clone(),
+                    bytes as f64,
+                );
+                state.inc("rpc_xray_sized_responses_total", self.base.clone(), 1.0);
+            }
+            state.inc(
+                "rpc_xray_http_responses_total",
+                with(&self.base, "status_code", &status.to_string()),
+                1.0,
+            );
+        }
         if failure.is_none() && status < 400 {
             if let Some(head) = body.and_then(|body| head_from(&self.request, body)) {
                 state.observe_head(&self.base, head);
@@ -467,6 +490,23 @@ fn render_labels(labels: &Labels) -> String {
 mod metric_tests {
     use super::*;
     #[test]
+    fn exact_status_is_per_exchange() {
+        let x = Xray::default();
+        let batch = format!("[{BLOCK},{BLOCK}]");
+        for status in [200, 418, 429, 503] {
+            finish(&x, "https://rpc.example", &batch, status, "{}");
+        }
+        x.start("https://rpc.example", "ethereum", batch.as_bytes())
+            .unwrap()
+            .finish(0, None, Some("timeout"));
+        let metrics = x.metrics();
+        for code in [200, 418, 429, 503] {
+            assert!(metrics.contains(&format!("status_code=\"{code}\"}} 1\n")));
+        }
+        assert_eq!(metrics.matches("status_code=").count(), 4);
+    }
+
+    #[test]
     fn metric_contract() {
         let xray = Xray::new(Options {
             value_per_request: Some(0.1),
@@ -484,7 +524,13 @@ mod metric_tests {
         observation.finish(200, Some(br#"{"id":1,"result":"0x10"}"#), None);
         xray.record_probe("https://rpc.example", "ethereum", Some(10));
         let metrics = xray.metrics();
-        assert_eq!(metrics.matches("# TYPE ").count(), 12);
+        assert_eq!(metrics.matches("# TYPE ").count(), 15);
+        assert!(metrics.contains(
+            r#"rpc_xray_response_bytes_total{chain="ethereum",provider="rpc.example"} 24"#
+        ));
+        assert!(metrics.contains(
+            r#"rpc_xray_sized_responses_total{chain="ethereum",provider="rpc.example"} 1"#
+        ));
         if let Ok(path) = std::env::var("RPC_XRAY_METRICS_FIXTURE") {
             std::fs::write(path, metrics).unwrap();
         }

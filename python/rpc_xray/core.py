@@ -167,17 +167,21 @@ class Observation:
         self.xray, self.base, self.request = xray, base, request
         self.started = time.monotonic()
         self.done = False
+        self.response_length = None
 
-    def finish(self, status=200, body=None, failure=None):
+    def finish(self, status=None, body=None, failure=None, *, measured_body=True):
         offer = None
         try:
             with self.xray._lock:
                 if self.done:
                     return
                 self.done = True
+                size = self.response_length
+                if size is None and body is not None and measured_body:
+                    size = len(body.encode("utf-8") if isinstance(body, str) else body)
                 if body is not None and len(body) > self.xray.max_body_bytes:
                     body = None
-                entries = classify(self.request, status, body, failure)
+                entries = classify(self.request, 200 if status is None else status, body, failure)
                 seconds = max(0, time.monotonic() - self.started)
                 for entry in entries:
                     self.xray._inc(
@@ -187,7 +191,15 @@ class Observation:
                     )
                 if not entries:
                     return
-                if failure is None and status < 400:
+                if isinstance(status, int) and 100 <= status <= 599:
+                    if size is not None:
+                        self.xray._inc("rpc_xray_response_bytes_total", self.base, size)
+                        self.xray._inc("rpc_xray_sized_responses_total", self.base)
+                    self.xray._inc(
+                        "rpc_xray_http_responses_total",
+                        self.base + (("status_code", str(status)),),
+                    )
+                if failure is None and (status is None or status < 400):
                     head = head_from(self.request, body)
                     if head is not None:
                         self.xray._observe_head(self.base, head)

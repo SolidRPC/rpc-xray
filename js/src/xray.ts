@@ -37,6 +37,8 @@ export interface WrapOptions extends XrayOptions {
 }
 
 interface Pending {
+  bytes?: number | undefined;
+  status: number;
   entries: Entry[];
   seconds: number;
   batch: boolean;
@@ -58,6 +60,7 @@ interface Endpoint {
 }
 
 interface Context {
+  bytes?: number | undefined;
   endpoint: Endpoint;
   request: ParsedRequest;
 }
@@ -82,12 +85,17 @@ function bodyText(body: unknown, cap: number): string | undefined {
   return undefined;
 }
 
-async function readCapped(copy: Response, cap: number): Promise<string | undefined> {
+async function readCapped(
+  copy: Response,
+  cap: number,
+): Promise<{ text: string; bytes: number } | undefined> {
   const stream = copy.body as ReadableStream<Uint8Array> | null;
-  if (!stream) return "";
+  if (!stream) return { text: "", bytes: 0 };
   if (typeof stream.getReader !== "function") {
-    const length = Number(copy.headers.get("content-length"));
-    return Number.isFinite(length) && length <= cap ? await copy.text() : undefined;
+    const length = Number(copy.headers.get("content-length") ?? Number.NaN);
+    if (!Number.isFinite(length) || length > cap) return undefined;
+    const buffer = await copy.arrayBuffer();
+    return { text: new TextDecoder().decode(buffer), bytes: buffer.byteLength };
   }
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -103,7 +111,7 @@ async function readCapped(copy: Response, cap: number): Promise<string | undefin
     }
     text += decoder.decode(value, { stream: true });
   }
-  return text + decoder.decode();
+  return { text: text + decoder.decode(), bytes: total };
 }
 
 export class Xray {
@@ -372,32 +380,43 @@ export class Xray {
 
   private onResponse(context: Context, response: Response, started: number): void {
     const status = response.status;
+    const declared = response.headers.get("content-length");
+    if (declared !== null && /^\d+$/.test(declared) && Number.isSafeInteger(Number(declared)))
+      context.bytes = Number(declared);
     if (status >= 400) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started);
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
     }
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(length) && length > cap) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started);
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
     }
-    const copy = response.clone();
+    let copy: Response;
+    try {
+      copy = response.clone();
+    } catch {
+      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
+      return;
+    }
     readCapped(copy, cap).then(
-      (text) => {
+      (captured) => {
         try {
+          context.bytes ??= captured?.bytes;
+          const text = captured?.text;
           if (this.options.probeIntervalSeconds === 0) {
             const head = passiveHead(context.request, text);
             if (head !== undefined) this.observeHead(context.endpoint, head);
           }
-          this.finish(context, classifyResponse(context.request, status, text), started);
+          this.finish(context, classifyResponse(context.request, status, text), started, status);
         } catch {
           return;
         }
       },
       () => {
         try {
-          this.finish(context, classifyFailure(context.request, "network"), started);
+          this.finish(context, classifyFailure(context.request, "network"), started, status);
         } catch {
           return;
         }
@@ -405,8 +424,10 @@ export class Xray {
     );
   }
 
-  private finish(context: Context, entries: Entry[], started: number): void {
+  private finish(context: Context, entries: Entry[], started: number, status = 0): void {
     const item: Pending = {
+      bytes: context.bytes,
+      status,
       entries,
       seconds: Math.max(0, (nowMs() - started) / 1000),
       batch: context.request.batch,
@@ -434,6 +455,29 @@ export class Xray {
     }
     const first = item.entries[0];
     if (!first) return;
+    if (Number.isInteger(item.status) && item.status >= 100 && item.status <= 599) {
+      if (item.bytes !== undefined) {
+        this.registry.inc(
+          "rpc_xray_response_bytes_total",
+          "Observed HTTP response body bytes.",
+          base,
+          item.bytes,
+        );
+        this.registry.inc(
+          "rpc_xray_sized_responses_total",
+          "HTTP responses with a measured size.",
+          base,
+        );
+      }
+      this.registry.inc(
+        "rpc_xray_http_responses_total",
+        "Observed HTTP responses by status code.",
+        {
+          ...base,
+          status_code: String(item.status),
+        },
+      );
+    }
     this.registry.observe(
       "rpc_xray_request_duration_seconds",
       "Duration of JSON-RPC HTTP requests.",

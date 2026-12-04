@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -204,7 +205,10 @@ func TestMetricContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if strings.Count(x.Metrics(), "# TYPE ") != 12 {
+	if gaugeLine(x, "rpc_xray_response_bytes_total", "rpc.example") != strconv.Itoa(len(successBody)) || gaugeLine(x, "rpc_xray_sized_responses_total", "rpc.example") != "1" {
+		t.Fatal(x.Metrics())
+	}
+	if strings.Count(x.Metrics(), "# TYPE ") != 15 {
 		t.Fatal(x.Metrics())
 	}
 }
@@ -373,5 +377,23 @@ func TestPassiveLatestBlockBatch(t *testing.T) {
 	head, ok := headFrom(request, []byte(`[{"id":2,"result":{"number":"0xffff"}},{"id":1,"result":{"number":"0x29"}},{"id":3,"result":{"number":"wrong"}},{"id":9,"result":{"number":"0xff"}}]`))
 	if !ok || head != 41 {
 		t.Fatalf("got head %d, present %t", head, ok)
+	}
+}
+
+func TestHTTPStatusesCountExchanges(t *testing.T) {
+	x := New(Options{})
+	batch := []byte("[" + requestBody + "," + requestBody + "]")
+	for _, code := range []int{200, 418, 429, 503} {
+		x.Start("https://rpc.example", "ethereum", batch).Finish(code, nil, "")
+	}
+	x.Start("https://rpc.example", "ethereum", batch).Finish(0, nil, "network")
+	metrics := x.Metrics()
+	for _, code := range []string{"200", "418", "429", "503"} {
+		if !strings.Contains(metrics, `status_code="`+code+`"} 1`+"\n") {
+			t.Fatal(metrics)
+		}
+	}
+	if strings.Count(metrics, "status_code=") != 4 {
+		t.Fatal(metrics)
 	}
 }

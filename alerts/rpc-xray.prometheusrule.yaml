@@ -61,15 +61,15 @@ spec:
             description: "The head reported by {{ $labels.provider }} has not advanced. Every read from this endpoint returns old state. Check the provider status page, then move traffic to another source."
   
         - alert: RpcXrayLagging
-          expr: rpc_xray:head_lag_seconds > 10
-          for: 3m
+          expr: rpc_xray:head_lag_seconds > 120
+          for: 5m
           labels:
             severity: warning
             rpc_xray: incident
           annotations:
             incident: "Lagging head"
             summary: "{{ $labels.chain }}: {{ $labels.provider }} is {{ $value | humanizeDuration }} behind the best source"
-            description: "This endpoint keeps answering, but with blocks older than another source already has. Users see stale balances and missed events."
+            description: "This endpoint has stayed more than 2 minutes of blocks behind the best observed source for 5 continuous minutes. Reads may return older state."
   
         - alert: RpcXrayHttpErrors
           expr: rpc_xray:transport_error_ratio:rate3m > 0.05 and rpc_xray:requests:rate3m > 0.1

@@ -25,7 +25,7 @@ class _Capture:
     def finish(self, complete=False, failure=None, invalid=False):
         try:
             body = b"" if invalid else bytes(self.body) if complete else None
-            self.observation.finish(self.status, body, failure)
+            self.observation.finish(self.status, body, failure, measured_body=not invalid)
         except Exception:
             pass
 
@@ -182,6 +182,8 @@ def _attach(xray, observation, response, async_mode=False):
         return response
     try:
         size = response.headers.get("content-length")
+        if size and size.isascii() and size.isdecimal() and len(size) < 20:
+            observation.response_length = int(size)
         encoded = any(
             encoding.strip().lower() not in ("", "identity")
             for encoding in response.headers.get("content-encoding", "").split(",")

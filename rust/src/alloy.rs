@@ -46,17 +46,24 @@ impl XrayHttp {
             .body()
             .and_then(|body| body.as_bytes())
             .and_then(|body| self.xray.start(request.url().as_str(), &self.chain, body));
-        let mut pending = crate::Pending(observation);
+        let mut pending = crate::Pending {
+            observation,
+            status: 0,
+        };
         let response = match self.client.execute(request).await {
             Ok(response) => response,
             Err(error) => {
-                if let Some(observation) = pending.0.take() {
+                if let Some(observation) = pending.observation.take() {
                     observation.finish(0, None, Some(failure(&error)));
                 }
                 return Err(TransportErrorKind::custom(error));
             }
         };
+        if let Some(observation) = pending.observation.as_mut() {
+            observation.response_length = response.content_length();
+        }
         let status = response.status();
+        pending.status = status.as_u16();
         let retry_after = response
             .headers()
             .get(reqwest::header::RETRY_AFTER)
@@ -73,13 +80,13 @@ impl XrayHttp {
                 .content_length()
                 .is_some_and(|length| length > cap as u64)
         {
-            if let Some(observation) = pending.0.take() {
+            if let Some(observation) = pending.observation.take() {
                 observation.finish(status.as_u16(), None, None);
             }
         }
         let body = match response.bytes().await {
             Ok(body) => {
-                if let Some(observation) = pending.0.take() {
+                if let Some(observation) = pending.observation.take() {
                     observation.finish(
                         status.as_u16(),
                         (body.len() <= cap).then_some(body.as_ref()),
@@ -89,7 +96,7 @@ impl XrayHttp {
                 body
             }
             Err(error) => {
-                if let Some(observation) = pending.0.take() {
+                if let Some(observation) = pending.observation.take() {
                     observation.finish(status.as_u16(), None, Some(failure(&error)));
                 }
                 if !status.is_success() {
