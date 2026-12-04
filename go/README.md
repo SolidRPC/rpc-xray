@@ -2,15 +2,21 @@
 
 A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or newer. No runtime dependencies outside the standard library.
 
+## Monitoring in 0.2.0
+
+Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+
 ## Install
 
 The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module with the Go CLI.
 
 ```bash
-go get github.com/SolidRPC/rpc-xray/go@v0.1.1
+go get github.com/SolidRPC/rpc-xray/go@v0.2.0
 ```
 
-To test a development checkout, use a temporary Go workspace containing the application and this module. Releases from this subdirectory require tags such as `go/v0.1.1`.
+To test a development checkout, use a temporary Go workspace containing the application and this module. Releases from this subdirectory require tags such as `go/v0.2.0`.
 
 ## Integrate
 

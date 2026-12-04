@@ -6,6 +6,12 @@ A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM 
 
 Node.js 20 or newer. No runtime dependencies.
 
+## Monitoring in 0.2.0
+
+Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+
 ## Install
 
 ```bash

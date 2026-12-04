@@ -2,6 +2,12 @@
 
 Prometheus metrics for reqwest 0.13 and Alloy 2.5 HTTP JSON-RPC clients. Rust 1.94.1 or newer.
 
+## Monitoring in 0.2.0
+
+Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+
 ## Install
 
 The crate name is `solidrpc-rpc-xray` and the import is `solidrpc_rpc_xray`. Install a released version from crates.io with Cargo.
@@ -39,7 +45,7 @@ Enable `alloy` and use `XrayHttp` as the HTTP transport. This feature includes r
 ```toml
 [dependencies]
 alloy = { version = "2.5", default-features = false, features = ["providers", "rpc-client", "reqwest-rustls-tls"] }
-solidrpc-rpc-xray = { version = "0.1", features = ["alloy"] }
+solidrpc-rpc-xray = { version = "0.2", features = ["alloy"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 ```
 
