@@ -21,7 +21,7 @@ for dashboard, other, expected in [
     assert link["url"].startswith(f"d/{other['uid']}/")
     assert link["includeVars"] and link["keepTime"]
     assert dashboard["panels"][0]["gridPos"]["y"] == 0
-    assert not dashboard["panels"][0]["collapsed"]
+    assert all(not p["collapsed"] for p in dashboard["panels"] if p["type"] == "row")
     for panel in dashboard["panels"]:
         if panel["type"] == "row":
             rows.append((panel["title"], list(panel.get("panels", []))))
@@ -49,7 +49,8 @@ for title, section in rows:
 
 for panel in panels.values():
     if panel["type"] == "piechart":
-        assert panel["options"]["displayLabels"] == ["percent"], panel["title"]
+        labels = [] if panel["title"] == "Requests by HTTP status class" else ["percent"]
+        assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
 def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):

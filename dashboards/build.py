@@ -47,16 +47,6 @@ def row(panel_id, title, y):
     )
 
 
-def collapse_section():
-    index = max(i for i, panel in enumerate(panels) if panel["type"] == "row")
-    section = panels[index]
-    section["collapsed"] = True
-    section["panels"] = sorted(
-        panels[index + 1 :], key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
-    )
-    del panels[index + 1 :]
-
-
 def override(name, color, extra=None):
     properties = [{"id": "color", "value": {"mode": "fixed", "fixedColor": color}}]
     properties.extend(extra or [])
@@ -531,7 +521,7 @@ add(
         },
         "options": {
             "pieType": "donut",
-            "displayLabels": ["percent"],
+            "displayLabels": [],
             "legend": {
                 "showLegend": False,
                 "displayMode": "table",
@@ -819,8 +809,6 @@ distribution(
     False,
 )
 
-collapse_section()
-
 row(58, "Performance by provider", 0)
 kpi(
     59,
@@ -1012,8 +1000,6 @@ for panel_id, title, expr, unit, x, width, help_text in [
         ratio_colors(
             panels[-1], [(None, GREEN), (0.0001 + 1e-12, AMBER), (0.001 + 1e-12, RED)]
         )
-
-collapse_section()
 
 performance = panels
 panels = []
