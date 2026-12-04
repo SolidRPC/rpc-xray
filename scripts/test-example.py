@@ -2,6 +2,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import socket
@@ -110,6 +111,8 @@ try:
         wait_for(lambda: json.loads(get(port, "/")[1])["status"] == "ok")
         headers, metrics = get(port, "/metrics")
         assert headers["Content-Type"].startswith("text/plain; version=0.0.4")
+        assert re.search(r'^rpc_xray_http_responses_total[{][^}]*status_code="200"[^}]*[}] [1-9]', metrics, re.M)
+        assert re.search(r"^rpc_xray_response_bytes_total[{][^}]*[}] [1-9]", metrics, re.M)
         assert "fixture-secret" not in metrics
         assert 'outcome="ok"' in metrics
         assert 'rpc_xray_head_block{chain="ethereum",provider="127.0.0.1:' in metrics
