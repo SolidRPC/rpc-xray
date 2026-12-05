@@ -904,6 +904,19 @@ tests.append(
         ],
     )
 )
+for title in ("Range p95 latency", "Slowest provider p95"):
+    config = panels[title]["fieldConfig"]["defaults"]
+    assert [step["color"] for step in config["thresholds"]["steps"]] == [
+        "text",
+        "green",
+        "orange",
+        "red",
+    ]
+    assert any(
+        m["options"].get("match") == "null"
+        and m["options"]["result"]["color"] == "text"
+        for m in config["mappings"]
+    )
 load_pie = panels["Provider Load Distribution"]
 assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
 assert not load_pie.get("transformations")

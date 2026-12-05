@@ -120,6 +120,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -133,6 +143,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               }
             ]
@@ -194,6 +208,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -261,6 +285,16 @@
             "mode": "thresholds"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -344,6 +378,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No classified calls",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -359,6 +403,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "red"
               },
               {
@@ -430,6 +478,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -445,6 +503,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "red"
               },
               {
@@ -514,6 +576,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -527,6 +599,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               }
             ]
@@ -1109,6 +1185,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -1122,6 +1208,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               }
             ]
@@ -1548,7 +1638,7 @@
     {
       "type": "stat",
       "title": "Range p95 latency",
-      "description": "95th percentile across selected HTTP exchanges during the dashboard time range.",
+      "description": "95th percentile across selected HTTP exchanges during the dashboard time range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
       "targets": [
         {
           "datasource": {
@@ -1560,18 +1650,6 @@
           "refId": "A",
           "instant": true,
           "range": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(vector(1) * on () group_left(band_0_base) count_values(\"band_0_base\", vector(0)) * on () group_left(band_1_slow) count_values(\"band_1_slow\", vector(0.3 + 1e-12))) and on () ((histogram_quantile(0.95, sum by (le)((((first_over_time(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or increase(rpc_xray_request_duration_seconds_bucket{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) >= 0) >= 0)",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "range": false,
-          "format": "table"
         }
       ],
       "fieldConfig": {
@@ -1581,6 +1659,16 @@
             "mode": "thresholds"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -1596,8 +1684,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "text",
-                "value": null
+                "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 0.300000000001,
+                "color": "orange"
+              },
+              {
+                "value": 1.000000000001,
+                "color": "red"
               }
             ]
           },
@@ -1631,35 +1731,7 @@
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
-      },
-      "transformations": [
-        {
-          "id": "configFromData",
-          "options": {
-            "configRefId": "B",
-            "mappings": [
-              {
-                "fieldName": "band_0_base",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "green"
-                  }
-                }
-              },
-              {
-                "fieldName": "band_1_slow",
-                "handlerKey": "threshold1",
-                "handlerArguments": {
-                  "threshold": {
-                    "color": "orange"
-                  }
-                }
-              }
-            ]
-          }
-        }
-      ]
+      }
     },
     {
       "type": "timeseries",
@@ -1950,6 +2022,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -1963,6 +2045,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               }
             ]
@@ -2026,6 +2112,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No classified calls",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2041,6 +2137,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               },
               {
@@ -2106,6 +2206,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No samples",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2119,6 +2229,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               }
             ]
@@ -2158,7 +2272,7 @@
     {
       "type": "stat",
       "title": "Slowest provider p95",
-      "description": "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+      "description": "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
       "targets": [
         {
           "datasource": {
@@ -2182,6 +2296,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No samples",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2195,7 +2319,19 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
+              },
+              {
+                "value": 0.300000000001,
+                "color": "orange"
+              },
+              {
+                "value": 1.000000000001,
+                "color": "red"
               }
             ]
           },
@@ -2258,6 +2394,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No samples",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2271,6 +2417,10 @@
             "steps": [
               {
                 "value": null,
+                "color": "text"
+              },
+              {
+                "value": 0,
                 "color": "green"
               },
               {

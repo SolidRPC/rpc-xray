@@ -120,6 +120,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "No samples",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -209,6 +219,16 @@
             "mode": "thresholds"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "No classified calls",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -328,6 +348,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -392,6 +422,16 @@
             "mode": "thresholds"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -475,6 +515,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -552,6 +602,16 @@
             "mode": "thresholds"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -633,6 +693,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "No samples",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -1798,6 +1868,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -1898,6 +1978,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -2004,6 +2094,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Head unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2107,6 +2207,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -2207,6 +2317,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Needs two heads",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -2955,6 +3075,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Collecting history",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -3051,6 +3181,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Collecting history",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {
@@ -3164,6 +3304,16 @@
             {
               "type": "special",
               "options": {
+                "match": "null",
+                "result": {
+                  "text": "Collecting history",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
                 "match": "nan",
                 "result": {
                   "text": "Unmeasured",
@@ -3243,6 +3393,16 @@
             "fixedColor": "text"
           },
           "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Collecting history",
+                  "color": "text"
+                }
+              }
+            },
             {
               "type": "special",
               "options": {

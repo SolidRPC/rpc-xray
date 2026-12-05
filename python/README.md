@@ -33,11 +33,12 @@ transport = Transport(telemetry, chain="ethereum", transport=httpx.HTTPTransport
 client = httpx.Client(transport=transport, timeout=4.5)
 ```
 
-For a standalone process, append this handler after creating the client. Run the file with `RPC_URL` set to your Ethereum endpoint. It makes one call and serves [metrics](http://127.0.0.1:9464/metrics) until you stop it. In an existing web app, register the route on your server and reuse the same telemetry instance.
+For a standalone process, append this handler after creating the client. Run the file with `RPC_URL` set to your Ethereum endpoint. It serves [metrics](http://127.0.0.1:9464/metrics) on loopback by default. Set `PORT` if 9464 is busy and update your scrape target to match. For local Prometheus, scrape `127.0.0.1:9464`. If Prometheus runs in Docker, use the [network setup in the full example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md). Wait until the target is **UP** and `rpc_xray_info` returns 1 for this instance. Press Enter to send one call. Leave the process running through the next scrape. Press Enter again for another call or Ctrl+C to stop. In an existing web app, register the route on your server and reuse the same telemetry instance.
 
 ```python
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from rpc_xray import CONTENT_TYPE
 
 class Metrics(BaseHTTPRequestHandler):
@@ -51,13 +52,26 @@ class Metrics(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-with client:
-    client.post(os.environ["RPC_URL"], json={
-        "jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []
-    }).raise_for_status()
-
-with ThreadingHTTPServer(("127.0.0.1", 9464), Metrics) as server:
-    server.serve_forever()
+host = os.environ.get("HOST", "127.0.0.1")
+port = int(os.environ.get("PORT", "9464"))
+with client, ThreadingHTTPServer((host, port), Metrics) as server:
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        while True:
+            input("Check the Prometheus scrape, then press Enter for one RPC call. ")
+            try:
+                response = client.post(os.environ["RPC_URL"], json={
+                    "jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []
+                })
+                print("HTTP", response.status_code)
+            except httpx.HTTPError as exc:
+                print(type(exc).__name__)
+    except (EOFError, KeyboardInterrupt):
+        pass
+    finally:
+        server.shutdown()
+        thread.join()
 ```
 
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.

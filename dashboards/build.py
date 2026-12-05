@@ -70,12 +70,24 @@ def stat(
         "mappings": [],
     }
     if base_color is None:
-        thresholds = {"mode": "absolute", "steps": [{"value": None, "color": GREEN}]}
+        thresholds = {
+            "mode": "absolute",
+            "steps": [{"value": None, "color": NEUTRAL}, {"value": 0, "color": GREEN}],
+        }
         defaults.update(color={"mode": "thresholds"}, thresholds=thresholds)
     if decimals is not None:
         defaults["decimals"] = decimals
     if no_value is not None:
         defaults["noValue"] = no_value
+        defaults["mappings"].append(
+            {
+                "type": "special",
+                "options": {
+                    "match": "null",
+                    "result": {"text": no_value, "color": NEUTRAL},
+                },
+            }
+        )
         defaults["mappings"].append(
             {
                 "type": "special",
@@ -493,6 +505,8 @@ def table(
 
 
 def ratio_colors(panel, steps):
+    if steps[0][1] != NEUTRAL:
+        steps = [(None, NEUTRAL), (0, steps[0][1]), *steps[1:]]
     panel["fieldConfig"]["defaults"].update(
         {
             "color": {"mode": "thresholds"},
@@ -793,17 +807,14 @@ kpi(
     5,
     4,
     None,
-    "95th percentile across selected HTTP exchanges during the dashboard time range.",
+    "95th percentile across selected HTTP exchanges during the dashboard time range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
     2,
     "Unmeasured",
     height=4,
 )
 
-target_bands(
-    panels[-1],
-    [("base", "0", GREEN), ("slow", "0.3 + 1e-12", AMBER)],
-    measured=f"({latency_range} >= 0)",
-)
+latency_colors = [(None, GREEN), (0.300000000001, AMBER), (1.000000000001, RED)]
+ratio_colors(panels[-1], latency_colors)
 
 performance_trends("chain", "network", 55, 56, (0, 9, 12, 7), (12, 9, 12, 7))
 plot(
@@ -1100,7 +1111,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
         "s",
         13,
         5,
-        "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+        "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
     ),
     (
         76,
@@ -1129,6 +1140,8 @@ for panel_id, title, expr, unit, x, width, help_text in [
     panels[-1]["targets"][0]["legendFormat"] = "{{provider}}"
     panels[-1]["options"]["textMode"] = "value_and_name"
 
+    if panel_id == 75:
+        ratio_colors(panels[-1], latency_colors)
     if panel_id == 76:
         panels[-1]["options"]["wideLayout"] = False
         ratio_colors(
