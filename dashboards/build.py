@@ -569,7 +569,7 @@ kpi(
 kpi(
     90,
     "Classified",
-    f"({classified} / ({total} > 0)) unless on() {missing_coverage}",
+    f"((1 - {unverified} / ({total} > 0)) >= 0) unless on() {missing_coverage}",
     "percentunit",
     16,
     1,
@@ -1166,7 +1166,7 @@ kpi(
     "locale",
     11,
     32,
-    3,
+    4,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1179,7 +1179,7 @@ kpi(
     "Extra wait",
     f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
-    14,
+    15,
     32,
     3,
     None,
@@ -1194,7 +1194,7 @@ kpi(
     "Unverified",
     f"{unverified} unless on() {missing_coverage}",
     "locale",
-    17,
+    18,
     32,
     3,
     NEUTRAL,
@@ -1277,7 +1277,7 @@ plot(
     35,
     9,
     7,
-    "Hover over the last point for its sample time. Chart through shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
+    "Hover over the last point for its sample time. Chart time shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
 )
 
 failure_plot = panels[-1]
@@ -1286,16 +1286,16 @@ last_point = f'max(timestamp({failure_plot["targets"][0]["expr"]})) * 1000'
 add(
     92,
     stat(
-        "Chart through",
+        "Chart time",
         "Time of the last plotted provider failure sample in the dashboard time zone. Totals may already include a newer scrape.",
         [target(last_point, "Last point", "A")],
         "time:HH:mm:ss",
         base_color=NEUTRAL,
         no_value="No samples",
     ),
-    20,
+    21,
     32,
-    4,
+    3,
     3,
 )
 panels[-1]["maxDataPoints"] = failure_plot["maxDataPoints"]
@@ -1310,7 +1310,7 @@ plot(
     42,
     12,
     7,
-    "Fraction of calls that failed for each provider over five minutes, weighted by its own traffic.",
+    "Provider failures divided by classified calls for each provider over five minutes.",
 )
 plot(
     35,
@@ -1673,7 +1673,7 @@ complete_week = f"({weekly}) and (count_over_time({buckets}) >= 2016)"
 previous_week = complete_week.replace("[7d:5m]", "[7d:5m] offset 7d")
 kpi(
     43,
-    "Weekly failure trend",
+    "Weekly trend",
     f"sgn(round({complete_week}) - round({previous_week}))",
     "short",
     0,
@@ -1746,7 +1746,7 @@ panels[-1]["options"].update(
 
 kpi(
     24,
-    "Incident minutes (7d)",
+    "Incident min · 7d",
     "rpc_xray:incident_minutes:7d",
     "suffix: min",
     4,
@@ -1760,12 +1760,12 @@ kpi(
 
 
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Incident minutes (7d)", [(NEUTRAL, None), (AMBER, 1)])
+    threshold_override("Incident min · 7d", [(NEUTRAL, None), (AMBER, 1)])
 ]
 
 kpi(
     144,
-    "Weekly sample coverage",
+    "Coverage · 7d",
     f"count_over_time({buckets}) / 2016",
     "percentunit",
     8,
@@ -1777,7 +1777,7 @@ kpi(
     "Collecting history",
 )
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Weekly sample coverage", [(AMBER, None), (GREEN, 1)])
+    threshold_override("Coverage · 7d", [(AMBER, None), (GREEN, 1)])
 ]
 
 add(

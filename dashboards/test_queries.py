@@ -107,6 +107,15 @@ outcomes = ["http_error", "timeout", "rpc_error"]
 verified_info = {"series": 'rpc_xray_info{classification="verified"}', "values": "1x20"}
 tests = [
     test(
+        "a flat unverified counter without a baseline cannot imply full coverage",
+        [
+            dict(verified_info, values="_x12 1x7"),
+            count("ok", "_x12 0+10x7"),
+            count("unverified", "_x12 1x7"),
+        ],
+        [check("Classified", [])],
+    ),
+    test(
         "legacy exporters cannot claim coverage",
         [
             count("ok", "0+2x20"),
@@ -130,7 +139,7 @@ tests = [
             check("Total errors", scalar(20)),
             check("Success rate", scalar(0.8)),
             check("Provider error rate", scalar(0.2)),
-            check("Chart through", scalar(600000)),
+            check("Chart time", scalar(600000)),
         ],
     ),
     test(
@@ -519,7 +528,7 @@ tests.append(
 )
 for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
     checks = [
-        check("Weekly sample coverage", scalar(1)),
+        check("Coverage · 7d", scalar(1)),
         check("Weekly failures · all providers", scalar(604800)),
         check("Projected failures · all providers", scalar(2592000)),
     ]
@@ -543,7 +552,7 @@ for label, values, expected in [
     ("incomplete", "_x2016 1x2015", []),
     ("one missing interval", "0x3000 _ 1x1030", []),
 ]:
-    query = check("Weekly failure trend", expected)
+    query = check("Weekly trend", expected)
     query["eval_time"] = "14d"
     tests.append(
         {

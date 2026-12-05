@@ -110,21 +110,19 @@ func (b *bodyCapture) Read(p []byte) (int, error) {
 
 	var complete []byte
 	var failure string
-	if n <= b.cap-len(b.body) {
+	if err != nil && err != io.EOF {
+		failure = failureKind(err, b.context, b.cancel)
+	} else if n <= b.cap-len(b.body) {
 		if b.remaining >= 0 {
 			b.remaining -= int64(n)
 		}
-		if err != nil && err != io.EOF {
-			failure = failureKind(err, b.context, b.cancel)
-		} else {
-			b.body = append(b.body, p[:n]...)
-			if err != io.EOF && b.remaining != 0 {
-				b.mu.Unlock()
-				return n, err
-			}
-			if b.remaining <= 0 {
-				complete = b.body
-			}
+		b.body = append(b.body, p[:n]...)
+		if err != io.EOF && b.remaining != 0 {
+			b.mu.Unlock()
+			return n, err
+		}
+		if b.remaining <= 0 {
+			complete = b.body
 		}
 	}
 	b.done = true

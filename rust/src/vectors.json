@@ -204,6 +204,54 @@
     ]
   },
   {
+    "name": "uninspected batch at HTTP 200",
+    "request": "[{\"id\":1,\"method\":\"eth_call\"},{\"id\":2,\"method\":\"eth_blockNumber\"}]",
+    "status": 200,
+    "response": null,
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "unverified"
+      },
+      {
+        "method": "eth_blockNumber",
+        "outcome": "unverified"
+      }
+    ]
+  },
+  {
+    "name": "uninspected batch at HTTP 429",
+    "request": "[{\"id\":1,\"method\":\"eth_call\"},{\"id\":2,\"method\":\"eth_blockNumber\"}]",
+    "status": 429,
+    "response": null,
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "rate_limited"
+      },
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rate_limited"
+      }
+    ]
+  },
+  {
+    "name": "uninspected batch at HTTP 503",
+    "request": "[{\"id\":1,\"method\":\"eth_call\"},{\"id\":2,\"method\":\"eth_blockNumber\"}]",
+    "status": 503,
+    "response": null,
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      },
+      {
+        "method": "eth_blockNumber",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
     "name": "timeout",
     "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
     "failure": "timeout",
