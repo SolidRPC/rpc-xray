@@ -196,8 +196,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install promtool
         run: |
-          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.0.1/prometheus-3.0.1.linux-amd64.tar.gz | tar xz
-          sudo mv prometheus-3.0.1.linux-amd64/promtool /usr/local/bin/
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.linux-amd64.tar.gz | tar xz
+          sudo mv prometheus-3.16.0.linux-amd64/promtool /usr/local/bin/
       - run: promtool check rules alerts/rpc-xray.rules.yml
       - run: promtool test rules alerts/tests/rules_test.yml alerts/tests/offer_test.yml alerts/tests/healthy_test.yml
       - name: Generated files are current
@@ -219,5 +219,5 @@ jobs:
             docker run --rm --entrypoint promtool \
               -v "$PWD/examples/$example/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
               -v "$PWD/alerts/rpc-xray.rules.yml:/etc/prometheus/rpc-xray.rules.yml:ro" \
-              prom/prometheus:v3.0.1 check config /etc/prometheus/prometheus.yml
+              prom/prometheus:v3.16.0 check config /etc/prometheus/prometheus.yml
           done

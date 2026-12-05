@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+
 def load(uid):
     dashboard = json.loads(Path(__file__).with_name(uid + ".json").read_text())
     assert dashboard["uid"] == uid
@@ -11,11 +12,20 @@ performance = load("rpc-xray")
 errors = load("rpc-xray-errors")
 rows = []
 for dashboard, other, expected in [
-    (performance, errors, ["Overview", "Performance by network", "Performance by provider"]),
+    (
+        performance,
+        errors,
+        ["Overview", "Performance by network", "Performance by provider"],
+    ),
     (errors, performance, ["Error analytics", "Incidents", "Fleet history"]),
 ]:
+    ids = [panel["id"] for panel in dashboard["panels"]]
+    assert len(ids) == len(set(ids)), dashboard["uid"]
     assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
-    assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
+    assert [v["name"] for v in dashboard["templating"]["list"]] == [
+        "network",
+        "provider",
+    ]
     link = dashboard["links"][0]
     assert link["title"] == other["title"]
     assert link["url"].startswith(f"d/{other['uid']}/")
@@ -49,7 +59,7 @@ for title, section in rows:
 
 for panel in panels.values():
     if panel["type"] == "piechart":
-        labels = [] if panel["title"] == "Requests by HTTP status class" else ["percent"]
+        labels = [] if panel["title"] == "HTTP classes" else ["percent"]
         assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
@@ -58,6 +68,7 @@ def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     for name, value in {
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
+        "$__rate_interval_ms": "60000",
         "$__rate_interval": "1m",
         "$network": chain,
         "$provider": provider,
@@ -108,20 +119,45 @@ tests = [
             check("Errors per second", [], chain="base"),
             check("Provider error rate", scalar(0.03)),
             check("Errors per second", scalar(0), provider="north.test"),
-            check("HTTP error status code distribution", []),
+            check("HTTP errors by code", []),
         ],
     ),
     test(
-        "first samples alone do not establish an increase",
-        [ok]
+        "a healthy scrape before the first errors establishes a zero baseline",
+        [
+            {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"},
+            count("ok", "0+3x20"),
+            count("http_error", "_x19 10"),
+            count("caller_error", "_x19 2"),
+        ],
+        [
+            check("Total errors", scalar(12)),
+            check("Provider failures", scalar(10)),
+            check("Total requests", scalar(42)),
+            check("Success rate", scalar(1 - 12 / 42)),
+            check("Errors per second", scalar(12 / 300)),
+            check("Total errors", scalar(12), window="1m"),
+        ],
+    ),
+    test(
+        "a pre-existing counter is never counted in full after a missed sample",
+        [
+            {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"},
+            count("ok", "100x15 _ 100x3"),
+        ],
+        [check("Total requests", scalar(0))],
+    ),
+    test(
+        "isolated first failures remain visible when the counter stays flat",
+        [ok, {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"}]
         + [count(outcome, first) for outcome in outcomes]
         + [count("ok", "100x20", "north.test")],
         [
-            check("Total requests", scalar(0), provider="west.test"),
-            check("Provider failures", scalar(0), provider="west.test"),
+            check("Total requests", scalar(3), provider="west.test"),
+            check("Provider failures", scalar(3), provider="west.test"),
             check(
                 "Observed errors by outcome",
-                [(f'{{outcome="{s}"}}', 0) for s in outcomes],
+                [(f'{{outcome="{s}"}}', 1) for s in outcomes],
             ),
             check("Provider failures", scalar(0), provider="north.test"),
         ],
@@ -257,6 +293,10 @@ lag = {
     "series": 'rpc_xray_head_lag_blocks{chain="ethereum",provider="west.test",instance="one"}',
     "values": "3x20",
 }
+lag_time = {
+    "series": 'rpc_xray:head_lag_seconds{chain="ethereum",provider="west.test"}',
+    "values": "150x20",
+}
 tests.append(
     test(
         "provider summaries identify the busiest and slowest hosts over the selected range",
@@ -287,13 +327,26 @@ tests.extend(
     [
         test(
             "two heads in one exporter permit a peer comparison",
-            [head("west.test", "one", 10), head("north.test", "one", 13), lag],
-            [check("Head lag (blocks)", scalar(3), provider="west.test")],
+            [
+                head("west.test", "one", 10),
+                head("north.test", "one", 13),
+                lag,
+                lag_time,
+            ],
+            [
+                check("Head lag (blocks)", scalar(3), provider="west.test"),
+                check("Head lag", scalar(150), provider="west.test"),
+            ],
         ),
         test(
             "heads in independent registries do not imply a measured peer lag",
-            [head("west.test", "one", 10), head("north.test", "two", 13), lag],
-            [check("Head lag (blocks)", [])],
+            [
+                head("west.test", "one", 10),
+                head("north.test", "two", 13),
+                lag,
+                lag_time,
+            ],
+            [check("Head lag (blocks)", []), check("Head lag", [])],
         ),
         test(
             "time series distinguish measured zero from missing data",
@@ -422,11 +475,31 @@ tests.append(
         [check("Incident status", scalar(2))],
     )
 )
+for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
+    checks = [
+        check("Weekly sample coverage", scalar(1)),
+        check("Weekly failures · all providers", scalar(604800)),
+        check("Projected failures · all providers", scalar(2592000)),
+    ]
+    for query in checks:
+        query["eval_time"] = "7d"
+    tests.append(
+        {
+            "name": "one observation per five minutes at " + interval,
+            "interval": interval,
+            "input_series": [
+                {"series": "rpc_xray:failed_requests:rate5m_total", "values": values}
+            ],
+            "promql_expr_test": checks,
+        }
+    )
+
 for label, values, expected in [
     ("more", "0x2016 1x2015", scalar(1)),
     ("fewer", "1x2016 0x2015", scalar(-1)),
     ("unchanged", "0x4032", scalar(0)),
     ("incomplete", "_x2016 1x2015", []),
+    ("one missing interval", "0x3000 _ 1x1030", []),
 ]:
     query = check("Weekly failure trend", expected)
     query["eval_time"] = "14d"
@@ -465,7 +538,7 @@ tests.append(
             check("Total bandwidth", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
-            check("Requests by HTTP status class", [('{status_class="2xx"}', 300)]),
+            check("HTTP classes", [('{status_class="2xx"}', 300)]),
         ],
     )
 )
@@ -494,13 +567,13 @@ tests.append(
         ],
         [
             check(
-                "HTTP error status code distribution",
+                "HTTP errors by code",
                 [('{status_code="404"}', 10), ('{status_code="429"}', 20)],
                 chain="ethereum",
                 provider="west.test",
             ),
             check(
-                "HTTP error status code distribution",
+                "HTTP errors by code",
                 [('{status_code="503"}', 12)],
                 chain="base",
                 window="2m",
@@ -616,6 +689,89 @@ tests.append(
             for title, panel in panels.items()
             for i, _ in enumerate(panel.get("targets", []))
         ],
+    )
+)
+uncertain = check("Total errors", scalar(1))
+expr = uncertain["expr"]
+uncertain["expr"] = f"count(({expr}) != ({expr}))"
+tests.append(
+    test(
+        "a flat first error without an earlier scrape is unknown",
+        [ok, count("http_error", first)],
+        [uncertain],
+    )
+)
+
+link = json.dumps(panels["Network performance · 5m"])
+assert "rpc-performance?${__url_time_range}&var-network=" in link
+for panel in panels.values():
+    defaults = panel.get("fieldConfig", {}).get("defaults", {})
+    if panel["type"] == "timeseries" and defaults.get("unit") == "percentunit":
+        assert defaults["min"] == 0 and defaults["max"] == 1
+tests.append(
+    test(
+        "the first provider error retains the same legend labels as the zero fallback",
+        [
+            {
+                "series": 'rpc_xray:requests:rate3m{chain="base",provider="west"}',
+                "values": "1x20",
+            },
+            {
+                "series": 'rpc_xray:rpc_error_ratio:rate3m{chain="base",provider="west"}',
+                "values": "_x19 0.25",
+            },
+        ],
+        [
+            check(
+                "JSON-RPC errors · alert threshold",
+                [('{chain="base",provider="west"}', 0.25)],
+            )
+        ],
+    )
+)
+info = {"series": "rpc_xray_info", "values": "1x20"}
+for name, samples, expected in [
+    (
+        "exporter stopped",
+        [dict(info, values="1x19 stale"), count("http_error", "_x17 12 12 stale")],
+        12,
+    ),
+    ("exporter restarted", [info, count("http_error", "_x17 12 12 1")], 13),
+    (
+        "unrelated uncertain counter",
+        [
+            dict(info, values="_x11 1x8"),
+            count("network", "_x11 1x8", "other.test"),
+            count("http_error", "_x17 12 12 12"),
+        ],
+        12,
+    ),
+]:
+    tests.append(
+        test(
+            name,
+            samples,
+            [
+                check(title, scalar(expected))
+                for title in ("Total errors", "Provider failures")
+            ],
+        )
+    )
+tests.append(
+    test(
+        "old firing and pending samples expire without stale markers",
+        [
+            ok,
+            {"series": "rpc_xray:incident_any", "values": "0x20"},
+            *[
+                {
+                    "series": f'ALERTS{{alertstate="{state}",rpc_xray="incident",chain="ethereum",provider="west.test"}}',
+                    "values": "1x16 _x3",
+                }
+                for state in ("pending", "firing")
+            ],
+        ],
+        [check("Incident status", scalar(0))],
     )
 )
 print(json.dumps({"tests": tests}))

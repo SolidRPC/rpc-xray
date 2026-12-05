@@ -15,7 +15,6 @@ from prometheus_client.parser import text_string_to_metric_families
 
 from rpc_xray import AsyncTransport, Transport, Xray
 
-
 REQUEST = b'{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
 PAYLOADS = {
     "ok": b'{"jsonrpc":"2.0","id":1,"result":"0x10"}',
@@ -214,9 +213,7 @@ async def test_streaming_preserves_chunks_no_read_ahead_and_close(mode, consumpt
             method = (
                 "iter_raw"
                 if consumption == "raw"
-                else "iter_text"
-                if consumption == "text"
-                else "iter_bytes"
+                else "iter_text" if consumption == "text" else "iter_bytes"
             )
             iterator = getattr(response, ("a" if mode == "async" else "") + method)(
                 chunk_size=7
@@ -335,13 +332,23 @@ async def test_encoded_length_above_cap_does_not_skip_small_decoded_body(mode):
 @pytest.mark.parametrize("mode", ["sync", "async"])
 @pytest.mark.parametrize("status,outcome", [(429, "rate_limited"), (500, "http_error")])
 async def test_http_status_precedence(mode, status, outcome):
-    transport, _, _ = mock(mode, gzip.compress(PAYLOADS["caller_error"]), status=status)
+    transport, _, response = mock(
+        mode, gzip.compress(PAYLOADS["caller_error"]), status=status
+    )
+    del response.headers["content-length"]
     xray = Xray()
     async with client_for(mode, xray, transport) as client:
         assert (await post(client, mode, "https://rpc.example")).content == PAYLOADS[
             "caller_error"
         ]
     assert outcomes(xray) == {outcome: 1}
+    sizes = [
+        sample.value
+        for family in text_string_to_metric_families(xray.metrics())
+        for sample in family.samples
+        if sample.name == "rpc_xray_response_bytes_total"
+    ]
+    assert sizes == [len(PAYLOADS["caller_error"])]
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -431,3 +438,17 @@ async def test_recording_failure_does_not_replace_decoded_result(mode, monkeypat
         assert (await post(client, mode, "https://rpc.example")).content == PAYLOADS[
             "rpc_error"
         ]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("status,expected", [(200, "ok"), (503, "http_error")])
+async def test_unsupported_encoding_keeps_native_bytes_and_status(
+    mode, status, expected
+):
+    wire = b"opaque compressed bytes"
+    transport, _, _ = mock(mode, wire, encoding="x-unknown", status=status)
+    xray = Xray()
+    async with client_for(mode, xray, transport) as client:
+        response = await post(client, mode, "https://rpc.example")
+        assert response.content == wire
+    assert outcomes(xray) == {expected: 1}

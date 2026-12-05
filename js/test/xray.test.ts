@@ -341,3 +341,88 @@ test("passive head uses only a matching latest block without extra calls", async
     telemetry.close();
   }
 });
+
+test("measures an unsized HTTP error without treating its payload as a head", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  const body = '{"jsonrpc":"2.0","id":1,"result":"0x10"}';
+  const wrapped = instance.wrap(
+    async (_url: string, _init?: RequestInit) => new Response(body, { status: 429 }),
+    { chain: "base" },
+  );
+  const response = await wrapped(mock.url, rpc("eth_blockNumber"));
+  assert.equal(await response.text(), body);
+  const metrics = await until(() => instance.metrics(), /rpc_xray_requests_total\{/);
+  assert.match(metrics, /outcome="rate_limited"\} 1/);
+  assert.ok(
+    metrics
+      .split("\n")
+      .some(
+        (line) =>
+          line.startsWith("rpc_xray_response_bytes_total{") && line.endsWith(" " + body.length),
+      ),
+  );
+  assert.doesNotMatch(metrics, /rpc_xray_head_block\{/);
+  instance.close();
+});
+
+test("constructed Requests keep their body and record the response", async () => {
+  const x = new Xray({ probeIntervalSeconds: 0 });
+  const response = await x.wrap(fetch)(new Request(mock.url, rpc("eth_blockNumber")));
+  assert.ok(await response.json());
+  await until(() => x.metrics(), /method="eth_blockNumber",outcome="ok"/);
+});
+
+test("a timeout during the response body retains the HTTP status", async () => {
+  const x = new Xray({ probeIntervalSeconds: 0 });
+  const response = await x.wrap(
+    async (_url: string, _init: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            setTimeout(() => controller.error(new DOMException("late", "TimeoutError")), 20);
+          },
+        }),
+      ),
+    { chain: "ethereum" },
+  )("https://rpc.example", rpc("eth_call"));
+  await assert.rejects(response.text());
+  await until(() => x.metrics(), /outcome="timeout"/);
+  assert.match(x.metrics(), /status_code="200"/);
+});
+
+test("ethers honors request timeouts and preserves POST on redirects", async () => {
+  const methods: string[] = [];
+  const server = createServer((req, res) => {
+    if (req.url === "/slow") return;
+    if (req.url === "/redirect") {
+      res.writeHead(302, { location: base + "/target" });
+      res.end();
+      return;
+    }
+    methods.push(req.method ?? "");
+    res.end("{}");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  try {
+    for (const path of ["/redirect", "/slow"]) {
+      const request = new FetchRequest(base + path);
+      request.body = String(rpc("eth_call").body);
+      request.timeout = path === "/slow" ? 120 : 2000;
+      request.getUrlFunc = xrayEthers({ chain: "ethereum", probeIntervalSeconds: 0 });
+      if (path === "/slow") await assert.rejects(request.send(), { code: "TIMEOUT" });
+      else await request.send();
+    }
+    assert.deepEqual(methods, ["POST"]);
+    const matching = metrics()
+      .split("\n")
+      .filter((line) => line.includes(new URL(base).host))
+      .join("\n");
+    assert.match(matching, /status_code="302"/);
+    assert.match(matching, /outcome="timeout"/);
+    assert.doesNotMatch(matching, /outcome="rpc_error"/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

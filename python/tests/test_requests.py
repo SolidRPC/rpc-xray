@@ -34,13 +34,14 @@ def rpc_server(request):
                 body = b"not JSON"
             if request.param == "gzip":
                 body = gzip.compress(body)
-            self.send_response(200)
+            self.send_response(429 if self.path.endswith("/limited") else 200)
             self.send_header("Content-Type", "application/json")
             if self.path.endswith("/unsupported"):
                 self.send_header("Content-Encoding", "x-fixture")
             elif request.param == "gzip":
                 self.send_header("Content-Encoding", "gzip")
-            self.send_header("Content-Length", str(len(body)))
+            if not self.path.endswith("/limited"):
+                self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
@@ -256,3 +257,24 @@ def test_requests_unsupported_encoding_uses_status(rpc_server):
             assert response.status_code == 200
             assert response.content
     assert 'outcome="ok"} 1' in telemetry.metrics()
+
+
+def test_unsized_http_error(rpc_server):
+    url, _ = rpc_server
+    telemetry = Xray()
+    with instrument_requests(
+        requests.Session(), telemetry, chain="ethereum"
+    ) as session:
+        response = session.post(
+            url + "/limited",
+            json={"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []},
+        )
+        assert response.status_code == 429
+        size = next(
+            line
+            for line in telemetry.metrics().splitlines()
+            if line.startswith("rpc_xray_response_bytes_total{")
+        )
+        assert int(size.split()[-1]) == len(response.content)
+        assert 'outcome="rate_limited"} 1' in telemetry.metrics()
+        assert "rpc_xray_head_block{" not in telemetry.metrics()

@@ -32,7 +32,7 @@ tests:
             exp_annotations:
               incident: "Stale head"
               summary: "ethereum: no new block from a.example for 4m 0s"
-              description: "The head reported by a.example has not advanced. Every read from this endpoint returns old state. Check the provider status page, then move traffic to another source."
+              description: "The head reported by a.example has not advanced. Latest-state reads may be stale. Check head polling and compare the latest block with another source."
 
   - name: lag must exceed 120 seconds continuously for five minutes
     interval: 30s
@@ -123,9 +123,9 @@ tests:
               chain: polygon
               provider: a.example
             exp_annotations:
-              incident: "Errors at HTTP 200"
-              summary: "polygon: 10% of answers from a.example were errors at HTTP 200"
-              description: "More than 5% of requests over 3 minutes returned HTTP 200 with a JSON-RPC error that is the provider's fault. Reverts and invalid requests are not counted."
+              incident: "JSON-RPC errors"
+              summary: "polygon: 10% of answers from a.example contained provider errors or invalid JSON-RPC replies"
+              description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
 
   - name: a high error ratio on almost no traffic stays quiet
     interval: 30s
@@ -162,5 +162,5 @@ tests:
               provider: a.example
             exp_annotations:
               incident: "Slow answers"
-              summary: "bsc: p95 latency on a.example is 2.125s"
-              description: "One request in twenty has taken longer than 1 second for 3 minutes."
+              summary: "bsc: estimated p95 latency on a.example is 2.125s"
+              description: "Estimated p95 latency has stayed above 1 second for 3 minutes. Check the latency chart and request volume."

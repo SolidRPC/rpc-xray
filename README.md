@@ -1,6 +1,6 @@
 # rpc-xray
 
-**See every request your RPC provider failed.**
+**See which RPC calls fail, how often and why.**
 
 Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
 
@@ -19,17 +19,32 @@ Upgrade your SDK to collect exact HTTP status codes and response bandwidth. Relo
 
 The links between dashboards preserve your filters and time range. New metrics start with the first scrape after the upgrade. Historical samples cannot supply missing HTTP codes or response sizes.
 
+## Language SDKs
+
+All four SDKs use the same metric names, labels, histogram buckets, and error classifications. They share the dashboards and alert rules.
+
+| Language | Supported integration | Package | Complete example |
+|---|---|---|---|
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.0) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.0/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+
+Choose your language and run its example. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
+
+The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
+
+Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript detects chains and probes heads itself, described below.
+
 ## Install
+
+For Python, Go and Rust, follow the examples above. The snippet below instruments a JavaScript app using viem.
 
 Node.js 20 or newer. The package has no runtime dependencies.
 
 ```bash
 npm install @solidrpc/rpc-xray
 ```
-
-The [SDK table](#language-sdks) lists installation options for all four languages.
-
-For an existing viem app:
 
 ```ts
 import { createPublicClient, http } from "viem";
@@ -46,21 +61,6 @@ await serveMetrics({ host: "127.0.0.1", port: 9464 });
 Here `url` is your existing endpoint. The explicit chain label and disabled probes keep instrumentation from adding RPC calls. With default options, a successful first call to a new endpoint normally makes three RPC requests in total (the application call, one chain-ID lookup and one head probe). The SDK then probes every 15 seconds. Disabling probes alone still permits the chain lookup. [Request overhead](#what-it-does-to-your-requests)
 
 Start with the [complete plain Node.js example](examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](js/README.md) cover ethers and existing HTTP servers.
-
-## Language SDKs
-
-All four SDKs use the same metric names, labels, histogram buckets, and error classifications. They share the dashboards and alert rules.
-
-| Language | Supported integration | Package | Complete example |
-|---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.0) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.0/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
-
-The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
-
-Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript detects chains and probes heads itself, described below.
 
 ## Add it with a coding agent
 
@@ -102,6 +102,8 @@ Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
 
 ## Start the monitoring stack
 
+The bundled stack uses Prometheus **3.16.0**. If you run your own Prometheus, upgrade to 3.16.0 or a compatible version before loading these rules and dashboards. They use `first_over_time` and anchored `increase` to keep the first observed failures when an exporter stops or its counters reset. Older query engines may reject these expressions. Existing SDK clients can keep sending the same metrics.
+
 No monitoring stack yet? This starts Prometheus, Alertmanager and Grafana with everything loaded:
 
 ```bash
@@ -110,6 +112,14 @@ docker compose up -d
 ```
 
 Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). Change `stack/targets.yml` when your metrics port differs. If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
+
+For a second local stack, put these overrides in its `stack/.env` and run `docker compose -p rpc-review up -d`. Use the same project name when stopping it. Give the second app its own metrics port and point its targets file there.
+
+```dotenv
+GRAFANA_PORT=3300
+PROMETHEUS_PORT=9390
+ALERTMANAGER_PORT=9393
+```
 
 Docker Desktop reaches the Mac or Windows host through `host.docker.internal`. On native Linux, bind the app metrics server to a Docker-reachable interface and restrict access, since the host gateway cannot reach loopback. See the [plain Node example](examples/plain-node/README.md#scrape-with-prometheus).
 
@@ -124,9 +134,9 @@ RPC_XRAY_TARGETS=./targets.demo.yml docker compose --profile demo up -d
 
 The demo uses only local mock servers. Its separate target file scrapes `demo:9464` instead of an absent host app. Stop it with `docker compose --profile demo down` before returning to the default app target. Stopping the monitoring stack does not stop your application or its RPC requests.
 
-Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert. Slack incident notifications include a recovery message with the duration. Message titles link to Alertmanager on localhost. When teammates need to open them, set `ALERTMANAGER_EXTERNAL_URL` to their reachable Alertmanager URL and recreate the service.
+Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert. Slack incident notifications include a recovery message with the duration. Message titles use the configured Alertmanager host port on localhost by default. When teammates need to open them, set `ALERTMANAGER_EXTERNAL_URL` to their reachable Alertmanager URL and recreate the service.
 
-Allow two scrapes plus a recording-rule evaluation for rate panels. Rollups first appear at the next five-minute evaluation. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
+For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Fleet rollups refresh every minute. Weekly charts use one sample per five-minute interval. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
 
 Already running Prometheus? Take the files you need:
 
@@ -156,7 +166,7 @@ An incident is something a person would have been paged for. Defaults, per chain
 | Stale | No new block for 3 minutes |
 | Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
 | Failing requests | More than 5% of requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
-| Errors at HTTP 200 | More than 5% of requests over 3 minutes return HTTP 200 with a provider error inside |
+| JSON-RPC errors | More than 5% of requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
 | Slow | p95 latency above 1 second for 3 minutes |
 
 - Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
@@ -188,11 +198,13 @@ Use the link at the top of either dashboard to switch views with the same networ
 
 Start in **Overview** and select a network, provider and time range. Total requests, total bandwidth, total errors, success rate and mean requests per second cover the selected range. The success percentage is weighted by calls. The charts below show when traffic or error rates changed.
 
-**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. Older SDKs have no bandwidth history.
+Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. If a failure counter has no earlier baseline and stays flat, the dashboard can show **Unmeasured**. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
 
-**Requests by HTTP status class** counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
+**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. Check **Sized** in the network table for the estimated percentage of recent HTTP responses with a measured size. A partial percentage means bandwidth covers only some responses.
 
-**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. Click a network in the table to filter the dashboard. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
+The **HTTP classes** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
+
+**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
@@ -212,17 +224,23 @@ Start in **Overview** and select a network, provider and time range. Total reque
 | Request or contract errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
 | Wait beyond 1 second | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
-**HTTP error status code distribution** shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
+The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
-![Errors per second and provider error percentage with the HTTP error status code distribution during a simulated incident](assets/provider-failures.png)
+![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](assets/provider-failures.png)
 
 **Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
-For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
+In this local simulation, all five alerts fired for one endpoint. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
+
+![Five firing incidents, head age and estimated lag in red, and the matching threshold charts](assets/incidents-firing.png)
+
+For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
 
-**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have at least 99% sample coverage. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
+**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Weekly sample coverage** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For unexpected gaps, inspect Prometheus → Rules and `increase(prometheus_rule_evaluation_failures_total[1h])`.
+
+Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
 
 ## What it does to your requests
 

@@ -1,10 +1,12 @@
 # @solidrpc/rpc-xray
 
-**See every request your RPC provider failed.**
+**See which RPC calls fail, how often and why.**
 
 A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM JSON-RPC traffic and exposes Prometheus metrics. Dashboards, alert rules and Slack incident messages are in the [main repository](https://github.com/SolidRPC/rpc-xray).
 
 Node.js 20 or newer. No runtime dependencies.
+
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring in 0.2.0
 
@@ -58,9 +60,11 @@ const provider = new JsonRpcProvider(request);
 await serveMetrics();
 ```
 
-`xrayEthers()` sends the request with the platform `fetch`. Everything else about the provider stays as it was.
+`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. RPC X-Ray records the redirect status and leaves the final RPC outcome uncounted.
 
 ## Plain fetch
+
+Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
 
 ```ts
 import { xray } from "@solidrpc/rpc-xray";

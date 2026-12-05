@@ -2,6 +2,8 @@
 
 A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or newer. No runtime dependencies outside the standard library.
 
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+
 ## Monitoring in 0.2.0
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -16,7 +18,17 @@ The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module 
 go get github.com/SolidRPC/rpc-xray/go@v0.2.0
 ```
 
-To test a development checkout, use a temporary Go workspace containing the application and this module. Releases from this subdirectory require tags such as `go/v0.2.0`.
+To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
+
+```bash
+go mod edit -replace="github.com/SolidRPC/rpc-xray/go=$XRAY/go"
+go mod tidy
+go build -o sample .
+go version -m sample
+git -C "$XRAY" rev-parse HEAD
+```
+
+Releases from this subdirectory require tags such as `go/v0.2.0`.
 
 ## Integrate
 
@@ -39,7 +51,7 @@ The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/mai
 
 The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, with no read-ahead or extra network calls. Always close response bodies.
 
-A complete JSON object or batch read by `json.Decoder.Decode` can be classified when you close a chunked response before EOF. The wrapper only examines bytes your application read. Unread, partial, oversized and still-encoded bodies use HTTP status alone. This early-close behavior is available starting in v0.1.1. In v0.1.0, read the bounded response to EOF when you need JSON-RPC error classification for chunked replies. Read errors preserve the original error and record `network` or `timeout`. Context cancellation and `http.Client.Timeout` count as `timeout`, including cancellation while consuming the response body. A configured deadline alone does not turn an unrelated network failure into a timeout. The wrapper neither retries nor sets deadlines.
+A complete JSON object or batch read by `json.Decoder.Decode` can be classified when you close a chunked response before EOF. The wrapper only examines bytes your application read. Unread, partial, oversized and still-encoded bodies use HTTP status alone. This early-close behavior is available starting in v0.1.1. In v0.1.0, read the bounded response to EOF when you need JSON-RPC error classification for chunked replies. Closing before EOF can identify a JSON-RPC error, but the response counts toward bandwidth only if its length is known. Read errors preserve the original error and record `network` or `timeout` unless an HTTP error status already identifies the failure, such as 429 or 503. Context cancellation and `http.Client.Timeout` count as `timeout`, including cancellation while consuming the response body. A configured deadline alone does not turn an unrelated network failure into a timeout. The wrapper neither retries nor sets deadlines.
 
 `rpc_xray_requests_total` counts logical JSON-RPC items. One batch HTTP exchange containing three calls increments this counter three times, with each item's method and outcome. The duration histogram records the exchange once with `method="batch"`. go-ethereum reports item failures on each `rpc.BatchElem.Error`, so a nil error from `BatchCallContext` does not mean every item succeeded. Instrumentation preserves this behavior.
 

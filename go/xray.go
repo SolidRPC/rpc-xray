@@ -180,6 +180,10 @@ func (x *Xray) Start(rawURL, chain string, body []byte) (observation *Observatio
 }
 
 func (o *Observation) Finish(status int, body []byte, failure string) {
+	o.finish(status, body, failure, true)
+}
+
+func (o *Observation) finish(status int, body []byte, failure string, measured bool) {
 	if o == nil {
 		return
 	}
@@ -193,12 +197,15 @@ func (o *Observation) Finish(status int, body []byte, failure string) {
 	o.once.Do(func() {
 		x := o.x
 		size := o.responseLength
-		if size == nil && body != nil {
+		if size == nil && measured && body != nil {
 			n := int64(len(body))
 			size = &n
 		}
 		if len(body) > x.options.MaxBodyBytes {
 			body = nil
+		}
+		if status >= 400 {
+			failure = ""
 		}
 		entries := classify(o.request, status, body, failure)
 		seconds := time.Since(o.started).Seconds()

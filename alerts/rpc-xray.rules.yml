@@ -2,16 +2,58 @@ groups:
   - name: rpc-xray.recording
     interval: 30s
     rules:
+      - record: rpc_xray:outcomes:rate3m
+        expr: |
+          sum by (chain, provider, outcome) (
+            (
+              ((first_over_time(rpc_xray_requests_total[3m]) + increase(rpc_xray_requests_total[3m] anchored)) / 180)
+              and (
+                (count_over_time(rpc_xray_requests_total[3m])
+                  < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[3m])))
+                or (last_over_time(rpc_xray_requests_total[3m]) and on(job, instance) (rpc_xray_info offset 3m == 1))
+              )
+              unless rpc_xray_requests_total offset 3m
+            )
+            or rate(rpc_xray_requests_total[3m])
+          )
+      - record: rpc_xray:outcomes:rate5m
+        expr: |
+          sum by (chain, provider, outcome) (
+            (
+              ((first_over_time(rpc_xray_requests_total[5m]) + increase(rpc_xray_requests_total[5m] anchored)) / 300)
+              and (
+                (count_over_time(rpc_xray_requests_total[5m])
+                  < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[5m])))
+                or (last_over_time(rpc_xray_requests_total[5m]) and on(job, instance) (rpc_xray_info offset 5m == 1))
+              )
+              unless rpc_xray_requests_total offset 5m
+            )
+            or rate(rpc_xray_requests_total[5m])
+          )
+      - record: rpc_xray:outcomes:rate1h
+        expr: |
+          sum by (chain, provider, outcome) (
+            (
+              ((first_over_time(rpc_xray_requests_total[1h]) + increase(rpc_xray_requests_total[1h] anchored)) / 3600)
+              and (
+                (count_over_time(rpc_xray_requests_total[1h])
+                  < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[1h])))
+                or (last_over_time(rpc_xray_requests_total[1h]) and on(job, instance) (rpc_xray_info offset 1h == 1))
+              )
+              unless rpc_xray_requests_total offset 1h
+            )
+            or rate(rpc_xray_requests_total[1h])
+          )
       - record: rpc_xray:requests:rate3m
-        expr: sum by (chain, provider) (rate(rpc_xray_requests_total[3m]))
+        expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m)
       - record: rpc_xray:transport_error_ratio:rate3m
         expr: |
-          sum by (chain, provider) (rate(rpc_xray_requests_total{outcome=~"http_error|rate_limited|timeout|network"}[3m]))
+          sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
             /
           rpc_xray:requests:rate3m
       - record: rpc_xray:rpc_error_ratio:rate3m
         expr: |
-          sum by (chain, provider) (rate(rpc_xray_requests_total{outcome="rpc_error"}[3m]))
+          sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome="rpc_error"})
             /
           rpc_xray:requests:rate3m
       - record: rpc_xray:latency_seconds:p95_1m
@@ -28,17 +70,17 @@ groups:
           rpc_xray:chain_blocks_per_second
       - record: rpc_xray:failed_requests:rate5m
         expr: |
-          sum by (chain, provider) (rate(rpc_xray_requests_total{outcome=~"http_error|rate_limited|rpc_error|timeout|network"}[5m]))
+          sum by (chain, provider) (rpc_xray:outcomes:rate5m{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
             or on (chain, provider)
-          (0 * sum by (chain, provider) (rate(rpc_xray_requests_total[5m])))
+          (0 * sum by (chain, provider) (rpc_xray:outcomes:rate5m))
       - record: rpc_xray:success_ratio:rate1h
         expr: |
           1 - (
-            (sum by (chain, provider) (rate(rpc_xray_requests_total{outcome=~"http_error|rate_limited|rpc_error|timeout|network"}[1h]))
+            (sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
               or on (chain, provider)
-            (0 * sum by (chain, provider) (rate(rpc_xray_requests_total[1h]))))
+            (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h)))
               /
-            sum by (chain, provider) (rate(rpc_xray_requests_total[1h]))
+            sum by (chain, provider) (rpc_xray:outcomes:rate1h)
           )
 
   - name: rpc-xray.incidents
@@ -51,7 +93,7 @@ groups:
         annotations:
           incident: "Stale head"
           summary: "{{ $labels.chain }}: no new block from {{ $labels.provider }} for {{ $value | humanizeDuration }}"
-          description: "The head reported by {{ $labels.provider }} has not advanced. Every read from this endpoint returns old state. Check the provider status page, then move traffic to another source."
+          description: "The head reported by {{ $labels.provider }} has not advanced. Latest-state reads may be stale. Check head polling and compare the latest block with another source."
 
       - alert: RpcXrayLagging
         expr: rpc_xray:head_lag_seconds > 120
@@ -82,9 +124,9 @@ groups:
           severity: critical
           rpc_xray: incident
         annotations:
-          incident: "Errors at HTTP 200"
-          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of answers from {{ $labels.provider }} were errors at HTTP 200"
-          description: "More than 5% of requests over 3 minutes returned HTTP 200 with a JSON-RPC error that is the provider's fault. Reverts and invalid requests are not counted."
+          incident: "JSON-RPC errors"
+          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of answers from {{ $labels.provider }} contained provider errors or invalid JSON-RPC replies"
+          description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
 
       - alert: RpcXraySlow
         expr: rpc_xray:latency_seconds:p95_1m > 1 and rpc_xray:requests:rate3m > 0.1
@@ -94,29 +136,29 @@ groups:
           rpc_xray: incident
         annotations:
           incident: "Slow answers"
-          summary: "{{ $labels.chain }}: p95 latency on {{ $labels.provider }} is {{ $value | humanizeDuration }}"
-          description: "One request in twenty has taken longer than 1 second for 3 minutes."
+          summary: "{{ $labels.chain }}: estimated p95 latency on {{ $labels.provider }} is {{ $value | humanizeDuration }}"
+          description: "Estimated p95 latency has stayed above 1 second for 3 minutes. Check the latency chart and request volume."
 
 
       - record: rpc_xray:incident_any
         expr: |
-          clamp_max(count(ALERTS{alertstate="firing", rpc_xray="incident"}), 1) or vector(0)
+          clamp_max(count(time() - timestamp(ALERTS{alertstate="firing", rpc_xray="incident"}) < 90), 1) or vector(0)
 
   - name: rpc-xray.rollup
-    interval: 5m
+    interval: 1m
     rules:
       - record: rpc_xray:requests:rate5m_total
-        expr: sum(rate(rpc_xray_requests_total[5m]))
+        expr: sum(rpc_xray:outcomes:rate5m)
       - record: rpc_xray:failed_requests:rate5m_total
         expr: sum(rpc_xray:failed_requests:rate5m)
       - record: rpc_xray:slow_seconds:rate5m_total
-        expr: sum(rate(rpc_xray_slow_seconds_total[5m])) or (0 * sum(rate(rpc_xray_requests_total[5m])))
+        expr: sum(rate(rpc_xray_slow_seconds_total[5m])) or (0 * sum(rpc_xray:outcomes:rate5m))
       - record: rpc_xray:incident_any:max5m
         expr: max_over_time(rpc_xray:incident_any[5m])
       - record: rpc_xray:monthly_requests:projected
-        expr: sum_over_time(rpc_xray:requests:rate5m_total[7d]) * 300 * 30 / 7
+        expr: sum_over_time(last_over_time(rpc_xray:requests:rate5m_total[5m])[7d:5m]) * 300 * 30 / 7
       - record: rpc_xray:incident_minutes:7d
-        expr: sum_over_time(rpc_xray:incident_any:max5m[7d]) * 5
+        expr: sum_over_time(last_over_time(rpc_xray:incident_any:max5m[5m])[7d:5m]) * 5
 
   - name: rpc-xray.offer
     rules:

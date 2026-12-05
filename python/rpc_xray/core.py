@@ -181,6 +181,8 @@ class Observation:
                     size = len(body.encode("utf-8") if isinstance(body, str) else body)
                 if body is not None and len(body) > self.xray.max_body_bytes:
                     body = None
+                if status is not None and status >= 400:
+                    failure = None
                 entries = classify(self.request, 200 if status is None else status, body, failure)
                 seconds = max(0, time.monotonic() - self.started)
                 for entry in entries:

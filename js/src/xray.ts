@@ -86,7 +86,7 @@ function bodyText(body: unknown, cap: number): string | undefined {
 }
 
 async function readCapped(
-  copy: Response,
+  copy: Response | Request,
   cap: number,
 ): Promise<{ text: string; bytes: number } | undefined> {
   const stream = copy.body as ReadableStream<Uint8Array> | null;
@@ -156,40 +156,109 @@ export class Xray {
     }
     const chain = options?.chain;
     const wrapped = (input: unknown, init?: unknown): Promise<Response> => {
-      let context: Context | undefined;
-      let started = 0;
+      const started = nowMs();
+      let context: Context | undefined | Promise<Context | undefined>;
+      let abortSource: Request | RequestInit | undefined;
       try {
-        started = nowMs();
-        context = this.begin(fetchImpl, input, init, chain);
+        const options = init as RequestInit | undefined;
+        const request =
+          typeof Request !== "undefined" && input instanceof Request ? input : undefined;
+        abortSource = options?.signal !== undefined ? options : request;
+        if (
+          request?.body &&
+          options?.body == null &&
+          (options?.method ?? request.method).toUpperCase() === "POST"
+        ) {
+          context = readCapped(request.clone(), this.options.maxBodyBytes)
+            .then(
+              (body) =>
+                body &&
+                this.begin(
+                  fetchImpl,
+                  request,
+                  { ...options, headers: options?.headers ?? request.headers, body: body.text },
+                  chain,
+                ),
+            )
+            .catch(() => undefined);
+        } else {
+          context = this.begin(fetchImpl, input, init, chain);
+        }
       } catch {
         context = undefined;
       }
       const promise = fetchImpl(input, init);
-      if (!context) return promise;
-      const active = context;
-      try {
-        promise.then(
-          (response) => {
-            try {
-              this.onResponse(active, response, started);
-            } catch {
-              return;
-            }
-          },
-          (error: unknown) => {
-            try {
-              this.onFailure(active, error, started);
-            } catch {
-              return;
-            }
-          },
-        );
-      } catch {
-        return promise;
+      if (context) {
+        void promise
+          .then(
+            async (response) => {
+              let copy: Response;
+              try {
+                copy = response.clone();
+              } catch {
+                const active = await context;
+                if (active) this.completeResponse(active, response.status, undefined, started);
+                return;
+              }
+              const active = await context;
+              if (active) this.onResponse(active, copy, started, abortSource);
+              else void copy.body?.cancel().catch(() => undefined);
+            },
+            async (error) => {
+              const active = await context;
+              if (active) this.onFailure(active, abortSource?.signal?.reason ?? error, started);
+            },
+          )
+          .catch(() => undefined);
       }
       return promise;
     };
     return wrapped as T;
+  }
+
+  observeTransport<
+    T extends { statusCode: number; headers: Record<string, string>; body: Uint8Array | null },
+  >(
+    request: {
+      url: string;
+      method: string;
+      headers: Record<string, string>;
+      body: Uint8Array | null;
+    },
+    send: () => Promise<T>,
+    options?: WrapOptions,
+  ): Promise<T> {
+    const started = nowMs();
+    let context: Context | undefined;
+    try {
+      this.configure(options);
+      context = this.begin(globalThis.fetch, request.url, request, options?.chain);
+    } catch {
+      return send();
+    }
+    const promise = send();
+    const active = context;
+    if (active)
+      void promise
+        .then(
+          (response) => {
+            const status = response.statusCode;
+            const length = response.headers["content-length"];
+            active.bytes =
+              length && /^\d+$/.test(length) && Number.isSafeInteger(Number(length))
+                ? Number(length)
+                : response.body?.byteLength;
+            if ([301, 302, 307, 308].includes(status) && response.headers.location) {
+              this.finish(active, [], started, status);
+              return;
+            }
+            const text = bodyText(response.body, this.options.maxBodyBytes);
+            this.completeResponse(active, status, text, started);
+          },
+          (error) => this.onFailure(active, error, started),
+        )
+        .catch(() => undefined);
+    return promise;
   }
 
   metrics(): string {
@@ -372,51 +441,70 @@ export class Xray {
       this.staleSeen = true;
   }
 
-  private onFailure(context: Context, error: unknown, started: number): void {
+  private failureKind(error: unknown): "timeout" | "network" {
     const name = (error as { name?: unknown } | null)?.name;
-    const kind = name === "AbortError" || name === "TimeoutError" ? "timeout" : "network";
+    return name === "AbortError" ||
+      name === "TimeoutError" ||
+      (error as { code?: unknown } | null)?.code === "TIMEOUT"
+      ? "timeout"
+      : "network";
+  }
+
+  private onFailure(context: Context, error: unknown, started: number): void {
+    const kind = this.failureKind(error);
     this.finish(context, classifyFailure(context.request, kind), started);
   }
 
-  private onResponse(context: Context, response: Response, started: number): void {
+  private completeResponse(
+    context: Context,
+    status: number,
+    text: string | undefined,
+    started: number,
+  ): void {
+    if (status < 400 && this.options.probeIntervalSeconds === 0) {
+      const head = passiveHead(context.request, text);
+      if (head !== undefined) this.observeHead(context.endpoint, head);
+    }
+    this.finish(context, classifyResponse(context.request, status, text), started, status);
+  }
+
+  private onResponse(
+    context: Context,
+    response: Response,
+    started: number,
+    abortSource?: Request | RequestInit,
+  ): void {
     const status = response.status;
     const declared = response.headers.get("content-length");
     if (declared !== null && /^\d+$/.test(declared) && Number.isSafeInteger(Number(declared)))
       context.bytes = Number(declared);
-    if (status >= 400) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
-      return;
-    }
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(length) && length > cap) {
+      void response.body?.cancel().catch(() => undefined);
       this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
     }
-    let copy: Response;
-    try {
-      copy = response.clone();
-    } catch {
-      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
-      return;
-    }
-    readCapped(copy, cap).then(
+    readCapped(response, cap).then(
       (captured) => {
         try {
           context.bytes ??= captured?.bytes;
           const text = captured?.text;
-          if (this.options.probeIntervalSeconds === 0) {
-            const head = passiveHead(context.request, text);
-            if (head !== undefined) this.observeHead(context.endpoint, head);
-          }
-          this.finish(context, classifyResponse(context.request, status, text), started, status);
+          this.completeResponse(context, status, text, started);
         } catch {
           return;
         }
       },
-      () => {
+      (error: unknown) => {
         try {
-          this.finish(context, classifyFailure(context.request, "network"), started, status);
+          const entries =
+            status >= 400
+              ? classifyResponse(context.request, status, undefined)
+              : classifyFailure(
+                  context.request,
+                  this.failureKind(abortSource?.signal?.reason ?? error),
+                );
+          this.finish(context, entries, started, status);
         } catch {
           return;
         }
@@ -453,8 +541,6 @@ export class Xray {
       this.total += 1;
       if (FAILURES.has(entry.outcome)) this.failed += 1;
     }
-    const first = item.entries[0];
-    if (!first) return;
     if (Number.isInteger(item.status) && item.status >= 100 && item.status <= 599) {
       if (item.bytes !== undefined) {
         this.registry.inc(
@@ -478,6 +564,8 @@ export class Xray {
         },
       );
     }
+    const first = item.entries[0];
+    if (!first) return;
     this.registry.observe(
       "rpc_xray_request_duration_seconds",
       "Duration of JSON-RPC HTTP requests.",

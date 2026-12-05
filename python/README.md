@@ -2,6 +2,8 @@
 
 Prometheus metrics for HTTPX sync and async clients, requests, and web3.py's synchronous HTTPProvider. Python 3.10 or newer.
 
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+
 ## Monitoring in 0.2.0
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -15,17 +17,6 @@ The package name is `solidrpc-rpc-xray` and the import is `rpc_xray`. Install a 
 ```bash
 pip install solidrpc-rpc-xray
 ```
-
-To test an unreleased version, build and install the distributable wheel from the repository root. This example includes the requests adapter and web3.py:
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install build
-.venv/bin/python -m build python
-.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.2.0-py3-none-any.whl[requests]' 'web3>=7,<9'
-```
-
-For an HTTPX-only app, install the same wheel without `[requests]` or `web3`. Existing applications can install the wheel into their own environment and retain their supported web3.py version. The wheel installs the package, not an editable checkout. Building it does not publish anything. Contributor setup is covered under [test and package](#test-and-package).
 
 ## Integrate
 
@@ -54,7 +45,7 @@ Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compres
 
 ## requests and web3.py
 
-Install the `requests` extra with `pip install 'solidrpc-rpc-xray[requests]'` for a released version. Use the wheel installation recipe above for an unreleased version. Install `web3` separately when using its HTTPProvider.
+Install the `requests` extra with `pip install 'solidrpc-rpc-xray[requests]'` for a released version. Use the [wheel installation recipe](#test-and-package) for an unreleased version. Install `web3` separately when using its HTTPProvider.
 
 ```python
 import requests
@@ -76,6 +67,8 @@ The web3.py integration supports synchronous HTTPProvider on web3.py 7 and 8. As
 
 For other clients, `telemetry.start(url, chain, request_bytes)` returns an optional observation. Call `observation.finish(status, response_bytes)` once after the client's existing body read, or `observation.finish(failure="timeout")` / `failure="network"`. Preserve and re-raise the original exception.
 
+If HTTPX lacks a decoder for a response encoding, the adapter preserves the bytes HTTPX returns and uses HTTP status alone. Install the matching optional HTTPX decoder to classify JSON-RPC errors inside those responses.
+
 ## Metrics and optional probes
 
 `rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
@@ -90,6 +83,17 @@ Head freshness comes from traffic you already send. A successful `eth_blockNumbe
 If your application never reads the latest head, run a separate head probe through an unwrapped client and record it with `telemetry.record_probe(url, chain, head)`, or `head=None` for failure. Probe results are also counted in `rpc_xray_probe_requests_total`. Without any head observations those gauges are absent, not zero. Scraping metrics never sends a request.
 
 ## Test and package
+
+To test an unreleased version, build and install the distributable wheel from the repository root. This example includes the requests adapter and web3.py:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install build
+.venv/bin/python -m build python
+.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.2.0-py3-none-any.whl[requests]' 'web3>=7,<9'
+```
+
+For an HTTPX-only app, install the same wheel without `[requests]` or `web3`. Existing applications can install the wheel into their own environment and retain their supported web3.py version. The wheel installs the package, not an editable checkout. Building it does not publish anything.
 
 For SDK contributors, install the editable package and test dependencies from the repository root:
 

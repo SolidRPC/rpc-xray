@@ -44,3 +44,43 @@ tests:
       - expr: rpc_xray:failed_requests:rate5m_total
         eval_time: 10m
         exp_samples: []
+  - name: isolated failures after a successful scrape count once in each window
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_info{job="app",instance="one"}'
+        values: "1x20"
+      - series: 'rpc_xray_requests_total{job="app",instance="one",chain="base",provider="west",method="eth_call",outcome="ok"}'
+        values: "0+3x20"
+      - series: 'rpc_xray_requests_total{job="app",instance="one",chain="base",provider="west",method="eth_call",outcome="http_error"}'
+        values: "_x18 2 2"
+    promql_expr_test:
+      - expr: rpc_xray:transport_error_ratio:rate3m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:transport_error_ratio:rate3m{chain="base",provider="west"}'
+            value: 0.1
+      - expr: rpc_xray:failed_requests:rate5m_total
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:failed_requests:rate5m_total{}'
+            value: 0.006666666666666667
+  - name: historical errors survive a reset and shutdown while old alerts expire
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_info{job="app",instance="one"}'
+        values: "1x19 stale"
+      - series: 'rpc_xray_requests_total{job="app",instance="one",chain="base",provider="west",outcome="http_error"}'
+        values: "_x17 12 1 stale"
+      - series: 'ALERTS{alertname="RpcXraySlow",alertstate="firing",rpc_xray="incident"}'
+        values: "1x16 _x3"
+    promql_expr_test:
+      - expr: round(rpc_xray:outcomes:rate3m * 180)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{chain="base",provider="west",outcome="http_error"}'
+            value: 13
+      - expr: rpc_xray:incident_any
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:incident_any{}'
+            value: 0

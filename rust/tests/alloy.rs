@@ -31,6 +31,7 @@ struct Reply {
     header_delay: Duration,
     body_delay: Duration,
     truncate: bool,
+    omit_length: bool,
     disconnect: bool,
 }
 impl Reply {
@@ -41,6 +42,7 @@ impl Reply {
             header_delay: Duration::ZERO,
             body_delay: Duration::ZERO,
             truncate: false,
+            omit_length: false,
             disconnect: false,
         }
     }
@@ -112,6 +114,11 @@ async fn server(reply: Reply) -> Server {
                 tokio::time::sleep(reply.header_delay).await;
                 let length = reply.body.len() + usize::from(reply.truncate);
                 let headers = format!("HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nRetry-After: 7\r\nConnection: close\r\n\r\n",reply.status);
+                let headers = if reply.omit_length {
+                    headers.replace(&format!("Content-Length: {length}\r\n"), "")
+                } else {
+                    headers
+                };
                 if stream.write_all(headers.as_bytes()).await.is_err() {
                     return;
                 }
@@ -386,4 +393,52 @@ async fn null_id_packets_preserve_alloys_wire_representation() {
     )
     .await;
     assert_eq!(xray.metrics().matches("outcome=\"ok\"} 1").count(), 2);
+}
+
+#[tokio::test]
+async fn consumed_http_errors_include_body_time_and_size_in_both_adapters() {
+    for (status, outcome) in [(429, "rate_limited"), (500, "http_error")] {
+        for alloy in [false, true] {
+            let mut reply = Reply::new(status, RPC_ERROR);
+            reply.omit_length = true;
+            reply.body_delay = Duration::from_millis(80);
+            let server = server(reply).await;
+            let http = http_client(Duration::from_secs(3));
+            let xray = Xray::new(Options::default());
+            if alloy {
+                let mut wrapped = XrayHttp::new(http, server.url.clone(), xray.clone(), "ethereum");
+                assert!(wrapped.call(packet()).await.unwrap().is_error());
+            } else {
+                let req = http
+                    .post(server.url.clone())
+                    .body(r#"{"jsonrpc":"2.0","method":"eth_blockNumber","id":1,"params":[]}"#)
+                    .build()
+                    .unwrap();
+                let response = xray.execute(&http, req, "ethereum").await.unwrap();
+                assert_eq!(
+                    response.bytes().await.unwrap().as_ref(),
+                    RPC_ERROR.as_bytes()
+                );
+            }
+            assert_outcome(&xray, outcome);
+            let metrics = xray.metrics();
+            let value = |name: &str| {
+                metrics
+                    .lines()
+                    .find(|line| line.starts_with(name))
+                    .unwrap()
+                    .split_whitespace()
+                    .last()
+                    .unwrap()
+                    .parse::<f64>()
+                    .unwrap()
+            };
+            assert_eq!(value("rpc_xray_sized_responses_total{"), 1.0);
+            assert_eq!(
+                value("rpc_xray_response_bytes_total{"),
+                RPC_ERROR.len() as f64
+            );
+            assert!(value("rpc_xray_request_duration_seconds_sum{") >= 0.075);
+        }
+    }
 }

@@ -76,6 +76,15 @@ def stat(
         defaults["decimals"] = decimals
     if no_value is not None:
         defaults["noValue"] = no_value
+        defaults["mappings"].append(
+            {
+                "type": "special",
+                "options": {
+                    "match": "nan",
+                    "result": {"text": "Unmeasured", "color": NEUTRAL},
+                },
+            }
+        )
     return {
         "type": "stat",
         "title": title,
@@ -134,6 +143,8 @@ def series(
     }
     if minimum is not None:
         defaults["min"] = minimum
+    if unit == "percentunit":
+        defaults.update(min=0, max=1)
     if maximum is not None:
         defaults["max"] = maximum
     return {
@@ -177,11 +188,44 @@ TARGET_LINE = [
 
 
 TRAFFIC = f"rpc_xray_requests_total{{{SEL}}}"
-total = f"sum(increase({TRAFFIC}[$__range]))"
+
+
+def observed(metric, window="$__range"):
+    samples = f"{metric}[{window}]"
+    last = f"last_over_time({samples})"
+    earlier_scrape = (
+        f"count_over_time({samples}) < on(job,instance) group_left "
+        f"max by(job,instance)(count_over_time(rpc_xray_info[{window}]))"
+        f" or ({last} and on(job,instance) (rpc_xray_info offset {window} == 1))"
+    )
+    new = (
+        f"((first_over_time({samples}) + increase({samples} anchored)) "
+        f"and ({earlier_scrape}) unless {metric} offset {window})"
+    )
+    unknown = ""
+    if metric.startswith("rpc_xray_requests_total"):
+        faults = metric[:-1] + ',outcome!="ok"}'
+        unknown = (
+            f" or (((changes({samples}) == 0) and (last_over_time({faults}[{window}]) > 0) "
+            f"unless {metric} offset {window}) * NaN)"
+        )
+    return f"({new}{unknown} or increase({samples}))"
+
+
+def summed(metric, group="", window="$__range"):
+    values = observed(metric, window)
+    aggregate = f"sum{group}({values})"
+    if metric.startswith("rpc_xray_requests_total"):
+        return f"(sum{group}({values} > 0) or {aggregate})"
+    return aggregate
+
+
+total = summed(TRAFFIC)
 
 
 def range_outcomes(matcher):
-    return f"(sum(increase(rpc_xray_requests_total{{{SEL},{matcher}}}[$__range])) or (0 * {total}))"
+    metric = f"rpc_xray_requests_total{{{SEL},{matcher}}}"
+    return f"({summed(metric)} or (0 * {total}))"
 
 
 failed = range_outcomes(FAILED)
@@ -194,9 +238,10 @@ rate_window = "$__rate_interval"
 latency = f"histogram_quantile(0.95, sum by (le) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))"
 latency_range = latency.replace("rate(", "increase(").replace(rate_window, "$__range")
 live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
+live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 90))"
 pending = live_alerts.replace('"firing"', '"pending"')
 signal = f"count({TRAFFIC})"
-monitored = f"({signal} and on () rpc_xray:incident_any)"
+monitored = f"({signal} and on () (time() - timestamp(rpc_xray:incident_any) < 90))"
 
 
 def kpi(
@@ -247,6 +292,17 @@ def plot(panel_id, title, expr, legend, unit, x, y, w, h, help_text, color=None)
 
 def grouped(metric, labels, fn="rate", window="5m"):
     group = f" by ({labels})" if labels else ""
+    if fn == "increase":
+        return summed(metric, group, window)
+    if fn == "rate" and metric.startswith(
+        (
+            "rpc_xray_requests_total",
+            "rpc_xray_http_responses_total",
+            "rpc_xray_response_bytes_total",
+        )
+    ):
+        seconds = {"5m": "300", rate_window: "($__rate_interval_ms / 1000)"}[window]
+        return f"({summed(metric, group, window)} / {seconds})"
     return f"sum{group}({fn}({metric}[{window}]))"
 
 
@@ -259,7 +315,9 @@ def failures(labels="", fn="rate", window="5m"):
 
 
 def error_ratio(labels=""):
-    return f"{failures(labels)} / ({grouped(TRAFFIC, labels)} > 0)"
+    return (
+        f"{failures(labels, 'increase')} / ({grouped(TRAFFIC, labels, 'increase')} > 0)"
+    )
 
 
 def target_bands(panel, bands, *, measured=None):
@@ -345,7 +403,7 @@ def table(
                         "value": [
                             {
                                 "title": "Filter to this network",
-                                "url": "d/${__dashboard.uid}/rpc-x-ray?var-network=${__value.raw:percentencode}&${provider:queryparam}&from=${__from}&to=${__to}",
+                                "url": "d/${__dashboard.uid}/rpc-performance?${__url_time_range}&var-network=${__value.raw:percentencode}&${provider:queryparam}",
                             }
                         ],
                     }
@@ -372,7 +430,7 @@ def table(
             "targets": queries,
             "transformations": transforms,
             "fieldConfig": {
-                "defaults": {"custom": {"minWidth": 65}},
+                "defaults": {"custom": {"minWidth": 136}},
                 "overrides": formats,
             },
             "options": {
@@ -442,7 +500,7 @@ kpi(
     1,
     4,
     None,
-    "RPC calls your app made during the selected period, including failed calls. A batch of five counts as five calls. Background probes are excluded.",
+    "Estimated RPC calls during the selected period, including failed calls. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
     0,
     height=5,
 )
@@ -455,7 +513,7 @@ kpi(
     1,
     4,
     None,
-    "Measured HTTP response body bytes over the selected range. Excludes headers and probes.",
+    "Measured HTTP response body bytes over the selected range. Excludes headers and probes. Check Sized in Network performance for recent measurement coverage.",
     2,
     height=5,
 )
@@ -468,7 +526,7 @@ kpi(
     1,
     4,
     NEUTRAL,
-    "All unsuccessful application calls, including caller errors, in the selected range.",
+    "Estimated unsuccessful application calls, including caller errors. Calls before the first successful scrape may be missing.",
     0,
     height=5,
 )
@@ -492,7 +550,7 @@ panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
 kpi(
     40,
     "Request rate",
-    grouped(TRAFFIC, "", "rate", "$__range"),
+    f"{total} / $__range_s",
     "reqps",
     16,
     1,
@@ -507,7 +565,7 @@ add(
     50,
     {
         "type": "piechart",
-        "title": "Requests by HTTP status class",
+        "title": "HTTP classes",
         "description": "One response per HTTP exchange. A batch has one status. A JSON-RPC error inside HTTP 200 belongs to 2xx. Calls failing before headers have no HTTP class.",
         "targets": [target(status_classes, "{{status_class}}", "A", True)],
         "fieldConfig": {
@@ -569,7 +627,7 @@ plot(
     6,
     8,
     6,
-    "Share of successful RPC calls in each interval.",
+    "Estimated share of successful RPC calls in each interval.",
     GREEN,
 )
 plot(
@@ -704,14 +762,24 @@ plot(
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
 )
 
+sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
+responses = grouped(http_responses, "chain", "increase")
+measured = grouped(sized, "chain", "increase")
+
 table(
     33,
-    "Network performance",
-    "Five-minute application traffic, errors and HTTP latency by chain. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
+    "Network performance · 5m",
+    "Five-minute application traffic, errors and HTTP latency by chain. Sized is the share of HTTP responses included in bandwidth. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
     {"chain": "Network"},
     [
         ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 2),
         ("Error %", error_ratio("chain"), "percentunit", 3),
+        (
+            "Sized",
+            f"clamp_max(({measured} or (0 * {responses})) / ({responses} > 0), 1)",
+            "percentunit",
+            1,
+        ),
         (
             "p95",
             f"histogram_quantile(0.95,{grouped(f'rpc_xray_request_duration_seconds_bucket{{{SEL}}}', 'chain,le')})",
@@ -1073,12 +1141,12 @@ kpi(
     0,
 )
 
-window_total = f"sum(increase({TRAFFIC}[$__range]))"
+ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
 
 kpi(
     18,
     "Wait beyond 1 second",
-    f"sum(increase(rpc_xray_slow_seconds_total{{{SEL}}}[$__range])) or (0 * {window_total})",
+    f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
     19,
     32,
@@ -1088,15 +1156,18 @@ kpi(
     1,
 )
 
+ratio_colors(panels[-1], [(None, NEUTRAL), (0.000001, AMBER)])
+
 http_error_colors = [
     override("HTTP 429", AMBER),
+    override("HTTP 500", "light-red"),
     override("HTTP 502", "purple"),
     override("HTTP 503", RED),
 ]
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
 distribution(
     81,
-    "HTTP error status code distribution",
+    "HTTP errors by code",
     "Each slice shows one status code’s share of HTTP 4xx and 5xx responses in the selected period. A batch counts once. Errors inside HTTP 200 and calls without an HTTP response are excluded.",
     http_error_counts,
     "HTTP {{status_code}}",
@@ -1107,9 +1178,11 @@ distribution(
     7,
     False,
 )
+panels[-1]["options"]["legend"].update(displayMode="list", values=["value"])
 panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
-mix = f'sum by (outcome) (increase(rpc_xray_requests_total{{{SEL},outcome!="ok"}}[$__range])) or on () label_replace(0 * {total}, "outcome", "No errors", "__name__", ".*")'
+non_ok = f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}'
+mix = f'sum by (outcome) ({observed(non_ok)}) or on () label_replace(0 * {total}, "outcome", "No errors", "__name__", ".*")'
 
 add(
     14,
@@ -1146,10 +1219,13 @@ add(
     7,
 )
 
+rolling_faults = grouped(
+    f"rpc_xray_requests_total{{{SEL},{FAILED}}}", "outcome", "rate", rate_window
+)
 plot(
     17,
     "Provider failures over time",
-    f'sum by (outcome) (rate(rpc_xray_requests_total{{{SEL}, {FAILED}}}[{rate_window}])) or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "No failures", "__name__", ".*")',
+    f'{rolling_faults} or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "No failures", "__name__", ".*")',
     "{{outcome}}",
     "reqps",
     15,
@@ -1277,7 +1353,7 @@ kpi(
     "short",
     0,
     57,
-    8,
+    4,
     NEUTRAL,
     "Firing takes precedence over pending. Quiet requires both selected request telemetry and an incident rule evaluation.",
     0,
@@ -1298,7 +1374,7 @@ kpi(
     "Firing incidents",
     f"count({live_alerts}) or (0 * {monitored})",
     "short",
-    8,
+    4,
     57,
     4,
     NEUTRAL,
@@ -1314,7 +1390,7 @@ kpi(
     "Pending incidents",
     f"count({pending}) or (0 * {monitored})",
     "short",
-    12,
+    8,
     57,
     4,
     "text",
@@ -1331,10 +1407,10 @@ kpi(
     "Head age",
     f"clamp_min(max(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
     "s",
-    16,
+    12,
     57,
     4,
-    None,
+    NEUTRAL,
     "Age of the oldest last advance among measured providers. Requires a recent head observation.",
     0,
     "Head unmeasured",
@@ -1344,15 +1420,37 @@ panels[-1]["fieldConfig"]["overrides"] = [
     threshold_override("Head age", [(NEUTRAL, None), (GREEN, 0), (RED, 180.000001)])
 ]
 
+peer_lag = (
+    f"rpc_xray_head_lag_blocks{{{SEL}}} and on(job,instance,chain) "
+    "(count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1)"
+)
+
+kpi(
+    90,
+    "Head lag",
+    f"max(rpc_xray:head_lag_seconds{{{SEL}}} and on(chain,provider) ({peer_lag}))",
+    "s",
+    16,
+    57,
+    4,
+    NEUTRAL,
+    "Largest estimated delay behind a peer. Lagging fires above two minutes for five continuous minutes. Requires two measured heads and an advancing network.",
+    1,
+    "Unmeasured",
+)
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Head lag", [(NEUTRAL, None), (GREEN, 0), (RED, 120.000001)])
+]
+
 kpi(
     12,
     "Head lag (blocks)",
-    f"max(rpc_xray_head_lag_blocks{{{SEL}}} and on(job,instance,chain) (count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1))",
+    f"max({peer_lag})",
     "short",
     20,
     57,
     4,
-    None,
+    NEUTRAL,
     "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
     0,
     "Needs two heads",
@@ -1435,7 +1533,7 @@ for panel_id, name, metric, explanation, x in [
             + " The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 calls/s on that network and provider.",
             [
                 target(
-                    f"{metric}{{{SEL}}} or (0 * (rpc_xray:requests:rate3m{{{SEL}}} > 0))",
+                    f"({metric}{{{SEL}}} * 1) or (0 * (rpc_xray:requests:rate3m{{{SEL}}} > 0))",
                     "{{chain}} · {{provider}}",
                     "A",
                 ),
@@ -1503,10 +1601,11 @@ for panel_id, title, signal_query, threshold, x, description in [
 
 row(21, "Fleet history", 73)
 
-weekly = "sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300"
-complete_week = f"({weekly}) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)"
+buckets = "last_over_time(rpc_xray:failed_requests:rate5m_total[5m])[7d:5m]"
+weekly = f"sum_over_time({buckets}) * 300"
+complete_week = f"({weekly}) and (count_over_time({buckets}) >= 2016)"
 
-previous_week = complete_week.replace("[7d]", "[7d] offset 7d")
+previous_week = complete_week.replace("[7d:5m]", "[7d:5m] offset 7d")
 kpi(
     43,
     "Weekly failure trend",
@@ -1516,7 +1615,7 @@ kpi(
     74,
     4,
     NEUTRAL,
-    "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require at least 99% sample coverage.",
+    "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require all 2,016 five-minute samples.",
     0,
     "Need two weeks",
 )
@@ -1533,7 +1632,7 @@ add(
     22,
     stat(
         "Weekly failures · all providers",
-        "Fleet estimates from five-minute samples. This week includes available samples. Showing the previous week or forecasting requires at least 99% of its five-minute samples.",
+        "Fleet estimates from five-minute samples. This week includes available samples. Showing the previous week or forecasting requires all 2,016 five-minute samples.",
         [
             target(weekly, "This week", "A", True),
             target(
@@ -1548,9 +1647,9 @@ add(
         base_color="text",
         no_value="Collecting history",
     ),
-    8,
+    12,
     74,
-    8,
+    6,
     3,
 )
 panels[-1]["options"].update(
@@ -1571,9 +1670,9 @@ add(
         base_color="text",
         no_value="Collecting history",
     ),
-    16,
+    18,
     74,
-    8,
+    6,
     3,
 )
 panels[-1]["options"].update(
@@ -1584,7 +1683,7 @@ kpi(
     24,
     "Incident minutes (7d)",
     "rpc_xray:incident_minutes:7d",
-    "m",
+    "suffix: min",
     4,
     74,
     4,
@@ -1597,6 +1696,23 @@ kpi(
 
 panels[-1]["fieldConfig"]["overrides"] = [
     threshold_override("Incident minutes (7d)", [(NEUTRAL, None), (AMBER, 1)])
+]
+
+kpi(
+    144,
+    "Weekly sample coverage",
+    f"count_over_time({buckets}) / 2016",
+    "percentunit",
+    8,
+    74,
+    4,
+    "text",
+    "Forecasts need all 2,016 five-minute samples. During the first week this fills gradually. For unexpected gaps check Prometheus Rules and prometheus_rule_evaluation_failures_total.",
+    3,
+    "Collecting history",
+)
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Weekly sample coverage", [(AMBER, None), (GREEN, 1)])
 ]
 
 add(
@@ -1693,7 +1809,9 @@ def write_dashboard(uid, title, description, sections, other_uid, other_title):
                 "targetBlank": False,
             }
         ],
-        "panels": sorted(sections, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])),
+        "panels": sorted(
+            sections, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
+        ),
     }
     path = pathlib.Path(__file__).with_name(uid + ".json")
     path.write_text(json.dumps(dashboard, indent=2) + "\n")
