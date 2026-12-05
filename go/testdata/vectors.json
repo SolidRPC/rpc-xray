@@ -728,5 +728,77 @@
         "outcome": "rpc_error"
       }
     ]
+  },
+  {
+    "name": "repeated escaped reply ID",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":7}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":9,\"\\u0069d\":7,\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "repeated request ID",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":9,\"id\":7}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "repeated result",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":7}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":null,\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "fraction rounded to integer",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":7}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":7.00000000000000001,\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "fraction in request rounded to integer",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":7.00000000000000001}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "equivalent numeric ID and nested keys",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":7}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":70.00e-1,\"result\":{\"id\":3,\"nested\":{\"id\":4}}}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "ok"
+      }
+    ]
   }
 ]

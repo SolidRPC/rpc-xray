@@ -4,6 +4,7 @@ import math
 import re
 import threading
 import time
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from ._contract import (
@@ -35,15 +36,36 @@ def _invalid_constant(_):
     raise ValueError("Invalid JSON constant")
 
 
+def _object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        obj["id"] = False
+    return obj
+
+
+def _decode(body):
+    try:
+        return json.loads(
+            body,
+            parse_constant=_invalid_constant,
+            parse_float=Decimal,
+            object_pairs_hook=_object,
+        )
+    except InvalidOperation as exc:
+        raise ValueError("Invalid decimal") from exc
+
+
 def _id_key(value):
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+    if type(value) in (int, Decimal):
+        return ("number", value)
+    if isinstance(value, str):
+        return ("string", value)
+    return None
 
 
 def parse_request(body):
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
         calls = payload if isinstance(payload, list) else [payload]
         if not calls or any(
             not isinstance(c, dict) or not isinstance(c.get("method"), str)
@@ -71,7 +93,7 @@ def rpc_error(error):
     message = message.lower() if isinstance(message, str) else ""
     if code == 429 or any(p in message for p in RATE_PATTERNS):
         return "rate_limited"
-    if (isinstance(code, (int, float)) and code in CALLER_CODES) or any(
+    if (isinstance(code, (int, float, Decimal)) and code in CALLER_CODES) or any(
         p in message for p in CALLER_PATTERNS
     ):
         return "caller_error"
@@ -94,7 +116,7 @@ def classify(request, status=200, body=None, failure=None):
     if body is None:
         return all_calls("unverified")
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
     except (ValueError, TypeError, RecursionError):
         return all_calls("rpc_error")
 
@@ -128,7 +150,11 @@ def _replies(request, payload):
     if isinstance(payload, list) != request[0]:
         return indexed
     for item in payload if request[0] else [payload]:
-        if not isinstance(item, dict) or type(item.get("id")) not in (str, int, float):
+        if not isinstance(item, dict) or type(item.get("id")) not in (
+            str,
+            int,
+            Decimal,
+        ):
             continue
         key = _id_key(item["id"])
         indexed[key] = None if key in indexed else item
@@ -152,7 +178,7 @@ def head_from(request, body):
     if not ids:
         return None
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
     except (ValueError, TypeError, RecursionError):
         return None
     best = None

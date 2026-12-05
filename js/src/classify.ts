@@ -25,10 +25,54 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function exactInteger(raw: string): boolean {
+  const [mantissa, exponent = "0"] = raw.split(/[eE]/);
+  const digits = mantissa!.replace(/[-.]/g, "");
+  const significant = digits.replace(/0+$/, "");
+  if (!significant) return true;
+  const fraction = mantissa!.split(".")[1]?.length ?? 0;
+  return Number(exponent) + digits.length - significant.length >= fraction;
+}
+
+export function parseWire(body: string): unknown {
+  const payload: unknown = JSON.parse(body);
+  const batch = Array.isArray(payload);
+  const items = Array.isArray(payload) ? payload : [payload];
+  const level = batch ? 2 : 1;
+  const keys = new Set<string>();
+  let depth = 0,
+    index = 0;
+  const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}\[\],]/g;
+  const separator = /\s*:\s*/y;
+  const number = /[-+0-9.eE]+/y;
+  for (let match; (match = tokens.exec(body));) {
+    const token = match[0];
+    if (token === "{" || token === "[") {
+      if (++depth === level) keys.clear();
+    } else if (token === "}" || token === "]") depth--;
+    else if (token === ",") {
+      if (batch && depth === 1) index++;
+    } else if (depth === level) {
+      const item = items[index];
+      separator.lastIndex = tokens.lastIndex;
+      if (!isRecord(item) || !separator.test(body)) continue;
+      const key = JSON.parse(token) as string;
+      if (keys.has(key)) item.id = false;
+      keys.add(key);
+      if (key === "id" && typeof item.id === "number") {
+        number.lastIndex = separator.lastIndex;
+        const raw = number.exec(body)?.[0];
+        if (!raw || !Number.isSafeInteger(item.id) || !exactInteger(raw)) item.id = false;
+      }
+    }
+  }
+  return payload;
+}
+
 export function parseRequest(body: string): ParsedRequest | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = parseWire(body);
   } catch {
     return undefined;
   }
@@ -104,7 +148,7 @@ export function classifyResponse(
   if (body === undefined) return all(request, "unverified");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(body);
+    parsed = parseWire(body);
   } catch {
     return all(request, "rpc_error");
   }
@@ -131,7 +175,7 @@ export function passiveHead(request: ParsedRequest, body?: string): number | und
   if (!body || !ids.size) return undefined;
   let payload: unknown;
   try {
-    payload = JSON.parse(body);
+    payload = parseWire(body);
   } catch {
     return undefined;
   }

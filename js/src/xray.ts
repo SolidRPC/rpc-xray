@@ -3,6 +3,7 @@ import {
   classifyFailure,
   classifyResponse,
   parseRequest,
+  parseWire,
   type Entry,
   passiveHead,
   type ParsedRequest,
@@ -305,7 +306,7 @@ export class Xray {
     headers: unknown,
     chain: string | undefined,
   ): Endpoint {
-    const key = url.href;
+    const key = JSON.stringify([url.href, chain]);
     const existing = this.endpoints.get(key);
     if (existing) return existing;
     if (this.endpoints.size >= MAX_ENDPOINTS) {
@@ -325,7 +326,7 @@ export class Xray {
       return this.overflow;
     }
     const endpoint: Endpoint = {
-      url: key,
+      url: url.href,
       provider: url.host.toLowerCase(),
       chain,
       pending: [],
@@ -371,7 +372,7 @@ export class Xray {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error("probe failed");
-    const payload = (await response.json()) as {
+    const payload = parseWire(await response.text()) as {
       jsonrpc?: unknown;
       id?: unknown;
       result?: unknown;

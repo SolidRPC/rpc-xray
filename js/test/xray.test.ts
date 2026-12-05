@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { FetchRequest, JsonRpcProvider } from "ethers";
 import { createPublicClient, http } from "viem";
-import { classifyFailure, classifyResponse, parseRequest } from "../src/classify.js";
+import { classifyFailure, classifyResponse, parseRequest, passiveHead } from "../src/classify.js";
 import { Xray, xray, xrayEthers, metrics, type FetchLike } from "../src/index.js";
 
 interface Vector {
@@ -124,8 +124,29 @@ for (const vector of vectors) {
       ? classifyFailure(request, vector.failure)
       : classifyResponse(request, vector.status ?? 200, vector.response ?? undefined);
     assert.deepEqual(entries, vector.expected);
+    if (vector.status === 200 && entries.every((e) => e.outcome === "rpc_error"))
+      assert.equal(passiveHead(request, vector.response ?? undefined), undefined);
   });
 }
+
+test("explicit networks stay separate when wrappers share a URL", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  try {
+    for (const chain of ["ethereum", "base"]) {
+      await (await instance.wrap(fetch, { chain })(mock.url, rpc("eth_blockNumber"))).text();
+      const text = await until(
+        () => instance.metrics(),
+        new RegExp('rpc_xray_head_block\\{chain="' + chain + '"'),
+      );
+      assert.match(
+        text,
+        new RegExp('rpc_xray_requests_total\\{chain="' + chain + '",[^}]+outcome="ok"\\} 1'),
+      );
+    }
+  } finally {
+    instance.close();
+  }
+});
 
 test("returns the same promise and an untouched body", async () => {
   const instance = new Xray({ probeIntervalSeconds: 0 });

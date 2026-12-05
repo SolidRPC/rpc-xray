@@ -83,14 +83,72 @@ func idKey(value any) string {
 	return sign + significand + "e" + exponent.String()
 }
 
-func decodeJSON(body []byte) (any, bool) {
-	var payload any
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	if !json.Valid(body) || decoder.Decode(&payload) != nil {
+func decodeEnvelope(decoder *json.Decoder) (any, bool) {
+	token, err := decoder.Token()
+	if err != nil {
 		return nil, false
 	}
-	return payload, true
+	if token != json.Delim('{') {
+		if token == json.Delim('[') {
+			for decoder.More() {
+				var discard json.RawMessage
+				if decoder.Decode(&discard) != nil {
+					return nil, false
+				}
+			}
+			_, err = decoder.Token()
+		}
+		return nil, err == nil
+	}
+	object := make(map[string]any)
+	duplicate := false
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return nil, false
+		}
+		name, ok := key.(string)
+		if !ok {
+			return nil, false
+		}
+		if _, exists := object[name]; exists {
+			duplicate = true
+		}
+		var value any
+		if decoder.Decode(&value) != nil {
+			return nil, false
+		}
+		object[name] = value
+	}
+	if duplicate {
+		object["id"] = false
+	}
+	_, err = decoder.Token()
+	return object, err == nil
+}
+
+func decodeJSON(body []byte) (any, bool) {
+	if !json.Valid(body) {
+		return nil, false
+	}
+	body = bytes.TrimSpace(body)
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if body[0] != '[' {
+		return decodeEnvelope(decoder)
+	}
+	if _, err := decoder.Token(); err != nil {
+		return nil, false
+	}
+	var items []any
+	for decoder.More() {
+		item, ok := decodeEnvelope(decoder)
+		if !ok {
+			return nil, false
+		}
+		items = append(items, item)
+	}
+	return items, true
 }
 
 func parseRequest(body []byte) *request {

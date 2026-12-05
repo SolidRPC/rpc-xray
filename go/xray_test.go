@@ -40,7 +40,17 @@ func TestSharedVectors(t *testing.T) {
 			if v.Response != nil {
 				response = []byte(*v.Response)
 			}
-			if got := classify(parseRequest([]byte(v.Request)), v.Status, response, v.Failure); !reflect.DeepEqual(got, v.Expected) {
+			request := parseRequest([]byte(v.Request))
+			onlyErrors := v.Status == 200
+			for _, entry := range v.Expected {
+				onlyErrors = onlyErrors && entry.Outcome == "rpc_error"
+			}
+			if onlyErrors {
+				if _, ok := headFrom(request, response); ok {
+					t.Fatal("invalid reply advanced head")
+				}
+			}
+			if got := classify(request, v.Status, response, v.Failure); !reflect.DeepEqual(got, v.Expected) {
 				t.Fatalf("got %v want %v", got, v.Expected)
 			}
 		})

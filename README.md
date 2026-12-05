@@ -261,7 +261,7 @@ Incident indicators ignore alert samples older than 90 seconds. Keep incident ev
 
 ## What it does to your requests
 
-A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. So does a reply with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. The app still receives its original response. Byte totals measure decoded data the HTTP client reports as complete within the capture limit. The SDK does no independent compression integrity check.
+A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. The app still receives its original response. Byte totals measure decoded data the HTTP client reports as complete within the capture limit. The SDK does no independent compression integrity check.
 
 The JavaScript fetch wrapper keeps its original pass-through behavior:
 

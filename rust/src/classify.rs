@@ -39,7 +39,7 @@ pub(crate) struct Request {
 }
 
 pub(crate) fn parse_request(body: &[u8]) -> Option<Request> {
-    let value: Value = serde_json::from_slice(body).ok()?;
+    let value: Value = decode(body)?;
     let batch = value.is_array();
     let items = if let Value::Array(items) = value {
         items
@@ -140,16 +140,85 @@ fn replies<'a>(request: &Request, payload: &'a Value) -> BTreeMap<String, Option
 }
 
 fn id_key(value: &Value) -> String {
-    if let Value::Number(number) = value {
-        if number.is_f64() {
-            if let Some(number) = number.as_f64() {
-                if number.fract() == 0.0 {
-                    return format!("{number:.0}");
-                }
-            }
-        }
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+fn numeric_key(raw: &str) -> Option<String> {
+    let (mantissa, exponent) = raw.split_once(['e', 'E']).unwrap_or((raw, "0"));
+    let sign = if mantissa.starts_with('-') { "-" } else { "" };
+    let unsigned = mantissa.trim_start_matches('-');
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let digits = format!("{whole}{fraction}");
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some("n0".into());
     }
-    value.to_string()
+    let significant = digits.trim_end_matches('0');
+    let shift = (digits.len() - significant.len()) as i64 - fraction.len() as i64;
+    let power = exponent.parse::<i64>().ok()?.checked_add(shift)?;
+    Some(format!("n{sign}{significant}e{power}"))
+}
+
+fn wire_id(raw: &serde_json::value::RawValue) -> Value {
+    let text = raw.get();
+    match text.as_bytes()[0] {
+        b'"' => serde_json::from_str::<String>(text)
+            .map(|s| Value::String(format!("s{s}")))
+            .unwrap_or(Value::Bool(false)),
+        b'n' => Value::Null,
+        b'-' | b'0'..=b'9' => numeric_key(text)
+            .map(Value::String)
+            .unwrap_or(Value::Bool(false)),
+        _ => Value::Bool(false),
+    }
+}
+
+struct Envelope;
+
+impl<'de> serde::de::Visitor<'de> for Envelope {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a JSON-RPC object")
+    }
+
+    fn visit_map<M: serde::de::MapAccess<'de>>(self, mut fields: M) -> Result<Value, M::Error> {
+        let mut object = serde_json::Map::new();
+        let mut duplicate = false;
+        while let Some(key) = fields.next_key::<String>()? {
+            let value = if key == "id" {
+                wire_id(fields.next_value::<&serde_json::value::RawValue>()?)
+            } else {
+                fields.next_value()?
+            };
+            duplicate |= object.insert(key, value).is_some();
+        }
+        if duplicate {
+            object.insert("id".into(), Value::Bool(false));
+        }
+        Ok(Value::Object(object))
+    }
+}
+
+fn envelope(body: &[u8]) -> Option<Value> {
+    use serde::Deserializer;
+    let mut decoder = serde_json::Deserializer::from_slice(body);
+    let value = decoder.deserialize_map(Envelope).ok()?;
+    decoder.end().ok()?;
+    Some(value)
+}
+
+fn decode(body: &[u8]) -> Option<Value> {
+    if body.trim_ascii_start().first() != Some(&b'[') {
+        return envelope(body);
+    }
+    let items: Vec<&serde_json::value::RawValue> = serde_json::from_slice(body).ok()?;
+    Some(Value::Array(
+        items
+            .into_iter()
+            .map(|item| envelope(item.get().as_bytes()).unwrap_or(Value::Null))
+            .collect(),
+    ))
 }
 
 pub(crate) fn classify(
@@ -180,7 +249,7 @@ pub(crate) fn classify(
     let Some(body) = body else {
         return all("unverified");
     };
-    let Ok(payload) = serde_json::from_slice::<Value>(body) else {
+    let Some(payload) = decode(body) else {
         return all("rpc_error");
     };
     if payload["id"].is_null() && !payload["error"].is_null() {
@@ -219,7 +288,7 @@ pub(crate) fn head_from(request: &Request, body: &[u8]) -> Option<u64> {
     if request.head_ids.is_empty() {
         return None;
     }
-    let payload: Value = serde_json::from_slice(body).ok()?;
+    let payload: Value = decode(body)?;
     replies(request, &payload)
         .into_values()
         .flatten()
@@ -251,6 +320,18 @@ mod tests {
             let expected: Vec<Entry> = serde_json::from_value(vector["expected"].clone()).unwrap();
             let entries = parse_request(vector["request"].as_str().unwrap().as_bytes())
                 .map(|request| {
+                    if vector["status"] == 200
+                        && expected.iter().all(|entry| entry.outcome == "rpc_error")
+                    {
+                        if let Some(body) = vector["response"].as_str() {
+                            assert_eq!(
+                                head_from(&request, body.as_bytes()),
+                                None,
+                                "{}",
+                                vector["name"]
+                            );
+                        }
+                    }
                     classify(
                         &request,
                         vector["status"].as_u64().unwrap_or(0) as u16,

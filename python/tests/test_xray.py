@@ -11,7 +11,7 @@ import pytest
 from prometheus_client.parser import text_string_to_metric_families
 
 from rpc_xray import AsyncTransport, Transport, Xray, chain_label
-from rpc_xray.core import classify, parse_request
+from rpc_xray.core import classify, head_from, parse_request
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUEST = b'{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
@@ -33,6 +33,13 @@ def test_shared_vectors(vector):
         )
         == vector["expected"]
     )
+
+    if vector.get("status") == 200 and all(
+        entry["outcome"] == "rpc_error" for entry in vector["expected"]
+    ):
+        assert (
+            head_from(parse_request(vector["request"]), vector.get("response")) is None
+        )
 
 
 def samples(xray):
