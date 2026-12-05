@@ -60,7 +60,7 @@ const provider = new JsonRpcProvider(request);
 await serveMetrics();
 ```
 
-`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport.
+`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. RPC X-Ray records the redirect status and leaves the final RPC outcome uncounted.
 
 ## Plain fetch
 

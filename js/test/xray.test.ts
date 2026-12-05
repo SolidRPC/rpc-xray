@@ -414,6 +414,13 @@ test("ethers honors request timeouts and preserves POST on redirects", async () 
       else await request.send();
     }
     assert.deepEqual(methods, ["POST"]);
+    const matching = metrics()
+      .split("\n")
+      .filter((line) => line.includes(new URL(base).host))
+      .join("\n");
+    assert.match(matching, /status_code="302"/);
+    assert.match(matching, /outcome="timeout"/);
+    assert.doesNotMatch(matching, /outcome="rpc_error"/);
   } finally {
     server.closeAllConnections();
     server.close();

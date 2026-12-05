@@ -158,12 +158,12 @@ export class Xray {
     const wrapped = (input: unknown, init?: unknown): Promise<Response> => {
       const started = nowMs();
       let context: Context | undefined | Promise<Context | undefined>;
-      let signal: AbortSignal | null | undefined;
+      let abortSource: Request | RequestInit | undefined;
       try {
         const options = init as RequestInit | undefined;
         const request =
           typeof Request !== "undefined" && input instanceof Request ? input : undefined;
-        signal = options?.signal ?? request?.signal;
+        abortSource = options?.signal !== undefined ? options : request;
         if (
           request?.body &&
           options?.body == null &&
@@ -201,12 +201,12 @@ export class Xray {
                 return;
               }
               const active = await context;
-              if (active) this.onResponse(active, copy, started, signal);
+              if (active) this.onResponse(active, copy, started, abortSource);
               else void copy.body?.cancel().catch(() => undefined);
             },
             async (error) => {
               const active = await context;
-              if (active) this.onFailure(active, signal?.reason ?? error, started);
+              if (active) this.onFailure(active, abortSource?.signal?.reason ?? error, started);
             },
           )
           .catch(() => undefined);
@@ -248,6 +248,10 @@ export class Xray {
               length && /^\d+$/.test(length) && Number.isSafeInteger(Number(length))
                 ? Number(length)
                 : response.body?.byteLength;
+            if ([301, 302, 307, 308].includes(status) && response.headers.location) {
+              this.finish(active, [], started, status);
+              return;
+            }
             const text = bodyText(response.body, this.options.maxBodyBytes);
             this.completeResponse(active, status, text, started);
           },
@@ -468,7 +472,7 @@ export class Xray {
     context: Context,
     response: Response,
     started: number,
-    signal?: AbortSignal | null,
+    abortSource?: Request | RequestInit,
   ): void {
     const status = response.status;
     const declared = response.headers.get("content-length");
@@ -496,7 +500,10 @@ export class Xray {
           const entries =
             status >= 400
               ? classifyResponse(context.request, status, undefined)
-              : classifyFailure(context.request, this.failureKind(signal?.reason ?? error));
+              : classifyFailure(
+                  context.request,
+                  this.failureKind(abortSource?.signal?.reason ?? error),
+                );
           this.finish(context, entries, started, status);
         } catch {
           return;
@@ -534,8 +541,6 @@ export class Xray {
       this.total += 1;
       if (FAILURES.has(entry.outcome)) this.failed += 1;
     }
-    const first = item.entries[0];
-    if (!first) return;
     if (Number.isInteger(item.status) && item.status >= 100 && item.status <= 599) {
       if (item.bytes !== undefined) {
         this.registry.inc(
@@ -559,6 +564,8 @@ export class Xray {
         },
       );
     }
+    const first = item.entries[0];
+    if (!first) return;
     this.registry.observe(
       "rpc_xray_request_duration_seconds",
       "Duration of JSON-RPC HTTP requests.",
