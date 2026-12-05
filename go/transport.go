@@ -69,9 +69,6 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if o == nil || response == nil {
 		return response, err
 	}
-	if length := response.ContentLength; length > 0 || (length == 0 && (response.Body == http.NoBody || response.Header.Get("Content-Length") == "0")) {
-		o.responseLength = &length
-	}
 	encoding := strings.ToLower(response.Header.Get("Content-Encoding"))
 	if response.ContentLength > int64(t.Xray.options.MaxBodyBytes) || (encoding != "" && encoding != "identity") || response.Body == nil {
 		o.Finish(response.StatusCode, nil, "")
@@ -125,7 +122,9 @@ func (b *bodyCapture) Read(p []byte) (int, error) {
 				b.mu.Unlock()
 				return n, err
 			}
-			complete = b.body
+			if b.remaining <= 0 {
+				complete = b.body
+			}
 		}
 	}
 	b.done = true

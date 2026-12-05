@@ -59,7 +59,7 @@ for title, section in rows:
 
 for panel in panels.values():
     if panel["type"] == "piechart":
-        labels = [] if panel["title"] == "HTTP classes" else ["percent"]
+        labels = []
         assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
@@ -104,7 +104,47 @@ def test(name, inputs, checks):
 ok = count("ok", "12x20")
 first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
+verified_info = {"series": 'rpc_xray_info{classification="verified"}', "values": "1x20"}
 tests = [
+    test(
+        "legacy exporters cannot claim coverage",
+        [
+            count("ok", "0+2x20"),
+            verified_info,
+            {"series": 'rpc_xray_info{version="0.2.1"}', "values": "1x20"},
+        ],
+        [check("Classified", []), check("Unverified", [])],
+    ),
+    test(
+        "mixed coverage",
+        [
+            verified_info,
+            count("ok", "0+8x20"),
+            count("http_error", "0+2x20"),
+            count("unverified", "0+10x20"),
+        ],
+        [
+            check("Classified", scalar(0.5)),
+            check("Unverified", scalar(100)),
+            check("Total requests", scalar(200)),
+            check("Total errors", scalar(20)),
+            check("Success rate", scalar(0.8)),
+            check("Provider error rate", scalar(0.2)),
+            check("Chart through", scalar(600000)),
+        ],
+    ),
+    test(
+        "unknown only",
+        [verified_info, count("unverified", "0+10x20")],
+        [
+            check("Classified", scalar(0)),
+            check("Unverified", scalar(100)),
+            check("Total errors", scalar(0)),
+            check("Success rate", []),
+            check("Success rate over time", []),
+            check("Provider error rate", []),
+        ],
+    ),
     test(
         "errors per second includes rejected calls and uses the selected duration",
         [
@@ -114,11 +154,11 @@ tests = [
             count("ok", "0+20x20", "north.test"),
         ],
         [
-            check("Errors per second", scalar(5 / 30)),
-            check("Errors per second", scalar(5 / 30), window="2m"),
-            check("Errors per second", [], chain="base"),
+            check("Errors/s", scalar(5 / 30)),
+            check("Errors/s", scalar(5 / 30), window="2m"),
+            check("Errors/s", [], chain="base"),
             check("Provider error rate", scalar(0.03)),
-            check("Errors per second", scalar(0), provider="north.test"),
+            check("Errors/s", scalar(0), provider="north.test"),
             check("HTTP errors by code", []),
         ],
     ),
@@ -135,7 +175,7 @@ tests = [
             check("Provider failures", scalar(10)),
             check("Total requests", scalar(42)),
             check("Success rate", scalar(1 - 12 / 42)),
-            check("Errors per second", scalar(12 / 300)),
+            check("Errors/s", scalar(12 / 300)),
             check("Total errors", scalar(12), window="1m"),
         ],
     ),
@@ -166,9 +206,9 @@ tests = [
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
         [
-            check("Errors per second", scalar(1 / 30)),
+            check("Errors/s", scalar(1 / 30)),
             check("Provider error rate", scalar(0)),
-            check("Request or contract errors", scalar(10)),
+            check("Caller errors", scalar(10)),
         ],
     ),
     test(
@@ -352,8 +392,10 @@ tests.extend(
             "time series distinguish measured zero from missing data",
             [count("ok", "0+30x20")],
             [
-                check("Provider failures over time", [('{outcome="No failures"}', 0)]),
-                check("Wait beyond 1 second", [("{}", 0)]),
+                check(
+                    "Provider failures over time", [('{outcome="Zero baseline"}', 0)]
+                ),
+                check("Extra wait", [("{}", 0)]),
             ],
         ),
         test(
@@ -431,7 +473,7 @@ tests.extend(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
             [
-                check("Errors per second", scalar(0)),
+                check("Errors/s", scalar(0)),
                 check("Provider error rate", []),
                 check("With faults", []),
                 check("Busiest provider", []),
@@ -534,8 +576,8 @@ tests.append(
             check("Total requests", scalar(120), window="2m"),
             check("Total errors", scalar(30)),
             check("Total errors", scalar(12), window="2m"),
-            check("Total bandwidth", scalar(30000)),
-            check("Total bandwidth", scalar(12000), window="2m"),
+            check("Response bytes", scalar(30000)),
+            check("Response bytes", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
             check("HTTP classes", [('{status_class="2xx"}', 300)]),

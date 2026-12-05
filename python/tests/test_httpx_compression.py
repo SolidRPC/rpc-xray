@@ -143,6 +143,13 @@ async def test_real_compressed_responses(mode, encoding, case, server):
             await response.aclose()
     expected = "rpc_error" if case == "malformed" else case
     assert outcomes(xray) == {expected: 1}
+    sizes = [
+        sample.value
+        for family in text_string_to_metric_families(xray.metrics())
+        for sample in family.samples
+        if sample.name == "rpc_xray_response_bytes_total"
+    ]
+    assert sizes == [len(PAYLOADS[case])]
     for _ in range(10):
         assert "fixture-secret" not in xray.metrics()
     assert len(calls) == before + 1
@@ -239,7 +246,7 @@ async def test_streaming_preserves_chunks_no_read_ahead_and_close(mode, consumpt
             assert observed == (wire if consumption == "raw" else PAYLOADS["rpc_error"])
         if consumption == "unread":
             assert stream.reads == 0
-        expected = "rpc_error" if consumption in ("bytes", "text") else "ok"
+        expected = "rpc_error" if consumption in ("bytes", "text") else "unverified"
         assert outcomes(xray) == {expected: 1}
         if consumption == "partial":
             if mode == "sync":
@@ -295,7 +302,7 @@ async def test_explicit_close_finishes_a_held_decoded_iterator(mode):
             assert outcomes(xray) == {}
             await response.aclose()
             await iterator.aclose()
-        assert outcomes(xray) == {"ok": 1}
+        assert outcomes(xray) == {"unverified": 1}
         assert stream.closed == 1
 
 
@@ -310,7 +317,7 @@ async def test_decoded_size_cap_preserves_full_body(mode):
     async with client_for(mode, xray, transport) as client:
         response = await post(client, mode, "https://rpc.example")
     assert response.content == body
-    assert outcomes(xray) == {"ok": 1}
+    assert outcomes(xray) == {"unverified": 1}
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
@@ -441,7 +448,7 @@ async def test_recording_failure_does_not_replace_decoded_result(mode, monkeypat
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-@pytest.mark.parametrize("status,expected", [(200, "ok"), (503, "http_error")])
+@pytest.mark.parametrize("status,expected", [(200, "unverified"), (503, "http_error")])
 async def test_unsupported_encoding_keeps_native_bytes_and_status(
     mode, status, expected
 ):

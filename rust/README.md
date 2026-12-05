@@ -4,11 +4,13 @@ Prometheus metrics for reqwest 0.13 and Alloy 2.5 HTTP JSON-RPC clients. Rust 1.
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.1
+## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+SDKs through 0.2.1 can count unread replies as successful and include declared sizes. The following measurement changes require a newer SDK.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 
 ## Install
 
@@ -38,7 +40,7 @@ Create `let telemetry = Xray::default();` once at application startup. Pass `&te
 
 `execute` uses your existing client and request unchanged. It returns an explicit `solidrpc_rpc_xray::Response` wrapper, with `status()`, `headers()`, and `url()` available through dereferencing. Consume it through `bytes()`, `json()`, `chunk()`, or `bytes_stream()`. Transport and body errors remain the original reqwest errors. `json()` returns a boxed transport or serde error. The wrapper does not provide every consuming method on reqwest's Response.
 
-Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses use HTTP status alone. The wrapper adds no reads, retries, timeout changes, or RPC calls. Cancellation before headers counts as `timeout`. Dropping an unread response uses HTTP status only. This SDK does not install a panic hook or catch application panics.
+Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper adds no reads, retries, timeout changes, or RPC calls. Cancellation before headers counts as `timeout`. Dropping an unread response can leave a call `unverified`. This SDK does not install a panic hook or catch application panics.
 
 ## Alloy
 
@@ -78,9 +80,9 @@ The unreleased `XrayLayer` packet adapter has been replaced by `XrayHttp`. Packe
 `rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
 
 
-The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) supplies the same labels, buckets, and seven error outcomes as the other SDKs. Unknown methods use `other`. Provider labels contain only the host and any non-default port. Endpoint and metric-series counts are bounded.
+The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) supplies the same labels, buckets, and eight outcomes as the other SDKs. Unknown methods use `other`. Provider labels contain only the host and any non-default port. Endpoint and metric-series counts are bounded.
 
-Version 0.2.1 measures duration through body completion, read failure or drop. Consume or drop the response promptly. A fully consumed response contributes bytes even without Content-Length, including HTTP 429 and 500. Partial reads without a known length have no size. The 0.2.0 adapters finish HTTP errors at headers and can miss body time and size.
+Duration runs through completion, read failure or drop. Consume or drop the response promptly. Fully captured HTTP error bodies also contribute to response bytes.
 
 The SDK adds no RPC calls. Supply a chain label explicitly. It does not detect chains or run head probes. `Options` accepts `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 

@@ -8,11 +8,13 @@ Node.js 20 or newer. No runtime dependencies.
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.1
+## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+SDKs through 0.2.1 can count unread replies as successful and include declared sizes. The following measurement changes require a newer SDK.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 
 ## Install
 

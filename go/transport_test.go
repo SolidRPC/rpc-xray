@@ -136,11 +136,11 @@ func TestCloseBeforeEOF(t *testing.T) {
 	}{
 		{"chunked fault", fault, -1, "rpc_error"},
 		{"trailing whitespace", fault + " \n", -1, "rpc_error"},
-		{"non-JSON whitespace", fault + "\u00a0", -1, "ok"},
-		{"partial object", fault[:12], -1, "ok"},
-		{"unknown scalar", "42", -1, "ok"},
-		{"unread", "", -1, "ok"},
-		{"incomplete known length", fault, int64(len(fault) + 6), "ok"},
+		{"non-JSON whitespace", fault + "\u00a0", -1, "unverified"},
+		{"partial object", fault[:12], -1, "unverified"},
+		{"unknown scalar", "42", -1, "unverified"},
+		{"unread", "", -1, "unverified"},
+		{"incomplete known length", fault, int64(len(fault) + 6), "unverified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x := New(Options{})
@@ -201,7 +201,7 @@ func TestChunkedBatchDecoderClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	metrics := x.Metrics()
-	for _, sample := range []string{`method="eth_blockNumber",outcome="ok"} 1`, `method="eth_call",outcome="rpc_error"} 1`, `rpc_xray_head_block{chain="ethereum",provider="fixture.test"} 16`} {
+	for _, sample := range []string{`method="eth_blockNumber",outcome="unverified"} 1`, `method="eth_call",outcome="rpc_error"} 1`, `rpc_xray_head_block{chain="ethereum",provider="fixture.test"} 16`} {
 		if !strings.Contains(metrics, sample) {
 			t.Fatalf("missing %s in %s", sample, metrics)
 		}
@@ -242,5 +242,29 @@ func TestEarlyCloseDoesNotMeasureJSONPrefix(t *testing.T) {
 		if !strings.Contains(m, `outcome="rpc_error"`) || strings.Contains(m, "rpc_xray_sized_responses_total{") == partial {
 			t.Fatal(m)
 		}
+	}
+}
+
+func TestTruncatedHTTPErrorKeepsStatusWithoutSize(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "200")
+		w.WriteHeader(503)
+		_, _ = io.WriteString(w, "short")
+	}))
+	defer server.Close()
+	x := New(Options{})
+	client := http.Client{Transport: &Transport{Xray: x, Chain: "ethereum"}}
+	response, err := client.Post(server.URL, "application/json", strings.NewReader(requestBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(response.Body)
+	if string(data) != "short" || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal(string(data), err)
+	}
+	m := x.Metrics()
+	if !strings.Contains(m, `status_code="503"} 1`) || !strings.Contains(m, `outcome="http_error"} 1`) || strings.Contains(m, "rpc_xray_sized_responses_total{") || strings.Contains(m, "rpc_xray_response_bytes_total{") {
+		t.Fatal(m)
 	}
 }

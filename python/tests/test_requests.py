@@ -175,7 +175,7 @@ def test_requests_raw_undecoded_preserved(rpc_server, read_mode):
                 else b"".join(response.raw.stream(7, False))
             )
     assert json.loads(gzip.decompress(body) if encoded else body)["error"]["code"] == 3
-    expected = "ok" if encoded else "caller_error"
+    expected = "unverified" if encoded else "caller_error"
     assert f'outcome="{expected}"}} 1' in telemetry.metrics()
 
 
@@ -188,7 +188,7 @@ def test_requests_partial_close_uses_status(rpc_server):
         ) as response:
             assert response.raw.read(5, decode_content=True) == b'{"jso'
             assert "rpc_xray_requests_total" not in telemetry.metrics()
-    assert 'outcome="ok"} 1' in telemetry.metrics()
+    assert 'outcome="unverified"} 1' in telemetry.metrics()
     assert 'outcome="rpc_error"' not in telemetry.metrics()
 
 
@@ -205,7 +205,7 @@ def test_requests_decoded_body_cap(rpc_server):
             if response.headers.get("Content-Encoding") == "gzip":
                 assert len(response.raw.capture.body) <= 256
     assert json.loads(body)["error"]["message"] == "x" * 2048
-    assert 'outcome="ok"} 1' in telemetry.metrics()
+    assert 'outcome="unverified"} 1' in telemetry.metrics()
 
 
 def test_requests_encoded_length_does_not_limit_decoded_body(rpc_server):
@@ -256,7 +256,7 @@ def test_requests_unsupported_encoding_uses_status(rpc_server):
         ) as response:
             assert response.status_code == 200
             assert response.content
-    assert 'outcome="ok"} 1' in telemetry.metrics()
+    assert 'outcome="unverified"} 1' in telemetry.metrics()
 
 
 def test_unsized_http_error(rpc_server):

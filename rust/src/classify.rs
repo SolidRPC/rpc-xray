@@ -149,7 +149,7 @@ pub(crate) fn classify(
         return all("http_error");
     }
     let Some(body) = body else {
-        return all("ok");
+        return all("unverified");
     };
     let Ok(payload) = serde_json::from_slice::<Value>(body) else {
         return all("rpc_error");

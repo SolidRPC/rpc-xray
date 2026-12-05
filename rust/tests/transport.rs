@@ -119,7 +119,7 @@ async fn bounded_capture_unread_and_non_rpc() {
         .await
         .unwrap();
     assert_eq!(response.bytes().await.unwrap().len(), 200);
-    assert!(xray.metrics().contains("outcome=\"ok\"} 1"));
+    assert!(xray.metrics().contains("outcome=\"unverified\"} 1"));
     let xray = Xray::default();
     let response = xray
         .execute(
@@ -130,13 +130,14 @@ async fn bounded_capture_unread_and_non_rpc() {
         .await
         .unwrap();
     drop(response);
-    assert!(xray.metrics().contains("outcome=\"ok\"} 1"));
+    assert!(!xray.metrics().contains("rpc_xray_sized_responses_total{"));
+    assert!(xray.metrics().contains("outcome=\"unverified\"} 1"));
     let response = xray
         .execute(&client, client.get(&server.url).build().unwrap(), "base")
         .await
         .unwrap();
     let _ = response.bytes().await.unwrap();
-    assert!(xray.metrics().contains("outcome=\"ok\"} 1"));
+    assert!(xray.metrics().contains("outcome=\"unverified\"} 1"));
 }
 
 #[tokio::test]

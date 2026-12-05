@@ -170,7 +170,7 @@ func TestCapProbesAndLimits(t *testing.T) {
 	if len(body) != 200 {
 		t.Fatal("truncated body")
 	}
-	if !strings.Contains(x.Metrics(), `outcome="ok"} 1`) {
+	if !strings.Contains(x.Metrics(), `outcome="unverified"} 1`) {
 		t.Fatal(x.Metrics())
 	}
 	head := uint64(10)

@@ -13,5 +13,5 @@
   "rpc_xray_value_per_request_usd": ["gauge", []],
   "rpc_xray_revenue_per_hour_usd": ["gauge", []],
   "rpc_xray_offers_enabled": ["gauge", []],
-  "rpc_xray_info": ["gauge", ["version", "lang"]]
+  "rpc_xray_info": ["gauge", ["version", "lang", "classification"]]
 }

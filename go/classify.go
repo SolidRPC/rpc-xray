@@ -196,7 +196,7 @@ func classify(r *request, status int, body []byte, failure string) []Entry {
 		return all("http_error")
 	}
 	if body == nil {
-		return all("ok")
+		return all("unverified")
 	}
 	payload, valid := decodeJSON(body)
 	if !valid {

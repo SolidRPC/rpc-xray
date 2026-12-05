@@ -194,7 +194,6 @@ impl Xray {
         let request = parse_request(body)?;
         let base = self.state.lock().ok()?.endpoint(url, chain)?;
         Some(Observation {
-            response_length: None,
             xray: self.clone(),
             request,
             base,
@@ -321,6 +320,7 @@ impl Xray {
             &vec![
                 ("version".into(), VERSION.into()),
                 ("lang".into(), "rust".into()),
+                ("classification".into(), "verified".into()),
             ],
             1,
         );
@@ -339,7 +339,6 @@ impl Xray {
 }
 
 pub struct Observation {
-    response_length: Option<u64>,
     xray: Xray,
     request: Request,
     base: Labels,
@@ -375,10 +374,8 @@ impl Observation {
         }
     }
     fn record(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) -> Option<String> {
-        let size = self
-            .response_length
-            .or_else(|| body.map(|b| b.len() as u64));
         let body = body.filter(|b| b.len() <= self.xray.options.max_body_bytes);
+        let size = body.map(|b| b.len() as u64);
         let failure = failure.filter(|_| status < 400);
         let entries = classify(&self.request, status, body, failure);
         let seconds = self.started.elapsed().as_secs_f64();

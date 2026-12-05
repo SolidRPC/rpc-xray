@@ -95,6 +95,7 @@ async function readCapped(
     const length = Number(copy.headers.get("content-length") ?? Number.NaN);
     if (!Number.isFinite(length) || length > cap) return undefined;
     const buffer = await copy.arrayBuffer();
+    if (buffer.byteLength > cap) return undefined;
     return { text: new TextDecoder().decode(buffer), bytes: buffer.byteLength };
   }
   const reader = stream.getReader();
@@ -243,16 +244,18 @@ export class Xray {
         .then(
           (response) => {
             const status = response.statusCode;
-            const length = response.headers["content-length"];
-            active.bytes =
-              length && /^\d+$/.test(length) && Number.isSafeInteger(Number(length))
-                ? Number(length)
-                : response.body?.byteLength;
+            const encoding = response.headers["content-encoding"];
+            const body =
+              !encoding || encoding === "identity" || encoding === "gzip"
+                ? response.body
+                : undefined;
+            if (body && body.byteLength <= this.options.maxBodyBytes)
+              active.bytes = body.byteLength;
             if ([301, 302, 307, 308].includes(status) && response.headers.location) {
               this.finish(active, [], started, status);
               return;
             }
-            const text = bodyText(response.body, this.options.maxBodyBytes);
+            const text = bodyText(body, this.options.maxBodyBytes);
             this.completeResponse(active, status, text, started);
           },
           (error) => this.onFailure(active, error, started),
@@ -475,12 +478,15 @@ export class Xray {
     abortSource?: Request | RequestInit,
   ): void {
     const status = response.status;
-    const declared = response.headers.get("content-length");
-    if (declared !== null && /^\d+$/.test(declared) && Number.isSafeInteger(Number(declared)))
-      context.bytes = Number(declared);
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
-    if (Number.isFinite(length) && length > cap) {
+    const encoding = response.headers.get("content-encoding")?.toLowerCase();
+    const supported =
+      !encoding ||
+      encoding
+        .split(",")
+        .every((name) => ["identity", "gzip", "x-gzip", "deflate", "br"].includes(name.trim()));
+    if (!supported || (!encoding && Number.isFinite(length) && length > cap)) {
       void response.body?.cancel().catch(() => undefined);
       this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
@@ -488,7 +494,7 @@ export class Xray {
     readCapped(response, cap).then(
       (captured) => {
         try {
-          context.bytes ??= captured?.bytes;
+          context.bytes = captured?.bytes;
           const text = captured?.text;
           this.completeResponse(context, status, text, started);
         } catch {
@@ -670,7 +676,7 @@ export class Xray {
       {
         name: "rpc_xray_info",
         help: "Package information.",
-        labels: { version: VERSION, lang: "js" },
+        labels: { version: VERSION, lang: "js", classification: "verified" },
         value: 1,
       },
     );

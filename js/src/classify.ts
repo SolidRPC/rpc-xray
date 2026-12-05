@@ -2,7 +2,14 @@ import { CALLER_CODES, RATE_PATTERNS, CALLER_PATTERNS } from "./contract.js";
 import { methodLabel } from "./methods.js";
 
 export type Outcome =
-  "ok" | "http_error" | "rate_limited" | "rpc_error" | "caller_error" | "timeout" | "network";
+  | "ok"
+  | "unverified"
+  | "http_error"
+  | "rate_limited"
+  | "rpc_error"
+  | "caller_error"
+  | "timeout"
+  | "network";
 
 export interface Entry {
   method: string;
@@ -75,7 +82,7 @@ export function classifyResponse(
 ): Entry[] {
   if (status === 429) return all(request, "rate_limited");
   if (status >= 400) return all(request, "http_error");
-  if (body === undefined) return all(request, "ok");
+  if (body === undefined) return all(request, "unverified");
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

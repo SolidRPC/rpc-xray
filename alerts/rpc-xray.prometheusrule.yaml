@@ -53,16 +53,18 @@ spec:
             )
         - record: rpc_xray:requests:rate3m
           expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m)
+        - record: rpc_xray:classified:rate3m
+          expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="unverified"})
         - record: rpc_xray:transport_error_ratio:rate3m
           expr: |
             sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
               /
-            rpc_xray:requests:rate3m
+            rpc_xray:classified:rate3m
         - record: rpc_xray:rpc_error_ratio:rate3m
           expr: |
             sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome="rpc_error"})
               /
-            rpc_xray:requests:rate3m
+            rpc_xray:classified:rate3m
         - record: rpc_xray:latency_seconds:p95_1m
           expr: |
             histogram_quantile(0.95, sum by (chain, provider, le) (rate(rpc_xray_request_duration_seconds_bucket[1m])))
@@ -85,9 +87,9 @@ spec:
             1 - (
               (sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
                 or on (chain, provider)
-              (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h)))
+              (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})))
                 /
-              sum by (chain, provider) (rpc_xray:outcomes:rate1h)
+              sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})
             )
   
     - name: rpc-xray.incidents
@@ -114,26 +116,26 @@ spec:
             description: "This endpoint has stayed more than 2 minutes of blocks behind the best observed source for 5 continuous minutes. Reads may return older state."
   
         - alert: RpcXrayHttpErrors
-          expr: rpc_xray:transport_error_ratio:rate3m > 0.05 and rpc_xray:requests:rate3m > 0.1
+          expr: rpc_xray:transport_error_ratio:rate3m > 0.05 and rpc_xray:classified:rate3m > 0.1
           for: 1m
           labels:
             severity: critical
             rpc_xray: incident
           annotations:
             incident: "Failing requests"
-            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of requests to {{ $labels.provider }} failed"
-            description: "More than 5% of requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
+            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified requests to {{ $labels.provider }} failed"
+            description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
   
         - alert: RpcXrayRpcErrors
-          expr: rpc_xray:rpc_error_ratio:rate3m > 0.05 and rpc_xray:requests:rate3m > 0.1
+          expr: rpc_xray:rpc_error_ratio:rate3m > 0.05 and rpc_xray:classified:rate3m > 0.1
           for: 1m
           labels:
             severity: critical
             rpc_xray: incident
           annotations:
             incident: "JSON-RPC errors"
-            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of answers from {{ $labels.provider }} contained provider errors or invalid JSON-RPC replies"
-            description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
+            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified calls to {{ $labels.provider }} contained provider errors or invalid JSON-RPC replies"
+            description: "More than 5% of classified requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
   
         - alert: RpcXraySlow
           expr: rpc_xray:latency_seconds:p95_1m > 1 and rpc_xray:requests:rate3m > 0.1

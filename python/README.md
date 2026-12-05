@@ -4,11 +4,13 @@ Prometheus metrics for HTTPX sync and async clients, requests, and web3.py's syn
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.1
+## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+SDKs through 0.2.1 can count unread replies as successful and include declared sizes. The following measurement changes require a newer SDK.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 
 ## Install
 
@@ -29,11 +31,38 @@ transport = Transport(telemetry, chain="ethereum", transport=httpx.HTTPTransport
 client = httpx.Client(transport=transport, timeout=4.5)
 ```
 
+For a standalone process, append this handler after creating the client. Run the file with `RPC_URL` set to your Ethereum endpoint. It makes one call and serves [metrics](http://127.0.0.1:9464/metrics) until you stop it. In an existing web app, register the route on your server and reuse the same telemetry instance.
+
+```python
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from rpc_xray import CONTENT_TYPE
+
+class Metrics(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/metrics":
+            return self.send_error(404)
+        data = telemetry.metrics().encode()
+        self.send_response(200)
+        self.send_header("Content-Type", CONTENT_TYPE)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+with client:
+    client.post(os.environ["RPC_URL"], json={
+        "jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []
+    }).raise_for_status()
+
+with ThreadingHTTPServer(("127.0.0.1", 9464), Metrics) as server:
+    server.serve_forever()
+```
+
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.
 
 Expose `telemetry.metrics()` from the same instance at `GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`. The [complete example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md) includes a server, polling, shutdown, and Prometheus configuration.
 
-The adapters observe buffered POST requests. Streaming request bodies are skipped without reading them. Response bytes are copied as the application consumes the body, up to 1 MiB by default. Complete inspected bodies receive JSON-RPC classification. Oversized or prematurely closed responses use HTTP status only. The adapter never reads ahead, retries, or starts RPC calls. Metrics appear when the body is consumed or closed, so close streamed responses even when you do not read them.
+The adapters observe buffered POST requests. Streaming request bodies are skipped without reading them. Response bytes are copied as the application consumes the body, up to 1 MiB by default. Complete inspected bodies receive JSON-RPC classification. Oversized or prematurely closed responses can be `unverified`. The adapter never reads ahead, retries, or starts RPC calls. Metrics appear when the body is consumed or closed, so close streamed responses even when you do not read them.
 
 Both HTTPX adapters and the requests adapter observe bytes already decoded for the caller. The body cap applies to decoded bytes, so a small compressed response cannot bypass the inspection limit by expanding into a large body. Instrumentation does not change Accept-Encoding or perform a second decompression.
 
@@ -41,7 +70,7 @@ HTTPX compression works with normal buffered responses and decoded streaming met
 
 Gzip and deflate use HTTPX's built-in decoders. Brotli and Zstandard work when supported by the installed HTTPX version and its optional decoder dependencies. See [HTTPX response decoding](https://www.python-httpx.org/quickstart/#binary-response-content) for installation details. RPC X-Ray adds no runtime decoder dependency. An HTTPX decoding failure during inspection counts as `rpc_error` and still raises the original `httpx.DecodingError` to the application.
 
-Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compressed raw reads, unread or partially consumed responses, and bodies exceeding the decoded cap use HTTP status alone. Repeated reads and closes do not count a request again. These boundaries apply equally to sync and async clients.
+Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compressed raw reads, unread or partially consumed responses, and bodies exceeding the decoded cap can be `unverified`. Repeated reads and closes do not count a request again. These boundaries apply equally to sync and async clients.
 
 ## requests and web3.py
 
@@ -61,13 +90,13 @@ w3 = Web3(provider)
 
 Here `url` is your existing endpoint. Use the application's existing timeout and retry configuration when integrating. `instrument_requests` wraps each existing session adapter and preserves its configuration. An adapter call includes retries performed inside that adapter, so place instrumentation at the level you intend to measure. Close the session when finished. Normal requests body consumption and `iter_content()` are observed, while direct lower-level raw methods other than `read()` and `stream()` are outside the adapter's inspection scope.
 
-Gzip success and JSON-RPC error responses are classified when requests consumes them through `.content`, `.json()`, or `.iter_content()`. Raw `.read()` and `.stream()` calls are inspected when their bytes are unencoded or decoding is enabled with `decode_content=True` or `response.raw.decode_content = True`, and the underlying client supports that content encoding. Reading compressed raw bytes without decoding uses HTTP status only. The adapter never changes Accept-Encoding or performs its own decompression.
+Gzip success and JSON-RPC error responses are classified when requests consumes them through `.content`, `.json()`, or `.iter_content()`. Raw `.read()` and `.stream()` calls are inspected when their bytes are unencoded or decoding is enabled with `decode_content=True` or `response.raw.decode_content = True`, and the underlying client supports that content encoding. Reading compressed raw bytes without decoding can leave a call `unverified`. The adapter never changes Accept-Encoding or performs its own decompression.
 
 The web3.py integration supports synchronous HTTPProvider on web3.py 7 and 8. AsyncHTTPProvider uses aiohttp and is not wrapped by this release. HTTPX async clients are supported through `AsyncTransport`.
 
 For other clients, `telemetry.start(url, chain, request_bytes)` returns an optional observation. Call `observation.finish(status, response_bytes)` once after the client's existing body read, or `observation.finish(failure="timeout")` / `failure="network"`. Preserve and re-raise the original exception.
 
-If HTTPX lacks a decoder for a response encoding, the adapter preserves the bytes HTTPX returns and uses HTTP status alone. Install the matching optional HTTPX decoder to classify JSON-RPC errors inside those responses.
+If HTTPX lacks a decoder for a response encoding, the adapter preserves the bytes HTTPX returns and records `unverified` unless HTTP indicates failure. Install the matching optional HTTPX decoder to classify JSON-RPC errors inside those responses.
 
 ## Metrics and optional probes
 

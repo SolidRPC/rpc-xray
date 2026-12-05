@@ -231,13 +231,13 @@ test("non JSON-RPC traffic is not recorded", async () => {
   instance.close();
 });
 
-test("an oversized body is delivered whole and classified by status", async () => {
+test("an oversized body is delivered whole and marked unverified", async () => {
   const instance = new Xray({ probeIntervalSeconds: 0, maxBodyBytes: 512 });
   const wrapped = instance.wrap(fetch, { chain: "ethereum" });
   const response = await wrapped(`${mock.url}/big`, rpc("eth_getLogs"));
   const payload = (await response.json()) as { result: string };
   assert.equal(payload.result.length, 4096);
-  await until(() => instance.metrics(), /method="eth_getLogs",outcome="ok"\} 1/);
+  await until(() => instance.metrics(), /method="eth_getLogs",outcome="unverified"\} 1/);
   instance.close();
 });
 
@@ -425,4 +425,50 @@ test("ethers honors request timeouts and preserves POST on redirects", async () 
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("gzip size uses decoded bytes with and without a declared length", async () => {
+  const { gzipSync } = await import("node:zlib");
+  const body = JSON.stringify({ id: 1, result: "a".repeat(300) });
+  const wire = gzipSync(body);
+  const server = createServer((req, res) => {
+    res.setHeader("content-encoding", "gzip");
+    if (req.url === "/length") res.setHeader("content-length", wire.length);
+    else res.setHeader("transfer-encoding", "chunked");
+    res.end(wire);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  try {
+    const wrapped = instance.wrap(fetch, { chain: "ethereum" });
+    for (const route of ["length", "chunked"]) {
+      const response = await wrapped(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/${route}`,
+        rpc("eth_call"),
+      );
+      assert.equal(await response.text(), body);
+    }
+    const m = await until(() => instance.metrics(), /rpc_xray_sized_responses_total\{[^}]+\} 2/);
+    assert.match(
+      m,
+      new RegExp("rpc_xray_response_bytes_total[{][^}]+[}] " + 2 * Buffer.byteLength(body) + "\\n"),
+    );
+  } finally {
+    instance.close();
+    server.close();
+  }
+});
+
+test("unknown content encoding keeps HTTP status and leaves the outcome unverified", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  const wrapped = instance.wrap(
+    async (_input: string, _init: RequestInit) =>
+      new Response("opaque", { headers: { "content-encoding": "custom" } }),
+    { chain: "ethereum" },
+  );
+  assert.equal(await (await wrapped("https://fixture.example", rpc("eth_call"))).text(), "opaque");
+  const m = await until(() => instance.metrics(), /outcome="unverified"/);
+  assert.match(m, /status_code="200"/);
+  assert.doesNotMatch(m, /rpc_xray_sized_responses_total[{]/);
+  instance.close();
 });

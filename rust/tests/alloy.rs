@@ -306,7 +306,7 @@ async fn inspection_caps_preserve_full_response_and_request() {
     )
     .await;
     assert!(result.unwrap().is_error());
-    assert_outcome(&xray, "ok");
+    assert_outcome(&xray, "unverified");
     let large = Request::new("eth_call", Id::Number(1), vec!["x".repeat(2048)])
         .serialize()
         .unwrap()

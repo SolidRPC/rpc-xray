@@ -124,7 +124,7 @@ def test_stream_cap_close_and_no_read_ahead():
             assert not reads
             assert response.read() == b"x" * 80 + b"y" * 80
     assert len(reads) == 2
-    assert 'outcome="ok"} 1' in xray.metrics()
+    assert 'outcome="unverified"} 1' in xray.metrics()
     assert 'outcome="rpc_error"' not in xray.metrics()
 
 

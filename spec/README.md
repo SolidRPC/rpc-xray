@@ -8,7 +8,7 @@ Every language package implements this contract and passes `vectors.json`. Alert
 2. Telemetry parsing or recording failures do not replace application results. A poisoned Rust registry is skipped. Native runtime failures such as allocation failure or application panics are not intercepted.
 3. No extra network reads are awaited to collect telemetry. JavaScript observes a cloned response asynchronously. Python, Go, and Rust reqwest observe bytes as the caller consumes them. Alloy observes the body read required by its HTTP transport before decoding it into packets. Bounded local parsing and counter updates add some CPU work to these native adapters.
 4. The URL, method, headers and body of a request are never changed.
-5. A response body is inspected only on a copy and only up to the configured body cap (default 1 MiB). A larger body is classified by HTTP status alone. Native stream adapters use HTTP status alone for unread or still-encoded bodies. On early close, Go can classify an unknown-length response when the captured bytes contain a complete JSON object or batch. Partial JSON falls back to HTTP status without reading more bytes. Other native streaming adapters fall back to HTTP status when the caller closes before finishing. Python's requests and HTTPX sync/async adapters observe bytes their clients already decode for the caller, with the cap applied to decoded bytes. Compressed raw reads that bypass client decoding retain status-only classification. HTTPX content-decoding errors during inspection are `rpc_error`, with the original exception preserved. Request streams that cannot be copied without consumption are skipped. Metrics cannot infer a JSON-RPC error from an unread body.
+5. The default inspection limit is 1 MiB of decoded body data. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Go can recognize an explicit error in a complete JSON value before EOF. A success requires completion. Streaming requests that cannot be copied safely are skipped. Python preserves native decoding exceptions and records malformed compressed replies as RPC errors when no HTTP error takes precedence.
 6. Only JSON-RPC requests are recorded: a POST whose body is a JSON object or array carrying `method`.
 7. No network calls are made except to the endpoints the application already calls.
 8. Credentials never appear in metrics or logs. The `provider` label is the URL host, including any non-default port.
@@ -19,7 +19,8 @@ One outcome per JSON-RPC call. A batch yields one outcome per entry.
 
 | Outcome | Meaning |
 |---|---|
-| `ok` | HTTP 2xx or 3xx and no JSON-RPC error |
+| `ok` | Inspected JSON-RPC result, including a valid null result |
+| `unverified` | No definitive outcome, for example an unread, oversized or still-encoded reply |
 | `http_error` | HTTP 4xx or 5xx, except 429 |
 | `rate_limited` | HTTP 429, or a JSON-RPC error that says the caller was throttled |
 | `rpc_error` | HTTP 2xx carrying a JSON-RPC error that is the provider's fault, or a body that is not valid JSON-RPC |
@@ -44,7 +45,7 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `chain` | A name from the built-in chain list, `eip155:<id>` for other chains, or `unknown` |
 | `provider` | URL host, lower-cased, including any non-default port. `other` once more than 32 endpoints have been seen |
 | `method` | A name from the built-in method list, `other` for anything else, `batch` on the duration histogram for a batched request |
-| `outcome` | One of the seven outcomes above |
+| `outcome` | One of the eight outcomes above |
 | `status_code` | The three-digit HTTP status observed by the adapter, from `100` through `599` |
 
 ## Metrics
@@ -65,9 +66,9 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `rpc_xray_value_per_request_usd` | gauge | none, only when configured |
 | `rpc_xray_revenue_per_hour_usd` | gauge | none, only when configured |
 | `rpc_xray_offers_enabled` | gauge | none |
-| `rpc_xray_info` | gauge | `version`, `lang` |
+| `rpc_xray_info` | gauge | `version`, `lang`, `classification` |
 
-- Response bandwidth counts the response body length reported by the HTTP client, falling back to the byte length of a fully captured body. Automatic decompression can expose decoded sizes. Headers, framing, probes and requests without a measured response size are excluded. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. A batch contributes once.
+- Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 - Each observed application HTTP response increments its exact status code once, including a response to a JSON-RPC batch. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"`, and each call keeps its classified outcome. A body read failure after headers retains the observed code. A connection failure or timeout before headers contributes only to the call outcome. SDK probes have their own counter. The HTTP client determines which responses an adapter sees during redirects or retries.
 - Histogram buckets, in seconds: 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10.
 - Duration includes the observed body read, including HTTP error bodies. Rust measures through completion, failure or drop, even when parsing is skipped. Other adapters can finish earlier when inspection reaches its size limit or the body is unavailable. Consume or close responses promptly. HTTP 429 and other HTTP error statuses keep their classification if a later body read fails.
@@ -90,7 +91,7 @@ All four SDKs export `rpc_xray_offers_enabled 1` unless the application turns of
 
 Each SDK also writes at most one log line per process. The check runs once per 10,000 recorded calls and needs all of: at least 24 hours since the registry was created, a projected 30-day volume of at least 100M calls, and either at least 1% of calls in a failure outcome (`http_error`, `rate_limited`, `rpc_error`, `timeout`, `network`) or a stale head seen (an observation where the head had not advanced for more than 180 seconds). The line names the 14-day free trial or $100 credit and hello@solidrpc.io, and says how to turn it off. JavaScript writes it with `console.info`, Python to the `rpc_xray` logger at WARNING, Go through the standard `log` package, and Rust to stderr. Each accepts a custom logger. A logger failure never reaches the application. Nothing is sent to SolidRPC.
 
-`rpc_xray_info` language values are `js`, `python`, `go`, and `rust`. Each SDK reports its own package version.
+`rpc_xray_info` language values are `js`, `python`, `go`, and `rust`. Each SDK reports its own package version. The label `classification="verified"` identifies exporters that distinguish unverified calls. Coverage is unavailable for ranges containing older exporters.
 
 ## Shared sources and conformance
 

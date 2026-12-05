@@ -92,7 +92,7 @@ def classify(request, status=200, body=None, failure=None):
     if status >= 400:
         return all_calls("http_error")
     if body is None:
-        return all_calls("ok")
+        return all_calls("unverified")
     try:
         payload = json.loads(body, parse_constant=_invalid_constant)
     except (ValueError, TypeError, RecursionError):
@@ -125,7 +125,8 @@ def head_from(request, body):
     if request is None or body is None:
         return None
     ids = {
-        key: latest for key, method, latest in request[1]
+        key: latest
+        for key, method, latest in request[1]
         if method == "eth_blockNumber" or latest
     }
     if not ids:
@@ -167,7 +168,6 @@ class Observation:
         self.xray, self.base, self.request = xray, base, request
         self.started = time.monotonic()
         self.done = False
-        self.response_length = None
 
     def finish(self, status=None, body=None, failure=None, *, measured_body=True):
         offer = None
@@ -176,14 +176,16 @@ class Observation:
                 if self.done:
                     return
                 self.done = True
-                size = self.response_length
-                if size is None and body is not None and measured_body:
-                    size = len(body.encode("utf-8") if isinstance(body, str) else body)
+                if isinstance(body, str):
+                    body = body.encode("utf-8")
                 if body is not None and len(body) > self.xray.max_body_bytes:
                     body = None
+                size = len(body) if body is not None and measured_body else None
                 if status is not None and status >= 400:
                     failure = None
-                entries = classify(self.request, 200 if status is None else status, body, failure)
+                entries = classify(
+                    self.request, 200 if status is None else status, body, failure
+                )
                 seconds = max(0, time.monotonic() - self.started)
                 for entry in entries:
                     self.xray._inc(
@@ -412,6 +414,13 @@ class Xray:
                     sample("rpc_xray_" + name, "gauge", (), value)
             sample("rpc_xray_offers_enabled", "gauge", (), 1 if self.offers else 0)
             sample(
-                "rpc_xray_info", "gauge", (("version", VERSION), ("lang", "python")), 1
+                "rpc_xray_info",
+                "gauge",
+                (
+                    ("version", VERSION),
+                    ("lang", "python"),
+                    ("classification", "verified"),
+                ),
+                1,
             )
             return "\n".join(lines) + "\n"
