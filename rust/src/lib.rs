@@ -379,6 +379,7 @@ impl Observation {
             .response_length
             .or_else(|| body.map(|b| b.len() as u64));
         let body = body.filter(|b| b.len() <= self.xray.options.max_body_bytes);
+        let failure = failure.filter(|_| status < 400);
         let entries = classify(&self.request, status, body, failure);
         let seconds = self.started.elapsed().as_secs_f64();
         let Ok(mut state) = self.xray.state.lock() else {

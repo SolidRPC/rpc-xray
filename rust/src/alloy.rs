@@ -71,25 +71,14 @@ impl XrayHttp {
             .and_then(|value| value.trim().parse().ok())
             .map(Duration::from_secs);
         let cap = self.xray.options.max_body_bytes;
-        if status.as_u16() >= 400
-            || response
-                .headers()
-                .get(reqwest::header::CONTENT_ENCODING)
-                .is_some_and(|value| value != "identity")
-            || response
-                .content_length()
-                .is_some_and(|length| length > cap as u64)
-        {
-            if let Some(observation) = pending.observation.take() {
-                observation.finish(status.as_u16(), None, None);
-            }
-        }
+        let inspect = crate::http::inspect_body(&response, cap);
         let body = match response.bytes().await {
             Ok(body) => {
-                if let Some(observation) = pending.observation.take() {
+                if let Some(mut observation) = pending.observation.take() {
+                    observation.response_length.get_or_insert(body.len() as u64);
                     observation.finish(
                         status.as_u16(),
-                        (body.len() <= cap).then_some(body.as_ref()),
+                        (inspect && body.len() <= cap).then_some(body.as_ref()),
                         None,
                     );
                 }

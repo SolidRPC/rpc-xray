@@ -1,10 +1,12 @@
 # @solidrpc/rpc-xray
 
-**See every request your RPC provider failed.**
+**See which RPC calls fail, how often and why.**
 
 A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM JSON-RPC traffic and exposes Prometheus metrics. Dashboards, alert rules and Slack incident messages are in the [main repository](https://github.com/SolidRPC/rpc-xray).
 
 Node.js 20 or newer. No runtime dependencies.
+
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring in 0.2.0
 

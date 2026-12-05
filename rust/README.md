@@ -2,6 +2,8 @@
 
 Prometheus metrics for reqwest 0.13 and Alloy 2.5 HTTP JSON-RPC clients. Rust 1.94.1 or newer.
 
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+
 ## Monitoring in 0.2.0
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -77,6 +79,8 @@ The unreleased `XrayLayer` packet adapter has been replaced by `XrayHttp`. Packe
 
 
 The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) supplies the same labels, buckets, and seven error outcomes as the other SDKs. Unknown methods use `other`. Provider labels contain only the host and any non-default port. Endpoint and metric-series counts are bounded.
+
+The current source measures duration through body completion, read failure or drop. Consume or drop the response promptly. A fully consumed response contributes bytes even without Content-Length, including HTTP 429 and 500. Partial reads without a known length have no size. The published 0.2.0 adapters finish HTTP errors at headers and can miss body time and size.
 
 The SDK adds no RPC calls. Supply a chain label explicitly. It does not detect chains or run head probes. `Options` accepts `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 

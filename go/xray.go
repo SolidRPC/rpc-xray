@@ -200,6 +200,9 @@ func (o *Observation) Finish(status int, body []byte, failure string) {
 		if len(body) > x.options.MaxBodyBytes {
 			body = nil
 		}
+		if status >= 400 {
+			failure = ""
+		}
 		entries := classify(o.request, status, body, failure)
 		seconds := time.Since(o.started).Seconds()
 		x.mu.Lock()

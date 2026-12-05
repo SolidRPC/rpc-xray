@@ -14,7 +14,7 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
-      - 127.0.0.1:9090:9090
+      - 127.0.0.1:${PROMETHEUS_PORT:-9090}:9090
 
   alertmanager:
     image: prom/alertmanager:v0.28.1
@@ -30,13 +30,13 @@ services:
         exec /bin/alertmanager --config.file="$$config" --storage.path=/alertmanager --data.retention=744h --web.external-url="$$ALERTMANAGER_EXTERNAL_URL"
     environment:
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
-      ALERTMANAGER_EXTERNAL_URL: ${ALERTMANAGER_EXTERNAL_URL:-http://localhost:9093}
+      ALERTMANAGER_EXTERNAL_URL: ${ALERTMANAGER_EXTERNAL_URL:-http://localhost:${ALERTMANAGER_PORT:-9093}}
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./alertmanager.disabled.yml:/etc/alertmanager/disabled.yml:ro
       - alertmanager:/alertmanager
     ports:
-      - 127.0.0.1:9093:9093
+      - 127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093
 
   grafana:
     image: grafana/grafana:11.6.0

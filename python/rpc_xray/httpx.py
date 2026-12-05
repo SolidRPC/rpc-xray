@@ -188,9 +188,7 @@ def _attach(xray, observation, response, async_mode=False):
             encoding.strip().lower() not in ("", "identity")
             for encoding in response.headers.get("content-encoding", "").split(",")
         )
-        if response.status_code >= 400 or (
-            not encoded and size is not None and int(size) > xray.max_body_bytes
-        ):
+        if not encoded and size is not None and int(size) > xray.max_body_bytes:
             observation.finish(response.status_code)
         elif response.is_stream_consumed:
             observation.finish(response.status_code, response.content)

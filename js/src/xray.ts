@@ -383,10 +383,6 @@ export class Xray {
     const declared = response.headers.get("content-length");
     if (declared !== null && /^\d+$/.test(declared) && Number.isSafeInteger(Number(declared)))
       context.bytes = Number(declared);
-    if (status >= 400) {
-      this.finish(context, classifyResponse(context.request, status, undefined), started, status);
-      return;
-    }
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(length) && length > cap) {
@@ -405,7 +401,7 @@ export class Xray {
         try {
           context.bytes ??= captured?.bytes;
           const text = captured?.text;
-          if (this.options.probeIntervalSeconds === 0) {
+          if (status < 400 && this.options.probeIntervalSeconds === 0) {
             const head = passiveHead(context.request, text);
             if (head !== undefined) this.observeHead(context.endpoint, head);
           }
@@ -416,7 +412,11 @@ export class Xray {
       },
       () => {
         try {
-          this.finish(context, classifyFailure(context.request, "network"), started, status);
+          const entries =
+            status >= 400
+              ? classifyResponse(context.request, status, undefined)
+              : classifyFailure(context.request, "network");
+          this.finish(context, entries, started, status);
         } catch {
           return;
         }

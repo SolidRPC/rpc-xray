@@ -58,6 +58,7 @@ def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     for name, value in {
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
+        "$__rate_interval_ms": "60000",
         "$__rate_interval": "1m",
         "$network": chain,
         "$provider": provider,
@@ -112,16 +113,41 @@ tests = [
         ],
     ),
     test(
-        "first samples alone do not establish an increase",
-        [ok]
+        "a healthy scrape before the first errors establishes a zero baseline",
+        [
+            {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"},
+            count("ok", "0+3x20"),
+            count("http_error", "_x19 10"),
+            count("caller_error", "_x19 2"),
+        ],
+        [
+            check("Total errors", scalar(12)),
+            check("Provider failures", scalar(10)),
+            check("Total requests", scalar(42)),
+            check("Success rate", scalar(1 - 12 / 42)),
+            check("Errors per second", scalar(12 / 300)),
+            check("Total errors", scalar(12), window="1m"),
+        ],
+    ),
+    test(
+        "a pre-existing counter is never counted in full after a missed sample",
+        [
+            {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"},
+            count("ok", "100x15 _ 100x3"),
+        ],
+        [check("Total requests", scalar(0))],
+    ),
+    test(
+        "isolated first failures remain visible when the counter stays flat",
+        [ok, {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"}]
         + [count(outcome, first) for outcome in outcomes]
         + [count("ok", "100x20", "north.test")],
         [
-            check("Total requests", scalar(0), provider="west.test"),
-            check("Provider failures", scalar(0), provider="west.test"),
+            check("Total requests", scalar(3), provider="west.test"),
+            check("Provider failures", scalar(3), provider="west.test"),
             check(
                 "Observed errors by outcome",
-                [(f'{{outcome="{s}"}}', 0) for s in outcomes],
+                [(f'{{outcome="{s}"}}', 1) for s in outcomes],
             ),
             check("Provider failures", scalar(0), provider="north.test"),
         ],
@@ -257,6 +283,10 @@ lag = {
     "series": 'rpc_xray_head_lag_blocks{chain="ethereum",provider="west.test",instance="one"}',
     "values": "3x20",
 }
+lag_time = {
+    "series": 'rpc_xray:head_lag_seconds{chain="ethereum",provider="west.test"}',
+    "values": "150x20",
+}
 tests.append(
     test(
         "provider summaries identify the busiest and slowest hosts over the selected range",
@@ -287,13 +317,26 @@ tests.extend(
     [
         test(
             "two heads in one exporter permit a peer comparison",
-            [head("west.test", "one", 10), head("north.test", "one", 13), lag],
-            [check("Head lag (blocks)", scalar(3), provider="west.test")],
+            [
+                head("west.test", "one", 10),
+                head("north.test", "one", 13),
+                lag,
+                lag_time,
+            ],
+            [
+                check("Head lag (blocks)", scalar(3), provider="west.test"),
+                check("Head lag", scalar(150), provider="west.test"),
+            ],
         ),
         test(
             "heads in independent registries do not imply a measured peer lag",
-            [head("west.test", "one", 10), head("north.test", "two", 13), lag],
-            [check("Head lag (blocks)", [])],
+            [
+                head("west.test", "one", 10),
+                head("north.test", "two", 13),
+                lag,
+                lag_time,
+            ],
+            [check("Head lag (blocks)", []), check("Head lag", [])],
         ),
         test(
             "time series distinguish measured zero from missing data",
@@ -615,6 +658,44 @@ tests.append(
             )
             for title, panel in panels.items()
             for i, _ in enumerate(panel.get("targets", []))
+        ],
+    )
+)
+uncertain = check("Total errors", scalar(1))
+expr = uncertain["expr"]
+uncertain["expr"] = f"count(({expr}) != ({expr}))"
+tests.append(
+    test(
+        "a flat first error without an earlier scrape is unknown",
+        [ok, count("http_error", first)],
+        [uncertain],
+    )
+)
+
+link = json.dumps(panels["Network performance · 5m"])
+assert "rpc-performance?${__url_time_range}&var-network=" in link
+for panel in panels.values():
+    defaults = panel.get("fieldConfig", {}).get("defaults", {})
+    if panel["type"] == "timeseries" and defaults.get("unit") == "percentunit":
+        assert defaults["min"] == 0 and defaults["max"] == 1
+tests.append(
+    test(
+        "the first provider error retains the same legend labels as the zero fallback",
+        [
+            {
+                "series": 'rpc_xray:requests:rate3m{chain="base",provider="west"}',
+                "values": "1x20",
+            },
+            {
+                "series": 'rpc_xray:rpc_error_ratio:rate3m{chain="base",provider="west"}',
+                "values": "_x19 0.25",
+            },
+        ],
+        [
+            check(
+                "JSON-RPC errors · alert threshold",
+                [('{chain="base",provider="west"}', 0.25)],
+            )
         ],
     )
 )

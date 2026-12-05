@@ -115,7 +115,7 @@ class RequestsAdapter(BaseAdapter):
                     )
                     if encoding.strip().lower() not in ("", "identity")
                 )
-                if response.status_code >= 400 or (
+                if (
                     not encodings
                     and length is not None
                     and int(length) > self.xray.max_body_bytes

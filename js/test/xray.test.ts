@@ -341,3 +341,26 @@ test("passive head uses only a matching latest block without extra calls", async
     telemetry.close();
   }
 });
+
+test("measures an unsized HTTP error without treating its payload as a head", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  const body = '{"jsonrpc":"2.0","id":1,"result":"0x10"}';
+  const wrapped = instance.wrap(
+    async (_url: string, _init?: RequestInit) => new Response(body, { status: 429 }),
+    { chain: "base" },
+  );
+  const response = await wrapped(mock.url, rpc("eth_blockNumber"));
+  assert.equal(await response.text(), body);
+  const metrics = await until(() => instance.metrics(), /rpc_xray_requests_total\{/);
+  assert.match(metrics, /outcome="rate_limited"\} 1/);
+  assert.ok(
+    metrics
+      .split("\n")
+      .some(
+        (line) =>
+          line.startsWith("rpc_xray_response_bytes_total{") && line.endsWith(" " + body.length),
+      ),
+  );
+  assert.doesNotMatch(metrics, /rpc_xray_head_block\{/);
+  instance.close();
+});

@@ -7,7 +7,8 @@ use serde::de::DeserializeOwned;
 pub struct Response {
     inner: reqwest::Response,
     observation: Option<Observation>,
-    buffer: Vec<u8>,
+    buffer: Option<Vec<u8>>,
+    received: u64,
     cap: usize,
 }
 impl std::ops::Deref for Response {
@@ -41,23 +42,15 @@ impl Xray {
                 if let Some(observation) = pending.observation.as_mut() {
                     observation.response_length = inner.content_length();
                 }
-                let mut response = Response {
+                let cap = self.options.max_body_bytes;
+                let inspect = inspect_body(&inner, cap);
+                let response = Response {
                     inner,
                     observation: pending.observation.take(),
-                    buffer: Vec::new(),
-                    cap: self.options.max_body_bytes,
+                    buffer: inspect.then(Vec::new),
+                    received: 0,
+                    cap,
                 };
-                if response.status().as_u16() >= 400
-                    || response
-                        .headers()
-                        .get(reqwest::header::CONTENT_ENCODING)
-                        .is_some_and(|v| v != "identity")
-                    || response
-                        .content_length()
-                        .is_some_and(|length| length > response.cap as u64)
-                {
-                    response.finish(None, None);
-                }
                 Ok(response)
             }
             Err(error) => {
@@ -68,6 +61,15 @@ impl Xray {
             }
         }
     }
+}
+
+pub(crate) fn inspect_body(response: &reqwest::Response, cap: usize) -> bool {
+    response.status().as_u16() < 400
+        && response
+            .headers()
+            .get(reqwest::header::CONTENT_ENCODING)
+            .is_none_or(|v| v == "identity")
+        && response.content_length().is_none_or(|n| n <= cap as u64)
 }
 
 fn failure_kind(error: &reqwest::Error) -> &'static str {
@@ -86,19 +88,20 @@ impl Response {
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, reqwest::Error> {
         match self.inner.chunk().await {
             Ok(Some(chunk)) => {
-                if self.observation.is_some() {
-                    if self.buffer.len() + chunk.len() > self.cap {
-                        self.finish(None, None);
-                        self.buffer.clear();
-                    } else {
-                        self.buffer.extend_from_slice(&chunk);
+                self.received = self.received.saturating_add(chunk.len() as u64);
+                if self.received > self.cap as u64 {
+                    self.buffer = None;
+                } else if self.observation.is_some() {
+                    if let Some(buffer) = self.buffer.as_mut() {
+                        buffer.extend_from_slice(&chunk);
                     }
                 }
                 Ok(Some(chunk))
             }
             Ok(None) => {
-                if let Some(observation) = self.observation.take() {
-                    observation.finish(self.inner.status().as_u16(), Some(&self.buffer), None);
+                if let Some(mut observation) = self.observation.take() {
+                    observation.response_length.get_or_insert(self.received);
+                    observation.finish(self.inner.status().as_u16(), self.buffer.as_deref(), None);
                 }
                 Ok(None)
             }

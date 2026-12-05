@@ -44,3 +44,23 @@ tests:
       - expr: rpc_xray:failed_requests:rate5m_total
         eval_time: 10m
         exp_samples: []
+  - name: isolated failures after a successful scrape count once in each window
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_info{job="app",instance="one"}'
+        values: "1x20"
+      - series: 'rpc_xray_requests_total{job="app",instance="one",chain="base",provider="west",method="eth_call",outcome="ok"}'
+        values: "0+3x20"
+      - series: 'rpc_xray_requests_total{job="app",instance="one",chain="base",provider="west",method="eth_call",outcome="http_error"}'
+        values: "_x18 2 2"
+    promql_expr_test:
+      - expr: rpc_xray:transport_error_ratio:rate3m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:transport_error_ratio:rate3m{chain="base",provider="west"}'
+            value: 0.1
+      - expr: rpc_xray:failed_requests:rate5m_total
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:failed_requests:rate5m_total{}'
+            value: 0.006666666666666667

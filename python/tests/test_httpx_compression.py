@@ -335,13 +335,17 @@ async def test_encoded_length_above_cap_does_not_skip_small_decoded_body(mode):
 @pytest.mark.parametrize("mode", ["sync", "async"])
 @pytest.mark.parametrize("status,outcome", [(429, "rate_limited"), (500, "http_error")])
 async def test_http_status_precedence(mode, status, outcome):
-    transport, _, _ = mock(mode, gzip.compress(PAYLOADS["caller_error"]), status=status)
+    transport, _, response = mock(
+        mode, gzip.compress(PAYLOADS["caller_error"]), status=status
+    )
+    del response.headers["content-length"]
     xray = Xray()
     async with client_for(mode, xray, transport) as client:
         assert (await post(client, mode, "https://rpc.example")).content == PAYLOADS[
             "caller_error"
         ]
     assert outcomes(xray) == {outcome: 1}
+    assert "rpc_xray_sized_responses_total{" in xray.metrics()
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
