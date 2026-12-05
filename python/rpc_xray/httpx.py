@@ -25,7 +25,9 @@ class _Capture:
     def finish(self, complete=False, failure=None, invalid=False):
         try:
             body = b"" if invalid else bytes(self.body) if complete else None
-            self.observation.finish(self.status, body, failure, measured_body=not invalid)
+            self.observation.finish(
+                self.status, body, failure, measured_body=not invalid
+            )
         except Exception:
             pass
 
@@ -57,9 +59,13 @@ class _HttpxCapture(_Capture):
             self.finish()
         else:
             self.finish(
-                failure="timeout"
-                if isinstance(error, (httpx.TimeoutException, asyncio.CancelledError))
-                else "network"
+                failure=(
+                    "timeout"
+                    if isinstance(
+                        error, (httpx.TimeoutException, asyncio.CancelledError)
+                    )
+                    else "network"
+                )
             )
 
 
@@ -184,19 +190,28 @@ def _attach(xray, observation, response, async_mode=False):
         size = response.headers.get("content-length")
         if size and size.isascii() and size.isdecimal() and len(size) < 20:
             observation.response_length = int(size)
-        encoded = any(
-            encoding.strip().lower() not in ("", "identity")
-            for encoding in response.headers.get("content-encoding", "").split(",")
-        )
+        encodings = {
+            name.strip().lower()
+            for name in response.headers.get("content-encoding", "").split(",")
+        } - {"", "identity"}
+        encoded = bool(encodings)
+        supported = True
+        if encoded:
+            from httpx._decoders import SUPPORTED_DECODERS
+
+            supported = encodings.issubset(SUPPORTED_DECODERS)
         if not encoded and size is not None and int(size) > xray.max_body_bytes:
             observation.finish(response.status_code)
         elif response.is_stream_consumed:
-            observation.finish(response.status_code, response.content)
+            observation.finish(
+                response.status_code, response.content if supported else None
+            )
         else:
             capture = _HttpxCapture(
                 observation, response.status_code, xray.max_body_bytes, encoded
             )
-            _observe_decoded(response, capture, async_mode)
+            if supported:
+                _observe_decoded(response, capture, async_mode)
             response.stream = (_AsyncStream if async_mode else _Stream)(
                 response.stream, capture
             )
@@ -217,9 +232,11 @@ class Transport(httpx.BaseTransport):
         except Exception as error:
             if observation:
                 observation.finish(
-                    failure="timeout"
-                    if isinstance(error, httpx.TimeoutException)
-                    else "network"
+                    failure=(
+                        "timeout"
+                        if isinstance(error, httpx.TimeoutException)
+                        else "network"
+                    )
                 )
             raise
         return _attach(self.xray, observation, response)
@@ -240,11 +257,13 @@ class AsyncTransport(httpx.AsyncBaseTransport):
         except BaseException as error:
             if observation:
                 observation.finish(
-                    failure="timeout"
-                    if isinstance(
-                        error, (httpx.TimeoutException, asyncio.CancelledError)
+                    failure=(
+                        "timeout"
+                        if isinstance(
+                            error, (httpx.TimeoutException, asyncio.CancelledError)
+                        )
+                        else "network"
                     )
-                    else "network"
                 )
             raise
         return _attach(self.xray, observation, response, True)

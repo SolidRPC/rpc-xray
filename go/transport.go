@@ -155,7 +155,7 @@ func (b *bodyCapture) Close() error {
 			complete = captured
 		}
 	}
-	b.observation.Finish(b.status, complete, "")
+	b.observation.finish(b.status, complete, "", false)
 	return err
 }
 

@@ -192,31 +192,40 @@ TRAFFIC = f"rpc_xray_requests_total{{{SEL}}}"
 
 def observed(metric, window="$__range"):
     samples = f"{metric}[{window}]"
+    last = f"last_over_time({samples})"
     earlier_scrape = (
         f"count_over_time({samples}) < on(job,instance) group_left "
         f"max by(job,instance)(count_over_time(rpc_xray_info[{window}]))"
-        f" or ({metric} and on(job,instance) (rpc_xray_info offset {window} == 1))"
+        f" or ({last} and on(job,instance) (rpc_xray_info offset {window} == 1))"
     )
     new = (
-        f"(({metric} * 1) and ({earlier_scrape}) and (resets({samples}) == 0) "
-        f"unless {metric} offset {window})"
+        f"((first_over_time({samples}) + increase({samples} anchored)) "
+        f"and ({earlier_scrape}) unless {metric} offset {window})"
     )
     unknown = ""
     if metric.startswith("rpc_xray_requests_total"):
         faults = metric[:-1] + ',outcome!="ok"}'
         unknown = (
-            f" or (((changes({samples}) == 0) and ({faults} > 0) "
+            f" or (((changes({samples}) == 0) and (last_over_time({faults}[{window}]) > 0) "
             f"unless {metric} offset {window}) * NaN)"
         )
     return f"({new}{unknown} or increase({samples}))"
 
 
-total = f"sum({observed(TRAFFIC)})"
+def summed(metric, group="", window="$__range"):
+    values = observed(metric, window)
+    aggregate = f"sum{group}({values})"
+    if metric.startswith("rpc_xray_requests_total"):
+        return f"(sum{group}({values} > 0) or {aggregate})"
+    return aggregate
+
+
+total = summed(TRAFFIC)
 
 
 def range_outcomes(matcher):
     metric = f"rpc_xray_requests_total{{{SEL},{matcher}}}"
-    return f"(sum({observed(metric)}) or (0 * {total}))"
+    return f"({summed(metric)} or (0 * {total}))"
 
 
 failed = range_outcomes(FAILED)
@@ -229,9 +238,10 @@ rate_window = "$__rate_interval"
 latency = f"histogram_quantile(0.95, sum by (le) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))"
 latency_range = latency.replace("rate(", "increase(").replace(rate_window, "$__range")
 live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
+live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 90))"
 pending = live_alerts.replace('"firing"', '"pending"')
 signal = f"count({TRAFFIC})"
-monitored = f"({signal} and on () rpc_xray:incident_any)"
+monitored = f"({signal} and on () (time() - timestamp(rpc_xray:incident_any) < 90))"
 
 
 def kpi(
@@ -283,7 +293,7 @@ def plot(panel_id, title, expr, legend, unit, x, y, w, h, help_text, color=None)
 def grouped(metric, labels, fn="rate", window="5m"):
     group = f" by ({labels})" if labels else ""
     if fn == "increase":
-        return f"sum{group}({observed(metric, window)})"
+        return summed(metric, group, window)
     if fn == "rate" and metric.startswith(
         (
             "rpc_xray_requests_total",
@@ -292,7 +302,7 @@ def grouped(metric, labels, fn="rate", window="5m"):
         )
     ):
         seconds = {"5m": "300", rate_window: "($__rate_interval_ms / 1000)"}[window]
-        return f"(sum{group}({observed(metric, window)}) / {seconds})"
+        return f"({summed(metric, group, window)} / {seconds})"
     return f"sum{group}({fn}({metric}[{window}]))"
 
 
@@ -420,7 +430,7 @@ def table(
             "targets": queries,
             "transformations": transforms,
             "fieldConfig": {
-                "defaults": {"custom": {"minWidth": 65}},
+                "defaults": {"custom": {"minWidth": 136}},
                 "overrides": formats,
             },
             "options": {
@@ -1541,7 +1551,7 @@ for panel_id, name, metric, explanation, x in [
 
 for panel_id, title, signal_query, threshold, x, description in [
     (
-        77,
+        80,
         "Head age · alert threshold",
         f"time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
         180,
@@ -1591,10 +1601,11 @@ for panel_id, title, signal_query, threshold, x, description in [
 
 row(21, "Fleet history", 73)
 
-weekly = "sum_over_time(rpc_xray:failed_requests:rate5m_total[7d]) * 300"
-complete_week = f"({weekly}) and (count_over_time(rpc_xray:failed_requests:rate5m_total[7d]) >= 1996)"
+buckets = "last_over_time(rpc_xray:failed_requests:rate5m_total[5m])[7d:5m]"
+weekly = f"sum_over_time({buckets}) * 300"
+complete_week = f"({weekly}) and (count_over_time({buckets}) >= 2016)"
 
-previous_week = complete_week.replace("[7d]", "[7d] offset 7d")
+previous_week = complete_week.replace("[7d:5m]", "[7d:5m] offset 7d")
 kpi(
     43,
     "Weekly failure trend",
@@ -1604,7 +1615,7 @@ kpi(
     74,
     4,
     NEUTRAL,
-    "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require at least 99% sample coverage.",
+    "Compares estimated failure counts in the last seven days with the preceding seven. Both weeks require all 2,016 five-minute samples.",
     0,
     "Need two weeks",
 )
@@ -1621,7 +1632,7 @@ add(
     22,
     stat(
         "Weekly failures · all providers",
-        "Fleet estimates from five-minute samples. This week includes available samples. Showing the previous week or forecasting requires at least 99% of its five-minute samples.",
+        "Fleet estimates from five-minute samples. This week includes available samples. Showing the previous week or forecasting requires all 2,016 five-minute samples.",
         [
             target(weekly, "This week", "A", True),
             target(
@@ -1636,9 +1647,9 @@ add(
         base_color="text",
         no_value="Collecting history",
     ),
-    8,
+    12,
     74,
-    8,
+    6,
     3,
 )
 panels[-1]["options"].update(
@@ -1659,9 +1670,9 @@ add(
         base_color="text",
         no_value="Collecting history",
     ),
-    16,
+    18,
     74,
-    8,
+    6,
     3,
 )
 panels[-1]["options"].update(
@@ -1685,6 +1696,23 @@ kpi(
 
 panels[-1]["fieldConfig"]["overrides"] = [
     threshold_override("Incident minutes (7d)", [(NEUTRAL, None), (AMBER, 1)])
+]
+
+kpi(
+    144,
+    "Weekly sample coverage",
+    f"count_over_time({buckets}) / 2016",
+    "percentunit",
+    8,
+    74,
+    4,
+    "text",
+    "Forecasts need all 2,016 five-minute samples. During the first week this fills gradually. For unexpected gaps check Prometheus Rules and prometheus_rule_evaluation_failures_total.",
+    3,
+    "Collecting history",
+)
+panels[-1]["fieldConfig"]["overrides"] = [
+    threshold_override("Weekly sample coverage", [(AMBER, None), (GREEN, 1)])
 ]
 
 add(
@@ -1781,7 +1809,9 @@ def write_dashboard(uid, title, description, sections, other_uid, other_title):
                 "targetBlank": False,
             }
         ],
-        "panels": sorted(sections, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])),
+        "panels": sorted(
+            sections, key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"])
+        ),
     }
     path = pathlib.Path(__file__).with_name(uid + ".json")
     path.write_text(json.dumps(dashboard, indent=2) + "\n")

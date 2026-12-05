@@ -1,6 +1,6 @@
 import requests
 from requests.adapters import BaseAdapter
-from urllib3.exceptions import TimeoutError as UrllibTimeout
+from urllib3.exceptions import DecodeError, TimeoutError as UrllibTimeout
 
 from .httpx import _Capture
 
@@ -48,6 +48,12 @@ class _Raw:
         except Exception:
             pass
 
+    def _read_error(self, error):
+        if isinstance(error, DecodeError):
+            self._finish(invalid=True)
+        else:
+            self._finish(failure=_failure(error))
+
     def stream(self, *args, **kwargs):
         decode_content = kwargs.get(
             "decode_content", args[1] if len(args) > 1 else None
@@ -57,7 +63,7 @@ class _Raw:
                 self._feed(chunk, decode_content)
                 yield chunk
         except Exception as error:
-            self._finish(failure=_failure(error))
+            self._read_error(error)
             raise
         else:
             self._feed(b"", decode_content)
@@ -68,7 +74,7 @@ class _Raw:
         try:
             chunk = self.inner.read(amt, *args, **kwargs)
         except Exception as error:
-            self._finish(failure=_failure(error))
+            self._read_error(error)
             raise
         if amt != 0:
             self._feed(chunk, decode_content)
@@ -106,7 +112,12 @@ class RequestsAdapter(BaseAdapter):
         if observation:
             try:
                 length = response.headers.get("Content-Length")
-                if length and length.isascii() and length.isdecimal() and len(length) < 20:
+                if (
+                    length
+                    and length.isascii()
+                    and length.isdecimal()
+                    and len(length) < 20
+                ):
                     observation.response_length = int(length)
                 encodings = tuple(
                     encoding.strip().lower()

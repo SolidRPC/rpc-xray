@@ -45,7 +45,7 @@ Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compres
 
 ## requests and web3.py
 
-Install the `requests` extra with `pip install 'solidrpc-rpc-xray[requests]'` for a released version. Use the wheel installation recipe above for an unreleased version. Install `web3` separately when using its HTTPProvider.
+Install the `requests` extra with `pip install 'solidrpc-rpc-xray[requests]'` for a released version. Use the [wheel installation recipe](#test-and-package) for an unreleased version. Install `web3` separately when using its HTTPProvider.
 
 ```python
 import requests
@@ -66,6 +66,8 @@ Gzip success and JSON-RPC error responses are classified when requests consumes 
 The web3.py integration supports synchronous HTTPProvider on web3.py 7 and 8. AsyncHTTPProvider uses aiohttp and is not wrapped by this release. HTTPX async clients are supported through `AsyncTransport`.
 
 For other clients, `telemetry.start(url, chain, request_bytes)` returns an optional observation. Call `observation.finish(status, response_bytes)` once after the client's existing body read, or `observation.finish(failure="timeout")` / `failure="network"`. Preserve and re-raise the original exception.
+
+If HTTPX lacks a decoder for a response encoding, the adapter preserves the bytes HTTPX returns and uses HTTP status alone. Install the matching optional HTTPX decoder to classify JSON-RPC errors inside those responses.
 
 ## Metrics and optional probes
 

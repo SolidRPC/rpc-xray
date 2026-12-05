@@ -15,7 +15,6 @@ from prometheus_client.parser import text_string_to_metric_families
 
 from rpc_xray import AsyncTransport, Transport, Xray
 
-
 REQUEST = b'{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
 PAYLOADS = {
     "ok": b'{"jsonrpc":"2.0","id":1,"result":"0x10"}',
@@ -214,9 +213,7 @@ async def test_streaming_preserves_chunks_no_read_ahead_and_close(mode, consumpt
             method = (
                 "iter_raw"
                 if consumption == "raw"
-                else "iter_text"
-                if consumption == "text"
-                else "iter_bytes"
+                else "iter_text" if consumption == "text" else "iter_bytes"
             )
             iterator = getattr(response, ("a" if mode == "async" else "") + method)(
                 chunk_size=7
@@ -441,3 +438,17 @@ async def test_recording_failure_does_not_replace_decoded_result(mode, monkeypat
         assert (await post(client, mode, "https://rpc.example")).content == PAYLOADS[
             "rpc_error"
         ]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("status,expected", [(200, "ok"), (503, "http_error")])
+async def test_unsupported_encoding_keeps_native_bytes_and_status(
+    mode, status, expected
+):
+    wire = b"opaque compressed bytes"
+    transport, _, _ = mock(mode, wire, encoding="x-unknown", status=status)
+    xray = Xray()
+    async with client_for(mode, xray, transport) as client:
+        response = await post(client, mode, "https://rpc.example")
+        assert response.content == wire
+    assert outcomes(xray) == {expected: 1}

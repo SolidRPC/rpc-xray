@@ -71,8 +71,8 @@ jobs:
           python3 dashboards/build.py
           git diff --exit-code
           python3 dashboards/test_queries.py > dashboard-tests.json
-          docker run --rm -v "$PWD:/repo:ro" --entrypoint promtool prom/prometheus:v3.0.1 check rules /repo/alerts/rpc-xray.rules.yml
-          docker run --rm -v "$PWD:/repo:ro" --entrypoint promtool prom/prometheus:v3.0.1 test rules /repo/alerts/tests/rules_test.yml /repo/alerts/tests/offer_test.yml /repo/alerts/tests/healthy_test.yml /repo/dashboard-tests.json
+          docker run --rm -v "$PWD:/repo:ro" --entrypoint promtool prom/prometheus:v3.16.0 check rules /repo/alerts/rpc-xray.rules.yml
+          docker run --rm -v "$PWD:/repo:ro" --entrypoint promtool prom/prometheus:v3.16.0 test rules /repo/alerts/tests/rules_test.yml /repo/alerts/tests/offer_test.yml /repo/alerts/tests/healthy_test.yml /repo/dashboard-tests.json
           docker compose -f stack/docker-compose.yml config --quiet
           docker compose -f examples/plain-node/compose.yml config --quiet
       - name: Check version for publication preview

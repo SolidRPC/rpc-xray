@@ -60,9 +60,11 @@ const provider = new JsonRpcProvider(request);
 await serveMetrics();
 ```
 
-`xrayEthers()` sends the request with the platform `fetch`. Everything else about the provider stays as it was.
+`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport.
 
 ## Plain fetch
+
+Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
 
 ```ts
 import { xray } from "@solidrpc/rpc-xray";

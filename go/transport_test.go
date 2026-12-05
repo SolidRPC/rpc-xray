@@ -224,3 +224,23 @@ func TestUnsizedHTTPError(t *testing.T) {
 		t.Fatal(err, x.Metrics())
 	}
 }
+
+func TestEarlyCloseDoesNotMeasureJSONPrefix(t *testing.T) {
+	for _, partial := range []bool{true, false} {
+		x := New(Options{})
+		prefix := `{"id":1,"error":{"code":-32603,"message":"internal"}}`
+		body := &bodyCapture{inner: io.NopCloser(strings.NewReader(prefix + strings.Repeat(" ", 512))), observation: x.Start("https://rpc.example", "base", []byte(`{"id":1,"method":"eth_call"}`)), status: 200, cap: 1024, remaining: -1}
+		var reader io.Reader = body
+		if partial {
+			reader = io.LimitReader(body, int64(len(prefix)))
+		}
+		if _, err := io.ReadAll(reader); err != nil {
+			t.Fatal(err)
+		}
+		body.Close()
+		m := x.Metrics()
+		if !strings.Contains(m, `outcome="rpc_error"`) || strings.Contains(m, "rpc_xray_sized_responses_total{") == partial {
+			t.Fatal(m)
+		}
+	}
+}

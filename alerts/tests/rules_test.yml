@@ -123,9 +123,9 @@ tests:
               chain: polygon
               provider: a.example
             exp_annotations:
-              incident: "Errors at HTTP 200"
-              summary: "polygon: 10% of answers from a.example were errors at HTTP 200"
-              description: "More than 5% of requests over 3 minutes returned HTTP 200 with a JSON-RPC error that is the provider's fault. Reverts and invalid requests are not counted."
+              incident: "JSON-RPC errors"
+              summary: "polygon: 10% of answers from a.example contained provider errors or invalid JSON-RPC replies"
+              description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
 
   - name: a high error ratio on almost no traffic stays quiet
     interval: 30s

@@ -13,13 +13,12 @@ spec:
           expr: |
             sum by (chain, provider, outcome) (
               (
-                (rpc_xray_requests_total / 180)
+                ((first_over_time(rpc_xray_requests_total[3m]) + increase(rpc_xray_requests_total[3m] anchored)) / 180)
                 and (
                   (count_over_time(rpc_xray_requests_total[3m])
                     < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[3m])))
-                  or (rpc_xray_requests_total and on(job, instance) (rpc_xray_info offset 3m == 1))
+                  or (last_over_time(rpc_xray_requests_total[3m]) and on(job, instance) (rpc_xray_info offset 3m == 1))
                 )
-                and (resets(rpc_xray_requests_total[3m]) == 0)
                 unless rpc_xray_requests_total offset 3m
               )
               or rate(rpc_xray_requests_total[3m])
@@ -28,13 +27,12 @@ spec:
           expr: |
             sum by (chain, provider, outcome) (
               (
-                (rpc_xray_requests_total / 300)
+                ((first_over_time(rpc_xray_requests_total[5m]) + increase(rpc_xray_requests_total[5m] anchored)) / 300)
                 and (
                   (count_over_time(rpc_xray_requests_total[5m])
                     < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[5m])))
-                  or (rpc_xray_requests_total and on(job, instance) (rpc_xray_info offset 5m == 1))
+                  or (last_over_time(rpc_xray_requests_total[5m]) and on(job, instance) (rpc_xray_info offset 5m == 1))
                 )
-                and (resets(rpc_xray_requests_total[5m]) == 0)
                 unless rpc_xray_requests_total offset 5m
               )
               or rate(rpc_xray_requests_total[5m])
@@ -43,13 +41,12 @@ spec:
           expr: |
             sum by (chain, provider, outcome) (
               (
-                (rpc_xray_requests_total / 3600)
+                ((first_over_time(rpc_xray_requests_total[1h]) + increase(rpc_xray_requests_total[1h] anchored)) / 3600)
                 and (
                   (count_over_time(rpc_xray_requests_total[1h])
                     < on(job, instance) group_left max by(job, instance)(count_over_time(rpc_xray_info[1h])))
-                  or (rpc_xray_requests_total and on(job, instance) (rpc_xray_info offset 1h == 1))
+                  or (last_over_time(rpc_xray_requests_total[1h]) and on(job, instance) (rpc_xray_info offset 1h == 1))
                 )
-                and (resets(rpc_xray_requests_total[1h]) == 0)
                 unless rpc_xray_requests_total offset 1h
               )
               or rate(rpc_xray_requests_total[1h])
@@ -134,9 +131,9 @@ spec:
             severity: critical
             rpc_xray: incident
           annotations:
-            incident: "Errors at HTTP 200"
-            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of answers from {{ $labels.provider }} were errors at HTTP 200"
-            description: "More than 5% of requests over 3 minutes returned HTTP 200 with a JSON-RPC error that is the provider's fault. Reverts and invalid requests are not counted."
+            incident: "JSON-RPC errors"
+            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of answers from {{ $labels.provider }} contained provider errors or invalid JSON-RPC replies"
+            description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
   
         - alert: RpcXraySlow
           expr: rpc_xray:latency_seconds:p95_1m > 1 and rpc_xray:requests:rate3m > 0.1
@@ -152,10 +149,10 @@ spec:
   
         - record: rpc_xray:incident_any
           expr: |
-            clamp_max(count(ALERTS{alertstate="firing", rpc_xray="incident"}), 1) or vector(0)
+            clamp_max(count(time() - timestamp(ALERTS{alertstate="firing", rpc_xray="incident"}) < 90), 1) or vector(0)
   
     - name: rpc-xray.rollup
-      interval: 5m
+      interval: 1m
       rules:
         - record: rpc_xray:requests:rate5m_total
           expr: sum(rpc_xray:outcomes:rate5m)
@@ -166,9 +163,9 @@ spec:
         - record: rpc_xray:incident_any:max5m
           expr: max_over_time(rpc_xray:incident_any[5m])
         - record: rpc_xray:monthly_requests:projected
-          expr: sum_over_time(rpc_xray:requests:rate5m_total[7d]) * 300 * 30 / 7
+          expr: sum_over_time(last_over_time(rpc_xray:requests:rate5m_total[5m])[7d:5m]) * 300 * 30 / 7
         - record: rpc_xray:incident_minutes:7d
-          expr: sum_over_time(rpc_xray:incident_any:max5m[7d]) * 5
+          expr: sum_over_time(last_over_time(rpc_xray:incident_any:max5m[5m])[7d:5m]) * 5
   
     - name: rpc-xray.offer
       rules:

@@ -69,30 +69,11 @@ interface EthersResponse {
 export function xrayEthers(
   options?: WrapOptions,
 ): (request: EthersRequest, signal?: EthersSignal) => Promise<EthersResponse> {
-  const wrapped = shared.wrap(
-    (input: string, init?: RequestInit) => globalThis.fetch(input, init),
-    options,
-  );
-  return async (request, signal) => {
-    const controller = new AbortController();
-    signal?.addListener(() => controller.abort());
-    const init: RequestInit = {
-      method: request.method,
-      headers: request.headers,
-      signal: controller.signal,
+  return (request, signal) => {
+    const RequestType = request.constructor as new (url: string) => {
+      getUrlFunc: (request: EthersRequest, signal?: EthersSignal) => Promise<EthersResponse>;
     };
-    if (request.body) init.body = request.body as unknown as BodyInit;
-    const response = await wrapped(request.url, init);
-    const headers: Record<string, string> = {};
-    response.headers.forEach((value, key) => {
-      headers[key.toLowerCase()] = value;
-    });
-    const buffer = await response.arrayBuffer();
-    return {
-      statusCode: response.status,
-      statusMessage: response.statusText,
-      headers,
-      body: buffer.byteLength > 0 ? new Uint8Array(buffer) : null,
-    };
+    const transport = new RequestType(request.url).getUrlFunc;
+    return shared.observeTransport(request, () => transport(request, signal), options);
   };
 }

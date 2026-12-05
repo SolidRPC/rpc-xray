@@ -102,6 +102,8 @@ Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
 
 ## Start the monitoring stack
 
+The bundled stack uses Prometheus **3.16.0**. If you run your own Prometheus, upgrade to 3.16.0 or a compatible version before loading these rules and dashboards. They use `first_over_time` and anchored `increase` to keep the first observed failures when an exporter stops or its counters reset. Older query engines may reject these expressions. Existing SDK clients can keep sending the same metrics.
+
 No monitoring stack yet? This starts Prometheus, Alertmanager and Grafana with everything loaded:
 
 ```bash
@@ -164,7 +166,7 @@ An incident is something a person would have been paged for. Defaults, per chain
 | Stale | No new block for 3 minutes |
 | Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
 | Failing requests | More than 5% of requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
-| Errors at HTTP 200 | More than 5% of requests over 3 minutes return HTTP 200 with a provider error inside |
+| JSON-RPC errors | More than 5% of requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
 | Slow | p95 latency above 1 second for 3 minutes |
 
 - Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
@@ -236,7 +238,9 @@ For a **Stale**, **Lagging**, or **Slow** incident, select its network and provi
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
 
-**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have at least 99% sample coverage. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. The projections need a week of history.
+**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Weekly sample coverage** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For unexpected gaps, inspect Prometheus → Rules and `increase(prometheus_rule_evaluation_failures_total[1h])`.
+
+Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
 
 ## What it does to your requests
 

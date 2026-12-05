@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+
 def load(uid):
     dashboard = json.loads(Path(__file__).with_name(uid + ".json").read_text())
     assert dashboard["uid"] == uid
@@ -11,11 +12,18 @@ performance = load("rpc-xray")
 errors = load("rpc-xray-errors")
 rows = []
 for dashboard, other, expected in [
-    (performance, errors, ["Overview", "Performance by network", "Performance by provider"]),
+    (
+        performance,
+        errors,
+        ["Overview", "Performance by network", "Performance by provider"],
+    ),
     (errors, performance, ["Error analytics", "Incidents", "Fleet history"]),
 ]:
     assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
-    assert [v["name"] for v in dashboard["templating"]["list"]] == ["network", "provider"]
+    assert [v["name"] for v in dashboard["templating"]["list"]] == [
+        "network",
+        "provider",
+    ]
     link = dashboard["links"][0]
     assert link["title"] == other["title"]
     assert link["url"].startswith(f"d/{other['uid']}/")
@@ -470,6 +478,7 @@ for label, values, expected in [
     ("fewer", "1x2016 0x2015", scalar(-1)),
     ("unchanged", "0x4032", scalar(0)),
     ("incomplete", "_x2016 1x2015", []),
+    ("one missing interval", "0x3000 _ 1x1030", []),
 ]:
     query = check("Weekly failure trend", expected)
     query["eval_time"] = "14d"
@@ -697,6 +706,51 @@ tests.append(
                 [('{chain="base",provider="west"}', 0.25)],
             )
         ],
+    )
+)
+info = {"series": "rpc_xray_info", "values": "1x20"}
+for name, samples, expected in [
+    (
+        "exporter stopped",
+        [dict(info, values="1x19 stale"), count("http_error", "_x17 12 12 stale")],
+        12,
+    ),
+    ("exporter restarted", [info, count("http_error", "_x17 12 12 1")], 13),
+    (
+        "unrelated uncertain counter",
+        [
+            dict(info, values="_x11 1x8"),
+            count("network", "_x11 1x8", "other.test"),
+            count("http_error", "_x17 12 12 12"),
+        ],
+        12,
+    ),
+]:
+    tests.append(
+        test(
+            name,
+            samples,
+            [
+                check(title, scalar(expected))
+                for title in ("Total errors", "Provider failures")
+            ],
+        )
+    )
+tests.append(
+    test(
+        "old firing and pending samples expire without stale markers",
+        [
+            ok,
+            {"series": "rpc_xray:incident_any", "values": "0x20"},
+            *[
+                {
+                    "series": f'ALERTS{{alertstate="{state}",rpc_xray="incident",chain="ethereum",provider="west.test"}}',
+                    "values": "1x16 _x3",
+                }
+                for state in ("pending", "firing")
+            ],
+        ],
+        [check("Incident status", scalar(0))],
     )
 )
 print(json.dumps({"tests": tests}))
