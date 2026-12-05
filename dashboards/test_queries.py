@@ -19,6 +19,8 @@ for dashboard, other, expected in [
     ),
     (errors, performance, ["Error analytics", "Incidents", "Fleet history"]),
 ]:
+    ids = [panel["id"] for panel in dashboard["panels"]]
+    assert len(ids) == len(set(ids)), dashboard["uid"]
     assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
     assert [v["name"] for v in dashboard["templating"]["list"]] == [
         "network",

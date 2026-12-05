@@ -1551,7 +1551,7 @@ for panel_id, name, metric, explanation, x in [
 
 for panel_id, title, signal_query, threshold, x, description in [
     (
-        80,
+        77,
         "Head age · alert threshold",
         f"time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
         180,
