@@ -1,3 +1,4 @@
+import re
 import json
 from pathlib import Path
 
@@ -825,4 +826,52 @@ tests.append(
         [check("Incident status", scalar(0))],
     )
 )
+labels = 'chain="ethereum",provider="west.test"'
+size = {
+    "series": f"rpc_xray_response_bytes_total{{{labels}}}",
+    "values": "_x17 40 40 stale",
+}
+buckets = [
+    {
+        "series": f'rpc_xray_request_duration_seconds_bucket{{{labels},le="{le}"}}',
+        "values": f"_x17 {n} {n} stale",
+    }
+    for le, n in [("0.05", 0), ("0.25", 1), ("+Inf", 1)]
+]
+tests.append(
+    test(
+        "first measurement survives shutdown",
+        [dict(info, values="1x19 stale"), size, *buckets],
+        [
+            check("Response bytes", scalar(40)),
+            check("Range p95 latency", scalar(0.24)),
+            check("Slowest provider p95", [('{provider="west.test"}', 0.24)]),
+            check("Network performance · 5m", [('{chain="ethereum"}', 0.24)], ref=3),
+        ],
+    )
+)
+unknown_bytes = check("Response bytes", scalar(1))
+expr = unknown_bytes["expr"]
+unknown_bytes["expr"] = f"count(({expr}) != ({expr}))"
+tests.append(
+    test(
+        "cold measurement has no baseline",
+        [dict(info, values="_x17 1 1 stale"), size, *buckets],
+        [
+            unknown_bytes,
+            check("Range p95 latency", []),
+        ],
+    )
+)
+for title, prefix in [
+    ("Status Code Distribution per Network", "ethereum · "),
+    ("HTTP errors by code", "HTTP "),
+]:
+    for code, color in [("429", "orange"), ("502", "red"), ("599", "red")]:
+        matches = [
+            rule["properties"][0]["value"]["fixedColor"]
+            for rule in panels[title]["fieldConfig"]["overrides"]
+            if re.search(rule["matcher"]["options"].strip("/"), prefix + code)
+        ]
+        assert matches == [color]
 print(json.dumps({"tests": tests}))

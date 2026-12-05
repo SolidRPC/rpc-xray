@@ -182,7 +182,7 @@ func (r unexpectedRead) Read([]byte) (int, error) {
 
 func TestChunkedBatchDecoderClose(t *testing.T) {
 	const request = `[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_call"}]`
-	const response = `[{"id":2,"error":{"code":-32603}},{"id":1,"result":"0x10"}]`
+	const response = `[{"id":2,"error":{"code":-32603}},{"jsonrpc":"2.0","id":1,"result":"0x10"}]`
 	x := New(Options{})
 	transport := &Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		chunks := io.MultiReader(strings.NewReader(response), unexpectedRead{t})

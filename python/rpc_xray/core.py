@@ -98,27 +98,47 @@ def classify(request, status=200, body=None, failure=None):
     except (ValueError, TypeError, RecursionError):
         return all_calls("rpc_error")
 
-    def outcome(item):
-        if not isinstance(item, dict):
-            return "rpc_error"
-        if item.get("error") is not None:
-            return rpc_error(item["error"])
-        return "ok" if "result" in item else "rpc_error"
-
-    if not isinstance(payload, list):
-        if request[0] and isinstance(payload, dict):
-            if payload.get("id") is not None or payload.get("error") is None:
-                return all_calls("rpc_error")
-        return all_calls(outcome(payload))
-    by_id = {
-        _id_key(item.get("id")): outcome(item)
-        for item in payload
-        if isinstance(item, dict)
-    }
+    if (
+        isinstance(payload, dict)
+        and payload.get("id") is None
+        and payload.get("error") is not None
+    ):
+        return all_calls(_outcome(payload))
+    by_id = _replies(request, payload)
     return [
-        {"method": method, "outcome": by_id.get(key, "rpc_error")}
+        {"method": method, "outcome": _outcome(by_id.get(key))}
         for key, method, _ in request[1]
     ]
+
+
+def _outcome(item):
+    if not item or item.get("jsonrpc", "2.0") != "2.0":
+        return "rpc_error"
+    if "result" in item:
+        return (
+            "ok"
+            if item.get("jsonrpc") == "2.0" and "error" not in item
+            else "rpc_error"
+        )
+    return rpc_error(item.get("error"))
+
+
+def _replies(request, payload):
+    indexed = {}
+    if isinstance(payload, list) != request[0]:
+        return indexed
+    for item in payload if request[0] else [payload]:
+        if not isinstance(item, dict) or type(item.get("id")) not in (str, int, float):
+            continue
+        key = _id_key(item["id"])
+        indexed[key] = None if key in indexed else item
+    if request[0]:
+        seen = set()
+        for key, _, _ in request[1]:
+            if key in seen:
+                indexed.pop(key, None)
+            seen.add(key)
+    return indexed
 
 
 def head_from(request, body):
@@ -135,13 +155,9 @@ def head_from(request, body):
         payload = json.loads(body, parse_constant=_invalid_constant)
     except (ValueError, TypeError, RecursionError):
         return None
-    batch = isinstance(payload, list)
     best = None
-    for item in payload if batch else [payload]:
-        if not isinstance(item, dict) or item.get("error") is not None:
-            continue
-        key = _id_key(item.get("id"))
-        if item.get("id") is None or key not in ids:
+    for key, item in _replies(request, payload).items():
+        if key not in ids or _outcome(item) != "ok":
             continue
         result = item.get("result")
         if ids[key]:

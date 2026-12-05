@@ -313,8 +313,8 @@ test("passive head uses only a matching latest block without extra calls", async
       calls++;
       return new Response(
         JSON.stringify([
-          { id: 2, result: { number: "0xffff" } },
-          { id: 1, result: { number: "0x29" } },
+          { jsonrpc: "2.0", id: 2, result: { number: "0xffff" } },
+          { jsonrpc: "2.0", id: 1, result: { number: "0x29" } },
           { id: 3, result: { number: "wrong" } },
           { id: 9, result: { number: "0xff" } },
         ]),
@@ -429,7 +429,7 @@ test("ethers honors request timeouts and preserves POST on redirects", async () 
 
 test("gzip size uses decoded bytes with and without a declared length", async () => {
   const { gzipSync } = await import("node:zlib");
-  const body = JSON.stringify({ id: 1, result: "a".repeat(300) });
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, result: "a".repeat(300) });
   const wire = gzipSync(body);
   const server = createServer((req, res) => {
     res.setHeader("content-encoding", "gzip");

@@ -97,17 +97,46 @@ fn rpc_error(error: &Value) -> &'static str {
 }
 
 fn outcome(value: &Value) -> &'static str {
-    if !value.is_object() {
+    if value.get("jsonrpc").is_some_and(|v| v != "2.0") {
         return "rpc_error";
     }
-    if let Some(error) = value.get("error").filter(|e| !e.is_null()) {
-        return rpc_error(error);
-    }
     if value.get("result").is_some() {
-        "ok"
-    } else {
-        "rpc_error"
+        return if value["jsonrpc"] == "2.0" && value.get("error").is_none() {
+            "ok"
+        } else {
+            "rpc_error"
+        };
     }
+    rpc_error(&value["error"])
+}
+
+fn replies<'a>(request: &Request, payload: &'a Value) -> BTreeMap<String, Option<&'a Value>> {
+    let mut indexed = BTreeMap::new();
+    if payload.is_array() != request.batch {
+        return indexed;
+    }
+    let items = payload
+        .as_array()
+        .map_or_else(|| std::slice::from_ref(payload), Vec::as_slice);
+    for item in items {
+        let id = &item["id"];
+        if id.is_string() || id.is_number() {
+            indexed
+                .entry(id_key(id))
+                .and_modify(|v| *v = None)
+                .or_insert(Some(item));
+        }
+    }
+    if request.batch {
+        let mut seen = std::collections::BTreeSet::new();
+        for (key, _) in &request.calls {
+            let key = id_key(key);
+            if !seen.insert(key.clone()) {
+                indexed.remove(&key);
+            }
+        }
+    }
+    indexed
 }
 
 fn id_key(value: &Value) -> String {
@@ -154,24 +183,10 @@ pub(crate) fn classify(
     let Ok(payload) = serde_json::from_slice::<Value>(body) else {
         return all("rpc_error");
     };
-    let Value::Array(items) = payload else {
-        let global_error = payload.get("id").is_none_or(Value::is_null)
-            && payload.get("error").is_some_and(|value| !value.is_null());
-        if request.batch && !global_error {
-            return all("rpc_error");
-        }
+    if payload["id"].is_null() && !payload["error"].is_null() {
         return all(outcome(&payload));
-    };
-    let by_id: BTreeMap<String, &str> = items
-        .iter()
-        .filter(|item| item.is_object())
-        .map(|item| {
-            (
-                id_key(item.get("id").unwrap_or(&Value::Null)),
-                outcome(item),
-            )
-        })
-        .collect();
+    }
+    let by_id = replies(request, &payload);
     request
         .calls
         .iter()
@@ -180,6 +195,8 @@ pub(crate) fn classify(
             outcome: by_id
                 .get(&id_key(id))
                 .copied()
+                .flatten()
+                .map(outcome)
                 .unwrap_or("rpc_error")
                 .to_owned(),
         })
@@ -203,13 +220,10 @@ pub(crate) fn head_from(request: &Request, body: &[u8]) -> Option<u64> {
         return None;
     }
     let payload: Value = serde_json::from_slice(body).ok()?;
-    let items = match payload {
-        Value::Array(items) => items,
-        other => vec![other],
-    };
-    items
-        .iter()
-        .filter(|item| item.is_object() && item.get("error").is_none_or(Value::is_null))
+    replies(request, &payload)
+        .into_values()
+        .flatten()
+        .filter(|item| outcome(item) == "ok")
         .filter_map(|item| {
             let latest = request.head_ids.get(&id_key(item.get("id")?))?;
             hex_head(if *latest {
@@ -227,7 +241,7 @@ mod tests {
     #[test]
     fn passive_latest_block_batch() {
         let request = parse_request(br#"[{"method":"eth_getBlockByNumber","params":["latest",false],"id":1},{"method":"eth_getBlockByNumber","params":["safe",false],"id":2},{"method":"eth_getBlockByNumber","params":["latest",false],"id":3}]"#).unwrap();
-        assert_eq!(head_from(&request, br#"[{"id":2,"result":{"number":"0xffff"}},{"id":1,"result":{"number":"0x29"}},{"id":3,"result":{"number":"wrong"}},{"id":9,"result":{"number":"0xff"}}]"#), Some(41));
+        assert_eq!(head_from(&request, br#"[{"jsonrpc":"2.0","id":2,"result":{"number":"0xffff"}},{"jsonrpc":"2.0","id":1,"result":{"number":"0x29"}},{"jsonrpc":"2.0","id":3,"result":{"number":"wrong"}},{"jsonrpc":"2.0","id":9,"result":{"number":"0xff"}}]"#), Some(41));
     }
 
     #[test]

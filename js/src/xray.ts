@@ -371,10 +371,16 @@ export class Xray {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error("probe failed");
-    const payload = (await response.json()) as { id?: unknown; result?: unknown; error?: unknown };
+    const payload = (await response.json()) as {
+      jsonrpc?: unknown;
+      id?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
     if (
+      payload.jsonrpc !== "2.0" ||
       payload.id !== 1 ||
-      payload.error != null ||
+      "error" in payload ||
       typeof payload.result !== "string" ||
       !/^0x[0-9a-f]{1,16}$/i.test(payload.result)
     )

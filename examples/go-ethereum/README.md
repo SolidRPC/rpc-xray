@@ -4,7 +4,7 @@ A complete `ethclient` app that reads `eth_blockNumber` from one existing endpoi
 
 This example requires Go 1.24 or newer because it uses go-ethereum v1.17.5. The SDK itself requires Go 1.23 and has no dependencies outside the standard library. This example is a separate module using the released Go SDK. [Installation guide](../../go/README.md)
 
-The Go transport classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
+Read a chunked body through EOF to confirm success and measure bytes. If you close early after decoding a complete JSON value, the transport can still classify an explicit error or observe a matching block head. A result stays `unverified` and the partial body contributes no bytes. [Go transport behavior](../../go/README.md)
 
 ## Install and run
 

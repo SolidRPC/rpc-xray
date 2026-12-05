@@ -519,12 +519,16 @@ mod metric_tests {
             )
             .unwrap();
         observation.started = Instant::now() - std::time::Duration::from_millis(1500);
-        observation.finish(200, Some(br#"{"id":1,"result":"0x10"}"#), None);
+        observation.finish(
+            200,
+            Some(br#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#),
+            None,
+        );
         xray.record_probe("https://rpc.example", "ethereum", Some(10));
         let metrics = xray.metrics();
         assert_eq!(metrics.matches("# TYPE ").count(), 15);
         assert!(metrics.contains(
-            r#"rpc_xray_response_bytes_total{chain="ethereum",provider="rpc.example"} 24"#
+            r#"rpc_xray_response_bytes_total{chain="ethereum",provider="rpc.example"} 40"#
         ));
         assert!(metrics.contains(
             r#"rpc_xray_sized_responses_total{chain="ethereum",provider="rpc.example"} 1"#
@@ -549,7 +553,7 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         assert!(xray
             .metrics()
@@ -559,9 +563,12 @@ mod metric_tests {
             "https://rpc.example",
             r#"[{"id":"a","method":"eth_call"},{"id":"b","method":"eth_blockNumber"}]"#,
             200,
-            r#"[{"id":"b","result":"0x20"},{"id":"a","result":"0x99"}]"#,
+            r#"[{"jsonrpc":"2.0","id":"b","result":"0x20"},{"jsonrpc":"2.0","id":"a","result":"0x99"}]"#,
         );
-        for bad in [r#"{"id":"a","result":"0xffff"}"#, r#"{"result":"0xffff"}"#] {
+        for bad in [
+            r#"{"jsonrpc":"2.0","id":"a","result":"0xffff"}"#,
+            r#"{"result":"0xffff"}"#,
+        ] {
             finish(
                 &xray,
                 "https://rpc.example",
@@ -571,9 +578,9 @@ mod metric_tests {
             );
         }
         for body in [
-            r#"{"id":1,"result":"0x1"}"#,
-            r#"{"id":1,"result":"latest"}"#,
-            r#"{"id":1,"result":"0x+abc"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x1"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"latest"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x+abc"}"#,
             r#"{"id":1,"error":{"code":-32000,"message":"x"}}"#,
         ] {
             finish(&xray, "https://rpc.example", BLOCK, 200, body);
@@ -583,14 +590,14 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             500,
-            r#"{"id":1,"result":"0x99"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x99"}"#,
         );
         finish(
             &xray,
             "https://other.example",
             r#"{"id":1,"method":"eth_call"}"#,
             200,
-            r#"{"id":1,"result":"0x99"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x99"}"#,
         );
         let metrics = xray.metrics();
         assert!(
@@ -610,7 +617,7 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         for state in xray.state.lock().unwrap().heads.values_mut() {
             state.1 -= 600.0;
@@ -622,7 +629,7 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         assert!(xray.metrics().contains("rpc_xray_head_age_seconds"));
         assert!(xray.state.lock().unwrap().stale_seen);
@@ -656,14 +663,14 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         finish(
             &xray,
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         xray.state.lock().unwrap().total = 49_999_999;
         finish(
@@ -671,7 +678,7 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         let lines = lines.lock().unwrap();
         assert_eq!(lines.len(), 1);
@@ -705,7 +712,7 @@ mod metric_tests {
                 "https://rpc.example",
                 BLOCK,
                 200,
-                r#"{"id":1,"result":"0x10"}"#,
+                r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
             );
         }
         assert!(lines.lock().unwrap().is_empty());
@@ -728,7 +735,7 @@ mod metric_tests {
             "https://rpc.example",
             BLOCK,
             200,
-            r#"{"id":1,"result":"0x10"}"#,
+            r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         assert!(panicky.state.lock().unwrap().offered);
     }

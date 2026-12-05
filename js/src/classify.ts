@@ -62,9 +62,28 @@ export function classifyRpcError(error: unknown): Outcome {
 }
 
 function outcomeOfResponseObject(value: unknown): Outcome {
-  if (!isRecord(value)) return "rpc_error";
-  if (value.error !== undefined && value.error !== null) return classifyRpcError(value.error);
-  return "result" in value ? "ok" : "rpc_error";
+  if (!isRecord(value) || (value.jsonrpc !== undefined && value.jsonrpc !== "2.0"))
+    return "rpc_error";
+  if ("result" in value) return value.jsonrpc === "2.0" && !("error" in value) ? "ok" : "rpc_error";
+  return classifyRpcError(value.error);
+}
+
+function replies(request: ParsedRequest, payload: unknown) {
+  const indexed = new Map<unknown, Record<string, unknown> | undefined>();
+  if (Array.isArray(payload) !== request.batch) return indexed;
+  for (const item of Array.isArray(payload) ? payload : [payload]) {
+    if (!isRecord(item) || !(typeof item.id === "string" || Number.isSafeInteger(item.id)))
+      continue;
+    indexed.set(item.id, indexed.has(item.id) ? undefined : item);
+  }
+  if (request.batch) {
+    const seen = new Set<unknown>();
+    for (const { id } of request.calls) {
+      if (seen.has(id)) indexed.delete(id);
+      seen.add(id);
+    }
+  }
+  return indexed;
 }
 
 function all(request: ParsedRequest, outcome: Outcome): Entry[] {
@@ -89,20 +108,13 @@ export function classifyResponse(
   } catch {
     return all(request, "rpc_error");
   }
-  if (!Array.isArray(parsed)) {
-    const globalError = isRecord(parsed) && parsed.id == null && parsed.error != null;
-    return all(
-      request,
-      request.batch && !globalError ? "rpc_error" : outcomeOfResponseObject(parsed),
-    );
+  if (isRecord(parsed) && parsed.id == null && parsed.error != null) {
+    return all(request, outcomeOfResponseObject(parsed));
   }
-  const byId = new Map<string, Outcome>();
-  for (const item of parsed) {
-    if (isRecord(item)) byId.set(JSON.stringify(item.id ?? null), outcomeOfResponseObject(item));
-  }
+  const byId = replies(request, parsed);
   return request.calls.map((call) => ({
     method: call.method,
-    outcome: byId.get(JSON.stringify(call.id ?? null)) ?? "rpc_error",
+    outcome: outcomeOfResponseObject(byId.get(call.id)),
   }));
 }
 
@@ -124,8 +136,8 @@ export function passiveHead(request: ParsedRequest, body?: string): number | und
     return undefined;
   }
   let head: number | undefined;
-  for (const item of Array.isArray(payload) ? payload : [payload]) {
-    if (!isRecord(item) || item.error != null || !ids.has(item.id)) continue;
+  for (const item of replies(request, payload).values()) {
+    if (!item || outcomeOfResponseObject(item) !== "ok" || !ids.has(item.id)) continue;
     const value = ids.get(item.id)
       ? isRecord(item.result)
         ? item.result.number

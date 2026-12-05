@@ -2,7 +2,7 @@
 
 A complete app that reads `eth_blockNumber` from one endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. It uses the published Go SDK. [Installation guide](../../go/README.md)
 
-The Go transport classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
+Read a chunked body through EOF to confirm success and measure bytes. If you close early after decoding a complete JSON value, the transport can still classify an explicit error or observe a matching block head. A result stays `unverified` and the partial body contributes no bytes. [Go transport behavior](../../go/README.md)
 
 ## Install and run
 

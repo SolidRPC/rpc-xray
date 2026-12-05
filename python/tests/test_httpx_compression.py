@@ -420,7 +420,7 @@ async def test_async_cancellation_during_compressed_body():
 @pytest.mark.parametrize("mode", ["sync", "async"])
 async def test_preconsumed_compressed_response_and_batch(mode):
     request = b'[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_call"}]'
-    body = b'[{"id":2,"error":{"code":3,"message":"revert"}},{"id":1,"result":"0x10"}]'
+    body = b'[{"id":2,"error":{"code":3,"message":"revert"}},{"jsonrpc":"2.0","id":1,"result":"0x10"}]'
     original = httpx.Response(
         200, headers={"Content-Encoding": "gzip"}, content=gzip.compress(body)
     )

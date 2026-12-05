@@ -161,18 +161,50 @@ func rpcError(value any) string {
 	return "rpc_error"
 }
 
-func responseOutcome(value any) string {
-	object, ok := value.(map[string]any)
-	if !ok {
+func responseOutcome(object map[string]any) string {
+	version, present := object["jsonrpc"]
+	if present && version != "2.0" {
 		return "rpc_error"
 	}
-	if errorValue := object["error"]; errorValue != nil {
-		return rpcError(errorValue)
+	if _, result := object["result"]; result {
+		if _, errField := object["error"]; !errField && present {
+			return "ok"
+		}
+		return "rpc_error"
 	}
-	if _, ok := object["result"]; ok {
-		return "ok"
+	return rpcError(object["error"])
+}
+
+func replies(r *request, payload any) map[string]map[string]any {
+	indexed := map[string]map[string]any{}
+	items, batch := payload.([]any)
+	if batch != r.batch {
+		return indexed
 	}
-	return "rpc_error"
+	if !batch {
+		items = []any{payload}
+	}
+	for _, item := range items {
+		object, _ := item.(map[string]any)
+		switch object["id"].(type) {
+		case string, json.Number:
+			key := idKey(object["id"])
+			if _, exists := indexed[key]; exists {
+				object = nil
+			}
+			indexed[key] = object
+		}
+	}
+	if batch {
+		seen := make(map[string]bool)
+		for _, call := range r.calls {
+			if seen[call.id] {
+				delete(indexed, call.id)
+			}
+			seen[call.id] = true
+		}
+	}
+	return indexed
 }
 
 func classify(r *request, status int, body []byte, failure string) []Entry {
@@ -202,27 +234,13 @@ func classify(r *request, status int, body []byte, failure string) []Entry {
 	if !valid {
 		return all("rpc_error")
 	}
-	items, batch := payload.([]any)
-	if !batch {
-		if r.batch {
-			object, _ := payload.(map[string]any)
-			if object["error"] == nil || object["id"] != nil {
-				return all("rpc_error")
-			}
-		}
-		return all(responseOutcome(payload))
+	if object, ok := payload.(map[string]any); ok && object["id"] == nil && object["error"] != nil {
+		return all(responseOutcome(object))
 	}
-	byID := map[string]string{}
-	for _, item := range items {
-		if object, ok := item.(map[string]any); ok {
-			byID[idKey(object["id"])] = responseOutcome(object)
-		}
-	}
+	byID := replies(r, payload)
 	entries := all("rpc_error")
 	for i, c := range r.calls {
-		if outcome, ok := byID[c.id]; ok {
-			entries[i].Outcome = outcome
-		}
+		entries[i].Outcome = responseOutcome(byID[c.id])
 	}
 	return entries
 }
@@ -253,19 +271,11 @@ func headFrom(r *request, body []byte) (uint64, bool) {
 	if !valid {
 		return 0, false
 	}
-	items, batch := payload.([]any)
-	if !batch {
-		items = []any{payload}
-	}
 	var best uint64
 	found := false
-	for _, item := range items {
-		object, ok := item.(map[string]any)
-		if !ok || object["error"] != nil {
-			continue
-		}
-		latest, matches := ids[idKey(object["id"])]
-		if object["id"] == nil || !matches {
+	for key, object := range replies(r, payload) {
+		latest, matches := ids[key]
+		if !matches || responseOutcome(object) != "ok" {
 			continue
 		}
 		result := object["result"]

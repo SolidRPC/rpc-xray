@@ -28,6 +28,8 @@ One outcome per JSON-RPC call. A batch yields one outcome per entry.
 | `timeout` | A transport operation was aborted or timed out, including an inspected response-body read in native adapters |
 | `network` | A transport operation failed for another reason, including an inspected response-body read in native adapters |
 
+A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. So does a reply with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. JavaScript accepts only safe integers as numeric IDs. Duplicate request or response IDs invalidate the affected entries. Only matching result envelopes can update a passive head. Explicit errors can still be classified when the version is omitted. An explicitly invalid version counts as `rpc_error`. Body completion follows the client decoder. The SDK does no independent compression integrity check.
+
 Classification order for a JSON-RPC error object `{code, message}`:
 
 1. `rate_limited` if `code` is 429, or the lower-cased message matches `rate limit`, `too many requests`, `throttl`, `capacity exceeded`, `quota exceeded` or `exceeded the quota`.

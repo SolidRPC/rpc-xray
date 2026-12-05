@@ -209,13 +209,31 @@ def observed(metric, window="$__range"):
             f" or (((changes({samples}) == 0) and (last_over_time({faults}[{window}]) > 0) "
             f"unless {metric} offset {window}) * NaN)"
         )
+    elif metric.startswith(
+        (
+            "rpc_xray_response_bytes_total",
+            "rpc_xray_http_responses_total",
+            "rpc_xray_sized_responses_total",
+        )
+    ):
+        unknown = (
+            f" or (((changes({samples}) == 0) and ({last} > 0) "
+            f"unless {metric} offset {window}) * NaN)"
+        )
     return f"({new}{unknown} or increase({samples}))"
 
 
 def summed(metric, group="", window="$__range"):
     values = observed(metric, window)
     aggregate = f"sum{group}({values})"
-    if metric.startswith("rpc_xray_requests_total"):
+    if metric.startswith(
+        (
+            "rpc_xray_requests_total",
+            "rpc_xray_response_bytes_total",
+            "rpc_xray_http_responses_total",
+            "rpc_xray_sized_responses_total",
+        )
+    ):
         return f"(sum{group}({values} > 0) or {aggregate})"
     return aggregate
 
@@ -243,8 +261,17 @@ coverage_help = "Calls with a known outcome divided by all calls. An unread, ove
 response_bytes = f"rpc_xray_response_bytes_total{{{SEL}}}"
 http_responses = f"rpc_xray_http_responses_total{{{SEL}}}"
 rate_window = "$__rate_interval"
-latency = f"histogram_quantile(0.95, sum by (le) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))"
-latency_range = latency.replace("rate(", "increase(").replace(rate_window, "$__range")
+
+
+def p95(labels="", window="$__range"):
+    group = f" by ({labels},le)" if labels else " by (le)"
+    buckets = summed(
+        f"rpc_xray_request_duration_seconds_bucket{{{SEL}}}", group, window
+    )
+    return f"(histogram_quantile(0.95, {buckets}) >= 0)"
+
+
+latency_range = p95()
 live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
 live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 90))"
 pending = live_alerts.replace('"firing"', '"pending"')
@@ -436,7 +463,20 @@ def table(
             "targets": queries,
             "transformations": transforms,
             "fieldConfig": {
-                "defaults": {"custom": {"minWidth": 136}},
+                "defaults": {
+                    "custom": {"minWidth": 136},
+                    "noValue": "Unmeasured",
+                    "mappings": [
+                        {
+                            "type": "special",
+                            "options": {
+                                "match": kind,
+                                "result": {"text": "Unmeasured", "color": NEUTRAL},
+                            },
+                        }
+                        for kind in ("nan", "null")
+                    ],
+                },
                 "overrides": formats,
             },
             "options": {
@@ -518,7 +558,7 @@ kpi(
     4,
     1,
     4,
-    None,
+    NEUTRAL,
     "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
     2,
     height=5,
@@ -755,7 +795,7 @@ kpi(
     None,
     "95th percentile across selected HTTP exchanges during the dashboard time range.",
     2,
-    "No timed traffic",
+    "Unmeasured",
     height=4,
 )
 
@@ -811,7 +851,7 @@ table(
         ),
         (
             "p95",
-            f"histogram_quantile(0.95,{grouped(f'rpc_xray_request_duration_seconds_bucket{{{SEL}}}', 'chain,le')})",
+            p95("chain", "5m"),
             "s",
             2,
         ),
@@ -907,6 +947,18 @@ distribution(
     False,
 )
 
+
+def status_colors(prefix):
+    rules = []
+    for digit, color in [(1, "blue"), (2, GREEN), (3, "blue"), (4, AMBER), (5, RED)]:
+        rule = override("", color)
+        rule["matcher"] = {"id": "byRegexp", "options": f"/{prefix}{digit}[0-9]{{2}}$/"}
+        rules.append(rule)
+    return rules
+
+
+panels[-1]["fieldConfig"]["overrides"] = status_colors(" · ")
+
 row(58, "Performance by provider", 0)
 kpi(
     59,
@@ -941,7 +993,7 @@ add(
         "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
         [
             target(
-                f"histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))",
+                p95("provider", rate_window),
                 "{{provider}}",
                 "A",
             ),
@@ -1044,7 +1096,7 @@ kpi(
 )
 ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
 
-provider_p95 = f"histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[$__range])))"
+provider_p95 = p95("provider")
 provider_classified = grouped(classified_metric, "provider", "increase", "$__range")
 active_provider_error_ratio = f"{provider_faults} / ({provider_classified} > 0)"
 highest_error_rate = f'topk(1, ({active_provider_error_ratio}) > 0) or on () label_replace(0 * ({classified} > 0), "provider", "No provider faults", "", "")'
@@ -1203,12 +1255,7 @@ kpi(
 )
 ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
 
-http_error_colors = [
-    override("HTTP 429", AMBER),
-    override("HTTP 500", "light-red"),
-    override("HTTP 502", "purple"),
-    override("HTTP 503", RED),
-]
+http_error_colors = status_colors("HTTP ")
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
 distribution(
     81,

@@ -115,6 +115,8 @@ docker compose up -d
 
 Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). Change `stack/targets.yml` when your metrics port differs. If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
 
+**Testing a single call?** Start the metrics endpoint before sending traffic. Wait for **UP**, then run [`rpc_xray_info` in Prometheus](http://localhost:9090/query?g0.expr=rpc_xray_info&g0.tab=1). Confirm your app’s job and instance return 1. Send the call, leave the exporter running through the next successful scrape and select **Last 5 minutes** in Grafana. If the app already sent traffic before its first scrape, send another call after this check.
+
 For a second local stack, put these overrides in its `stack/.env` and run `docker compose -p rpc-review up -d`. Use the same project name when stopping it. Give the second app its own metrics port and point its targets file there.
 
 ```dotenv
@@ -211,7 +213,7 @@ Start in **Overview** and select a network, provider and time range. **Request r
 
 **Classified** shows how many calls have a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95% and success is 90/95, or 94.74%. Unverified calls contribute to traffic and HTTP counts. Success and error percentages exclude them. If none are classified, success is unavailable. Check **Unverified** in Errors and Incidents. **Chart time** gives the time of the last point in Provider failures over time. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata. A total can include a newer scrape before the next chart interval.
 
-Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. If a failure counter has no earlier baseline and stays flat, the dashboard can show **Unmeasured**. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
+Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
 
 **Response bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. The network table shows this share as **Sized** over five minutes.
 
@@ -258,6 +260,8 @@ For a **Stale**, **Lagging**, or **Slow** incident, select its network and provi
 Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
 
 ## What it does to your requests
+
+A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. So does a reply with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. The app still receives its original response. Byte totals measure decoded data the HTTP client reports as complete within the capture limit. The SDK does no independent compression integrity check.
 
 The JavaScript fetch wrapper keeps its original pass-through behavior:
 
