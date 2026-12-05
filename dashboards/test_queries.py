@@ -49,7 +49,7 @@ for title, section in rows:
 
 for panel in panels.values():
     if panel["type"] == "piechart":
-        labels = [] if panel["title"] == "Requests by HTTP status class" else ["percent"]
+        labels = [] if panel["title"] == "HTTP classes" else ["percent"]
         assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
@@ -109,7 +109,7 @@ tests = [
             check("Errors per second", [], chain="base"),
             check("Provider error rate", scalar(0.03)),
             check("Errors per second", scalar(0), provider="north.test"),
-            check("HTTP error status code distribution", []),
+            check("HTTP errors by code", []),
         ],
     ),
     test(
@@ -508,7 +508,7 @@ tests.append(
             check("Total bandwidth", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
-            check("Requests by HTTP status class", [('{status_class="2xx"}', 300)]),
+            check("HTTP classes", [('{status_class="2xx"}', 300)]),
         ],
     )
 )
@@ -537,13 +537,13 @@ tests.append(
         ],
         [
             check(
-                "HTTP error status code distribution",
+                "HTTP errors by code",
                 [('{status_code="404"}', 10), ('{status_code="429"}', 20)],
                 chain="ethereum",
                 provider="west.test",
             ),
             check(
-                "HTTP error status code distribution",
+                "HTTP errors by code",
                 [('{status_code="503"}', 12)],
                 chain="base",
                 window="2m",

@@ -489,7 +489,7 @@
     },
     {
       "type": "piechart",
-      "title": "Requests by HTTP status class",
+      "title": "HTTP classes",
       "description": "One response per HTTP exchange. A batch has one status. A JSON-RPC error inside HTTP 200 belongs to 2xx. Calls failing before headers have no HTTP class.",
       "targets": [
         {

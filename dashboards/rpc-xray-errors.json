@@ -530,7 +530,7 @@
     },
     {
       "type": "piechart",
-      "title": "HTTP error status code distribution",
+      "title": "HTTP errors by code",
       "description": "Each slice shows one status code\u2019s share of HTTP 4xx and 5xx responses in the selected period. A batch counts once. Errors inside HTTP 200 and calls without an HTTP response are excluded.",
       "targets": [
         {
@@ -565,6 +565,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTP 500"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "light-red"
                 }
               }
             ]
@@ -614,10 +629,9 @@
         },
         "legend": {
           "showLegend": true,
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "right",
           "values": [
-            "percent",
             "value"
           ]
         },
@@ -928,6 +942,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTP 500"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "light-red"
                 }
               }
             ]

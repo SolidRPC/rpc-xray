@@ -345,7 +345,13 @@ async def test_http_status_precedence(mode, status, outcome):
             "caller_error"
         ]
     assert outcomes(xray) == {outcome: 1}
-    assert "rpc_xray_sized_responses_total{" in xray.metrics()
+    sizes = [
+        sample.value
+        for family in text_string_to_metric_families(xray.metrics())
+        for sample in family.samples
+        if sample.name == "rpc_xray_response_bytes_total"
+    ]
+    assert sizes == [len(PAYLOADS["caller_error"])]
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])

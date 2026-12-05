@@ -555,7 +555,7 @@ add(
     50,
     {
         "type": "piechart",
-        "title": "Requests by HTTP status class",
+        "title": "HTTP classes",
         "description": "One response per HTTP exchange. A batch has one status. A JSON-RPC error inside HTTP 200 belongs to 2xx. Calls failing before headers have no HTTP class.",
         "targets": [target(status_classes, "{{status_class}}", "A", True)],
         "fieldConfig": {
@@ -1150,13 +1150,14 @@ ratio_colors(panels[-1], [(None, NEUTRAL), (0.000001, AMBER)])
 
 http_error_colors = [
     override("HTTP 429", AMBER),
+    override("HTTP 500", "light-red"),
     override("HTTP 502", "purple"),
     override("HTTP 503", RED),
 ]
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
 distribution(
     81,
-    "HTTP error status code distribution",
+    "HTTP errors by code",
     "Each slice shows one status code’s share of HTTP 4xx and 5xx responses in the selected period. A batch counts once. Errors inside HTTP 200 and calls without an HTTP response are excluded.",
     http_error_counts,
     "HTTP {{status_code}}",
@@ -1167,6 +1168,7 @@ distribution(
     7,
     False,
 )
+panels[-1]["options"]["legend"].update(displayMode="list", values=["value"])
 panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
 non_ok = f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}'
