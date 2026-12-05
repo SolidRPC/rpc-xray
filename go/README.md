@@ -4,7 +4,7 @@ A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or ne
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.0
+## Monitoring in 0.2.1
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
@@ -15,7 +15,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module with the Go CLI.
 
 ```bash
-go get github.com/SolidRPC/rpc-xray/go@v0.2.0
+go get github.com/SolidRPC/rpc-xray/go@v0.2.1
 ```
 
 To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
@@ -28,7 +28,7 @@ go version -m sample
 git -C "$XRAY" rev-parse HEAD
 ```
 
-Releases from this subdirectory require tags such as `go/v0.2.0`.
+Releases from this subdirectory require tags such as `go/v0.2.1`.
 
 ## Integrate
 

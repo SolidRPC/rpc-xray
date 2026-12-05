@@ -10,9 +10,11 @@ This 30-minute sample covers two local RPC endpoints on three simulated networks
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
 
-## Upgrading to 0.2.0
+## Upgrading to 0.2.1
 
-Upgrade your SDK to collect exact HTTP status codes and response bandwidth. Reload the [Prometheus rules](alerts/rpc-xray.rules.yml) and import both Grafana dashboards. Back up any local edits first.
+Version 0.2.1 improves HTTP error timing and bandwidth measurement. The updated dashboards retain first failures across exporter restarts and clear stale incident indicators.
+
+If you manage Prometheus yourself, upgrade to **3.16.0 or a compatible version** before loading the new queries. The bundled stack already uses 3.16.0. Reload the [Prometheus rules](alerts/rpc-xray.rules.yml) and import both Grafana dashboards. Back up any local edits first.
 
 - [RPC Performance](dashboards/rpc-xray.json) keeps the original dashboard UID. Start here to compare traffic, latency and success across networks and providers.
 - [Errors and Incidents](dashboards/rpc-xray-errors.json) shows errors per second, HTTP error codes, incident thresholds and fleet history.
@@ -25,10 +27,10 @@ All four SDKs use the same metric names, labels, histogram buckets, and error cl
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.0) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.0/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.1 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.1) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.1 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.1/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.1](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.1) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.1 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.1) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 Choose your language and run its example. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
 
@@ -293,10 +295,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.0.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.1.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.0.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.1.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.
