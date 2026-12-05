@@ -603,7 +603,7 @@ kpi(
     4,
     None,
     "Total calls divided by the entire selected duration, including time before the app started.",
-    2,
+    3,
     height=5,
 )
 kpi(
@@ -621,7 +621,7 @@ kpi(
     height=5,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
-status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")}, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
+status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
     {
@@ -841,7 +841,7 @@ table(
     "Five-minute application traffic, errors and HTTP latency by chain. Sized is the share of HTTP responses with a complete decoded body counted in response bytes. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
     {"chain": "Network"},
     [
-        ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 2),
+        ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 3),
         ("Error %", error_ratio("chain"), "percentunit", 3),
         (
             "Sized",
@@ -914,23 +914,6 @@ def distribution(
         w,
         h,
     )
-
-    if legend == "{{provider}}":
-        panel = panels[-1]
-        panel["targets"][0]["format"] = "table"
-        panel["transformations"] = [
-            {
-                "id": "rowsToFields",
-                "options": {
-                    "mappings": [
-                        {"fieldName": "provider", "handlerKey": "field.name"},
-                        {"fieldName": "Value", "handlerKey": "field.value"},
-                        {"fieldName": "Time", "handlerKey": "__ignore"},
-                    ]
-                },
-            }
-        ]
-        panel["fieldConfig"]["defaults"]["color"]["mode"] = "palette-classic-by-name"
 
 
 distribution(
@@ -1014,7 +997,7 @@ head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. A blank probe cell means no probe samples.",
+    "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
     head_keys,
     [
         (
@@ -1063,7 +1046,7 @@ distribution(
     72,
     "Provider Error Distribution",
     "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
-    f'sum by (provider,status_class) (label_replace({errors_by_code}, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
+    f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
     "locale",
     18,
@@ -1139,7 +1122,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
         width,
         None,
         help_text,
-        2,
+        3 if unit == "reqps" else 2,
         "No samples",
         height=5,
     )
@@ -1274,7 +1257,7 @@ panels[-1]["options"]["legend"].update(displayMode="list", values=["value"])
 panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
 non_ok = f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}'
-mix = f'sum by (outcome) ({observed(non_ok)}) or on () label_replace(0 * {total}, "outcome", "Zero baseline", "__name__", ".*")'
+mix = f'{summed(non_ok, " by (outcome)")} or on () label_replace(0 * {total}, "outcome", "Zero baseline", "__name__", ".*")'
 
 add(
     14,
@@ -1287,6 +1270,16 @@ add(
             "defaults": {
                 "min": 0,
                 "displayName": "${__field.labels.outcome}",
+                "noValue": "Unmeasured",
+                "mappings": [
+                    {
+                        "type": "special",
+                        "options": {
+                            "match": "nan",
+                            "result": {"text": "Unmeasured", "color": NEUTRAL},
+                        },
+                    }
+                ],
                 "color": {"mode": "fixed", "fixedColor": "blue"},
                 "decimals": 0,
             },

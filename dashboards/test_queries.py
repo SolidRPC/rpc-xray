@@ -874,4 +874,38 @@ for title, prefix in [
             if re.search(rule["matcher"]["options"].strip("/"), prefix + code)
         ]
         assert matches == [color]
+tests.append(
+    test(
+        "cold counters cannot hide measured errors in the same group",
+        [
+            info,
+            count("http_error", "_x17 44 44 stale"),
+            {"series": 'rpc_xray_info{instance="cold"}', "values": "_x17 1 1 stale"},
+            {
+                "series": 'rpc_xray_requests_total{instance="cold",chain="ethereum",provider="west.test",outcome="http_error"}',
+                "values": "_x17 1 1 stale",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="503"}',
+                "values": "_x17 44 44 stale",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{instance="cold",chain="ethereum",provider="west.test",status_code="502"}',
+                "values": "_x17 1 1 stale",
+            },
+        ],
+        [
+            check("Observed errors by outcome", [('{outcome="http_error"}', 44)]),
+            check("HTTP classes", [('{status_class="5xx"}', 44)]),
+            check(
+                "Provider Error Distribution",
+                [('{provider="west.test",status_class="5xx"}', 44)],
+            ),
+        ],
+    )
+)
+load_pie = panels["Provider Load Distribution"]
+assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
+assert not load_pie.get("transformations")
+assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3
 print(json.dumps({"tests": tests}))
