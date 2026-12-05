@@ -9,7 +9,7 @@ import {
 } from "./classify.js";
 import { Registry, type GaugeSample } from "./registry.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 const MAX_ENDPOINTS = 32;
 const MAX_PENDING = 2000;

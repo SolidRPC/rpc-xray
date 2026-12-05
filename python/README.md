@@ -4,7 +4,7 @@ Prometheus metrics for HTTPX sync and async clients, requests, and web3.py's syn
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.0
+## Monitoring in 0.2.1
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
@@ -90,7 +90,7 @@ To test an unreleased version, build and install the distributable wheel from th
 python3 -m venv .venv
 .venv/bin/python -m pip install build
 .venv/bin/python -m build python
-.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.2.0-py3-none-any.whl[requests]' 'web3>=7,<9'
+.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.2.1-py3-none-any.whl[requests]' 'web3>=7,<9'
 ```
 
 For an HTTPX-only app, install the same wheel without `[requests]` or `web3`. Existing applications can install the wheel into their own environment and retain their supported web3.py version. The wheel installs the package, not an editable checkout. Building it does not publish anything.
