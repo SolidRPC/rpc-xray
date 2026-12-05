@@ -33,7 +33,7 @@ Expect JSON with `status`, `chain`, and `blockNumber` at `/`. After a successful
 
 Press Ctrl+C to stop. Shutdown stops polling and closes the HTTP listener. Shutdown cancels an in-flight request. The asynchronous RPC client also enforces a 4.5-second total deadline. Do not leave the example running when you no longer need its RPC traffic.
 
-## Check the 0.2.0 metrics
+## Check the 0.2.1 metrics
 
 After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
 
