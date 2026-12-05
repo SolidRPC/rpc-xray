@@ -136,7 +136,7 @@ The demo uses only local mock servers. Its separate target file scrapes `demo:94
 
 Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert. Slack incident notifications include a recovery message with the duration. Message titles use the configured Alertmanager host port on localhost by default. When teammates need to open them, set `ALERTMANAGER_EXTERNAL_URL` to their reachable Alertmanager URL and recreate the service.
 
-For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Rollups first appear at the next five-minute evaluation. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
+For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Fleet rollups refresh every minute. Weekly charts use one sample per five-minute interval. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
 
 Already running Prometheus? Take the files you need:
 

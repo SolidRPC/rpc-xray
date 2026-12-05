@@ -475,6 +475,25 @@ tests.append(
         [check("Incident status", scalar(2))],
     )
 )
+for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
+    checks = [
+        check("Weekly sample coverage", scalar(1)),
+        check("Weekly failures · all providers", scalar(604800)),
+        check("Projected failures · all providers", scalar(2592000)),
+    ]
+    for query in checks:
+        query["eval_time"] = "7d"
+    tests.append(
+        {
+            "name": "one observation per five minutes at " + interval,
+            "interval": interval,
+            "input_series": [
+                {"series": "rpc_xray:failed_requests:rate5m_total", "values": values}
+            ],
+            "promql_expr_test": checks,
+        }
+    )
+
 for label, values, expected in [
     ("more", "0x2016 1x2015", scalar(1)),
     ("fewer", "1x2016 0x2015", scalar(-1)),
