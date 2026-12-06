@@ -443,8 +443,12 @@ def table(
         names.update(extra_fields)
         order.extend(extra_fields)
     if "chain" in keys:
-        formats.append({"matcher": {"id": "byName", "options": "Network"},
-                        "properties": [{"id": "custom.width", "value": 176}]})
+        formats.append(
+            {
+                "matcher": {"id": "byName", "options": "Network"},
+                "properties": [{"id": "custom.width", "value": 176}],
+            }
+        )
     if drill_chain:
         formats.append(
             {
@@ -565,93 +569,121 @@ kpi(
     "locale",
     0,
     1,
-    3,
+    6,
     None,
     "Estimated RPC calls during the selected period, including failed calls. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
     0,
-    height=5,
+    height=3,
 )
 kpi(
     46,
     "Response bytes",
     grouped(response_bytes, "", "increase", "$__range"),
     "bytes",
-    3,
+    12,
     1,
-    3,
+    6,
     NEUTRAL,
     "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
     2,
-    height=5,
+    height=3,
 )
 kpi(
     47,
     "Total errors",
     errors,
     "locale",
-    6,
+    18,
     1,
-    3,
+    6,
     NEUTRAL,
     "Estimated unsuccessful application calls, including caller errors. Calls before the first successful scrape may be missing.",
     0,
-    height=5,
+    height=3,
 )
 ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
-complete = f"(({unverified} == 0) and on() ({classified} > 0)) unless on() {missing_coverage}"
+complete = (
+    f"(({unverified} == 0) and on() ({classified} > 0)) unless on() {missing_coverage}"
+)
 coverage_flag = f'(label_replace(vector(1), "coverage", "Complete", "", "") and on() ({complete})) or on() vector(1)'
 kpi(
     48,
     "Success rate",
     f"(1 - ({error_fraction})) * on() group_left(coverage) ({coverage_flag})",
     "percentunit",
-    15,
-    1,
-    3,
+    12,
+    4,
+    6,
     GREEN,
     "Successful calls divided by classified calls. The percentage stays neutral unless every call has a known outcome and coverage can be verified.",
     2,
     "Unmeasured",
-    height=5,
+    height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.999, AMBER), (0.9999, GREEN)])
 success = panels[-1]
 success["targets"][0]["legendFormat"] = "{{coverage}}"
-success["fieldConfig"]["defaults"].update(min=0, max=1, color={"mode": "fixed", "fixedColor": NEUTRAL})
-success["fieldConfig"]["overrides"] = [{
-    "matcher": {"id": "byName", "options": "Complete"},
-    "properties": [{"id": "color", "value": {"mode": "thresholds"}}],
-}]
-kpi(101, "Successful calls", range_outcomes('outcome="ok"'), "locale", 9, 1, 3, NEUTRAL,
-    "Calls with a successful RPC reply. Divide by Classified calls to get Success rate.", 0, height=5)
-kpi(102, "Classified calls", classified, "locale", 12, 1, 3, NEUTRAL,
-    "Calls with a known outcome, including failures. Subtract this from Total requests to find unverified calls.", 0, height=5)
+success["fieldConfig"]["defaults"].update(
+    min=0, max=1, color={"mode": "fixed", "fixedColor": NEUTRAL}
+)
+success["fieldConfig"]["overrides"] = [
+    {
+        "matcher": {"id": "byName", "options": "Complete"},
+        "properties": [{"id": "color", "value": {"mode": "thresholds"}}],
+    }
+]
+kpi(
+    101,
+    "Successful calls",
+    range_outcomes('outcome="ok"'),
+    "locale",
+    0,
+    4,
+    6,
+    NEUTRAL,
+    "Calls with a successful RPC reply. Divide by Classified calls to get Success rate.",
+    0,
+    height=3,
+)
+kpi(
+    102,
+    "Classified calls",
+    classified,
+    "locale",
+    6,
+    4,
+    6,
+    NEUTRAL,
+    "Calls with a known outcome, including failures. Subtract this from Total requests to find unverified calls.",
+    0,
+    height=3,
+)
 kpi(
     40,
     "Request rate",
     f"{total} / $__range_s",
     "reqps",
-    21,
+    6,
     1,
-    3,
+    6,
     None,
     "Total calls divided by the entire selected duration, including time before the app started.",
     3,
-    height=5,
+    height=3,
 )
 kpi(
     90,
-    "Classified",
+    "Classification coverage",
     f"((1 - {unverified} / ({total} > 0)) >= 0) unless on() {missing_coverage}",
     "percentunit",
     18,
-    1,
-    3,
+    4,
+    6,
     NEUTRAL,
     coverage_help,
     2,
     "Unavailable",
-    height=5,
+    height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
@@ -685,7 +717,7 @@ add(
         },
     },
     18,
-    6,
+    7,
     6,
     6,
 )
@@ -700,7 +732,7 @@ for panel_id, label, title, x in [
         grouped(TRAFFIC, label, "increase", "$__range"),
         "{{" + label + "}}",
         x,
-        12,
+        13,
         8,
     )
 
@@ -722,7 +754,7 @@ plot(
     "Success",
     "percentunit",
     0,
-    6,
+    7,
     6,
     6,
     "Estimated share of successful RPC calls among classified calls in each interval.",
@@ -735,7 +767,7 @@ plot(
     "Calls/s",
     "reqps",
     6,
-    6,
+    7,
     6,
     6,
     "Application calls per second.",
@@ -747,7 +779,7 @@ plot(
     "Errors",
     "percentunit",
     12,
-    6,
+    7,
     6,
     6,
     "Share of unsuccessful RPC calls among classified calls in each interval.",
@@ -793,7 +825,7 @@ plot(
     "{{method}}",
     "reqps",
     16,
-    12,
+    13,
     8,
     7,
     "Application requests per second by JSON-RPC method.",
@@ -900,7 +932,7 @@ table(
     "Calls/s",
     drill_chain=True,
 )
-panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 96
+panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 78
 
 
 def distribution(
@@ -1233,7 +1265,7 @@ kpi(
     "locale",
     11,
     32,
-    4,
+    3,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1246,7 +1278,7 @@ kpi(
     "Extra wait",
     f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
-    15,
+    14,
     32,
     3,
     None,
@@ -1261,7 +1293,7 @@ kpi(
     "Unverified",
     f"{unverified} unless on() {missing_coverage}",
     "locale",
-    18,
+    17,
     32,
     3,
     NEUTRAL,
@@ -1365,9 +1397,9 @@ add(
         base_color=NEUTRAL,
         no_value="No samples",
     ),
-    21,
+    20,
     32,
-    3,
+    4,
     3,
 )
 panels[-1]["maxDataPoints"] = failure_plot["maxDataPoints"]

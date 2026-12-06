@@ -209,6 +209,8 @@ jobs:
         run: |
           python3 dashboards/test_queries.py > /tmp/dashboard-tests.json
           promtool test rules /tmp/dashboard-tests.json
+      - name: Slack links open the matching incident history
+        run: python3 alerts/tests/test_history_links.py
       - name: Compose configurations are valid
         run: |
           docker compose -f stack/docker-compose.yml config --quiet

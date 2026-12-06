@@ -114,7 +114,7 @@ tests = [
             count("ok", "_x12 0+10x7"),
             count("unverified", "_x12 1x7"),
         ],
-        [check("Classified", [])],
+        [check("Classification coverage", [])],
     ),
     test(
         "legacy exporters cannot claim coverage",
@@ -123,7 +123,7 @@ tests = [
             verified_info,
             {"series": 'rpc_xray_info{version="0.2.1"}', "values": "1x20"},
         ],
-        [check("Classified", []), check("Unverified", [])],
+        [check("Classification coverage", []), check("Unverified", [])],
     ),
     test(
         "mixed coverage",
@@ -134,7 +134,7 @@ tests = [
             count("unverified", "0+10x20"),
         ],
         [
-            check("Classified", scalar(0.5)),
+            check("Classification coverage", scalar(0.5)),
             check("Unverified", scalar(100)),
             check("Total requests", scalar(200)),
             check("Total errors", scalar(20)),
@@ -147,7 +147,7 @@ tests = [
         "unknown only",
         [verified_info, count("unverified", "0+10x20")],
         [
-            check("Classified", scalar(0)),
+            check("Classification coverage", scalar(0)),
             check("Unverified", scalar(100)),
             check("Total errors", scalar(0)),
             check("Success rate", []),
@@ -921,6 +921,13 @@ load_pie = panels["Provider Load Distribution"]
 assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
 assert not load_pie.get("transformations")
 assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3
+for name in (
+    "Successful calls",
+    "Classified calls",
+    "Success rate",
+    "Classification coverage",
+):
+    assert panels[name]["gridPos"]["w"] >= 6
 success = panels["Success rate"]["fieldConfig"]
 assert success["defaults"]["color"] == {"mode": "fixed", "fixedColor": "text"}
 assert success["overrides"][0]["matcher"]["options"] == "Complete"
@@ -928,28 +935,58 @@ assert panels["Success rate"]["targets"][0]["legendFormat"] == "{{coverage}}"
 for name in ("Success rate", "Provider error rate", "With faults"):
     assert panels[name]["fieldConfig"]["defaults"]["noValue"] == "Unmeasured"
 pair = '{chain="ethereum",provider="west.test"}'
-tests.extend([
-    test("one success and three unread replies stay neutral", [
-        verified_info, count("ok", "0x19 1"), count("unverified", "0x19 3"),
-    ], [
-        check("Success rate", scalar(1)), check("Classified", scalar(0.25)),
-        check("Successful calls", scalar(1)), check("Classified calls", scalar(1)),
-    ]),
-    test("only verified complete coverage enables success colors", [
-        verified_info, count("ok", "0x19 1"),
-    ], [check("Success rate", [('{coverage="Complete"}', 1)])]),
-    test("cold first scrape has no measured rate", [
-        dict(verified_info, values="_x19 1"), count("ok", "_x19 7"),
-    ], [check("Success rate", []), check("Provider error rate", [])]),
-    test("failure tables expose the denominator", [
-        verified_info, count("ok", "0x19 2"), count("http_error", "0x19 1"),
-        count("unverified", "0x19 1"),
-    ], [
-        check("Provider failures · 5m", [(pair, 4)]),
-        check("Provider failures · 5m", [(pair, 1)], ref=1),
-        check("Provider failures · 5m", [(pair, 3)], ref=2),
-        check("Provider failures · 5m", [(pair, 1/3)], ref=3),
-        check("Methods with most failures · 5m", [('{method="eth_call"}', 3)], ref=2),
-    ]),
-])
+tests.extend(
+    [
+        test(
+            "one success and three unread replies stay neutral",
+            [
+                verified_info,
+                count("ok", "0x19 1"),
+                count("unverified", "0x19 3"),
+            ],
+            [
+                check("Success rate", scalar(1)),
+                check("Classification coverage", scalar(0.25)),
+                check("Successful calls", scalar(1)),
+                check("Classified calls", scalar(1)),
+            ],
+        ),
+        test(
+            "only verified complete coverage enables success colors",
+            [
+                verified_info,
+                count("ok", "0x19 1"),
+            ],
+            [check("Success rate", [('{coverage="Complete"}', 1)])],
+        ),
+        test(
+            "cold first scrape has no measured rate",
+            [
+                dict(verified_info, values="_x19 1"),
+                count("ok", "_x19 7"),
+            ],
+            [check("Success rate", []), check("Provider error rate", [])],
+        ),
+        test(
+            "failure tables expose the denominator",
+            [
+                verified_info,
+                count("ok", "0x19 2"),
+                count("http_error", "0x19 1"),
+                count("unverified", "0x19 1"),
+            ],
+            [
+                check("Provider failures · 5m", [(pair, 4)]),
+                check("Provider failures · 5m", [(pair, 1)], ref=1),
+                check("Provider failures · 5m", [(pair, 3)], ref=2),
+                check("Provider failures · 5m", [(pair, 1 / 3)], ref=3),
+                check(
+                    "Methods with most failures · 5m",
+                    [('{method="eth_call"}', 3)],
+                    ref=2,
+                ),
+            ],
+        ),
+    ]
+)
 print(json.dumps({"tests": tests}))
