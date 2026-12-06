@@ -686,6 +686,16 @@ kpi(
     height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
+panels[-1]["fieldConfig"]["defaults"]["mappings"].append(
+    {
+        "type": "range",
+        "options": {
+            "from": 0.99995,
+            "to": 0.9999999999999999,
+            "result": {"text": "<100%", "color": AMBER},
+        },
+    }
+)
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
@@ -1212,7 +1222,7 @@ kpi(
     "short",
     0,
     32,
-    3,
+    6,
     NEUTRAL,
     "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
     3,
@@ -1225,11 +1235,11 @@ kpi(
     "Provider error rate",
     f"{failed} / ({classified} > 0)",
     "percentunit",
-    3,
+    6,
     32,
-    4,
+    6,
     NEUTRAL,
-    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded.",
+    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded. With incomplete or unknown coverage, a low rate stays neutral. Warnings and critical rates keep their colors.",
     3,
     "Unmeasured",
 )
@@ -1240,7 +1250,7 @@ target_bands(
         ("warning", f"{budget} + 1e-12", AMBER),
         ("critical", f"10 * {budget} + 1e-12", RED),
     ],
-    measured=f"({classified} > 0)",
+    measured=f"(({complete}) or on() (({failed} / ({classified} > 0)) > ({budget} + 1e-12)))",
 )
 
 panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
@@ -1250,9 +1260,9 @@ kpi(
     "Provider failures",
     failed,
     "locale",
-    7,
+    12,
     32,
-    4,
+    6,
     "text",
     "Calls that hit an HTTP error, a rate limit, a timeout, a network failure or a provider JSON-RPC error. An invalid response also counts. Check the breakdown below to see which happened.",
     0,
@@ -1263,9 +1273,9 @@ kpi(
     "Caller errors",
     caller,
     "locale",
-    11,
+    18,
     32,
-    3,
+    6,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1278,9 +1288,9 @@ kpi(
     "Extra wait",
     f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
-    14,
-    32,
-    3,
+    12,
+    35,
+    6,
     None,
     "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
@@ -1293,14 +1303,27 @@ kpi(
     "Unverified",
     f"{unverified} unless on() {missing_coverage}",
     "locale",
-    17,
-    32,
-    3,
+    6,
+    35,
+    6,
     NEUTRAL,
     coverage_help,
     0,
 )
 ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
+
+kpi(
+    103,
+    "Classified requests",
+    classified,
+    "locale",
+    0,
+    35,
+    6,
+    NEUTRAL,
+    "Calls with a known outcome over the selected range. Provider failures divided by this count gives the provider error rate.",
+    0,
+)
 
 http_error_colors = status_colors("HTTP ")
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
@@ -1312,7 +1335,7 @@ distribution(
     "HTTP {{status_code}}",
     "locale",
     0,
-    35,
+    38,
     8,
     7,
     False,
@@ -1363,7 +1386,7 @@ add(
         },
     },
     8,
-    35,
+    38,
     7,
     7,
 )
@@ -1378,7 +1401,7 @@ plot(
     "{{outcome}}",
     "reqps",
     15,
-    35,
+    38,
     9,
     7,
     "Hover over the last point for its sample time. Last chart sample shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
@@ -1397,9 +1420,9 @@ add(
         base_color=NEUTRAL,
         no_value="No samples",
     ),
-    20,
-    32,
-    4,
+    18,
+    35,
+    6,
     3,
 )
 panels[-1]["maxDataPoints"] = failure_plot["maxDataPoints"]
@@ -1411,7 +1434,7 @@ plot(
     "{{provider}}",
     "percentunit",
     0,
-    42,
+    45,
     12,
     7,
     "Provider failures divided by classified calls for each provider over five minutes.",
@@ -1425,7 +1448,7 @@ plot(
     "HTTP {{status_code}}",
     "reqps",
     12,
-    42,
+    45,
     12,
     7,
     "Actual HTTP responses per second. One response per observed exchange, including batches. Errors inside HTTP 200 retain status 200. Requires an SDK with HTTP status instrumentation.",
@@ -1464,7 +1487,7 @@ table(
         (None, leading, "short", 0),
     ],
     0,
-    49,
+    52,
     24,
     7,
     "Failed calls",
@@ -1482,7 +1505,7 @@ table(
         ("Error %", error_ratio("method"), "percentunit", 3),
     ],
     0,
-    56,
+    59,
     24,
     7,
     "Failed calls",
@@ -1500,7 +1523,7 @@ ranking(
     ),
     "{{chain}}",
     0,
-    63,
+    66,
     12,
 )
 ranking(
@@ -1510,7 +1533,7 @@ ranking(
     http_error_counts,
     "{{status_code}}",
     12,
-    63,
+    66,
     12,
 )
 

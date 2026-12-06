@@ -989,4 +989,27 @@ tests.extend(
         ),
     ]
 )
+for name in (
+    "Provider error rate",
+    "Classified requests",
+    "Unverified",
+    "Last chart sample",
+):
+    assert panels[name]["gridPos"]["w"] >= 6
+near_full = panels["Classification coverage"]["fieldConfig"]["defaults"]["mappings"][
+    -1
+]["options"]
+assert near_full["from"] <= 25000 / 25001 <= near_full["to"] < 1
+assert near_full["result"]["text"] == "<100%"
+tests.append(
+    test(
+        "partial coverage cannot turn a low provider error rate green",
+        [verified_info, count("ok", "0x19 25000"), count("unverified", "0x19 1")],
+        [
+            check("Provider error rate", scalar(0)),
+            check("Provider error rate", [], ref=1),
+            check("Classified requests", scalar(25000)),
+        ],
+    )
+)
 print(json.dumps({"tests": tests}))

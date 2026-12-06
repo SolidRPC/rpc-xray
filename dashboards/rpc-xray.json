@@ -756,6 +756,17 @@
                   "color": "text"
                 }
               }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 0.99995,
+                "to": 0.9999999999999999,
+                "result": {
+                  "text": "<100%",
+                  "color": "orange"
+                }
+              }
             }
           ],
           "decimals": 2,
