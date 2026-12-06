@@ -6,7 +6,7 @@ Instrument your existing RPC client to see which methods drive traffic, when an 
 
 ![RPC X-Ray overview with range totals, HTTP status classes, traffic rankings and rates](assets/dashboard.png)
 
-This local sample uses two simulated endpoints on three networks. The HTTP chart counts responses by status class. Total errors also includes JSON-RPC failures inside HTTP 200.
+This local sample uses three simulated endpoints on three networks. The HTTP chart counts responses by status class. Total errors also includes JSON-RPC failures inside HTTP 200.
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
 
@@ -322,10 +322,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.2.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.3.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.2.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.3.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

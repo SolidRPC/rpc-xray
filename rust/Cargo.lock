@@ -3655,7 +3655,7 @@ dependencies = [
 
 [[package]]
 name = "solidrpc-rpc-xray"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "alloy",
  "alloy-json-rpc",
