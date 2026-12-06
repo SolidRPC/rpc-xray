@@ -38,7 +38,7 @@ The root endpoint returns `chain`, `status`, and `blockNumber`. A successful pol
 
 Press Ctrl+C to stop. Shutdown cancels an in-flight request, stops polling, closes the metrics listener, and closes the RPC client. Stop the app when you no longer need its provider traffic.
 
-## Check the 0.2.1 metrics
+## Check the metrics
 
 After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
 

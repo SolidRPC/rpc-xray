@@ -1146,9 +1146,9 @@ dependencies = [
 
 [[package]]
 name = "solidrpc-rpc-xray"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09b9cd3feb433c3ffa30b82b251a5c89d0fa01fb909242e0b511a20c292b9deb"
+checksum = "515d3920a0e54380cc2a3ecc4cb33e37f4c05bf1860c61437dc7d90a4c9e95b2"
 dependencies = [
  "bytes",
  "futures-util",
