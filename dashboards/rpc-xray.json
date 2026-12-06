@@ -175,7 +175,7 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 6,
+        "w": 5,
         "h": 3
       },
       "datasource": {
@@ -263,9 +263,9 @@
       },
       "id": 40,
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 1,
-        "w": 6,
+        "w": 5,
         "h": 3
       },
       "datasource": {
@@ -275,7 +275,7 @@
     },
     {
       "type": "stat",
-      "title": "Response bytes",
+      "title": "Decoded bytes",
       "description": "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
       "targets": [
         {
@@ -284,7 +284,7 @@
             "uid": "prometheus"
           },
           "expr": "(sum((((first_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or sum((((first_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_response_bytes_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]))))",
-          "legendFormat": "Response bytes",
+          "legendFormat": "Decoded bytes",
           "refId": "A",
           "instant": true,
           "range": false
@@ -341,9 +341,98 @@
       },
       "id": 46,
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 1,
-        "w": 6,
+        "w": 5,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Bodies sized",
+      "description": "Share of HTTP responses included in Decoded bytes. A batch counts once. Unread, oversized or still-compressed bodies can be missing. No HTTP response means no denominator.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_max(((sum((((first_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or sum((((first_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_sized_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) or (0 * (sum((((first_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or sum((((first_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))))) / ((sum((((first_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])) > 0) or sum((((first_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) + increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range] anchored)) and (count_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) < on(job,instance) group_left max by(job,instance)(count_over_time(rpc_xray_info[$__range])) or (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) and on(job,instance) (rpc_xray_info offset $__range == 1))) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) or (((changes(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) == 0) and (last_over_time(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) > 0) unless rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"} offset $__range) * NaN) or increase(rpc_xray_http_responses_total{chain=~\"$network\", provider=~\"$provider\"}[$__range])))) > 0), 1) unless on() (present_over_time(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}[$__range]) unless on(job,instance) (present_over_time(rpc_xray_info{classification=\"verified\"}[$__range]) unless on(job,instance) present_over_time(rpc_xray_info{classification!=\"verified\"}[$__range])))",
+          "legendFormat": "Bodies sized",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 0.99995,
+                "to": 0.9999999999999999,
+                "result": {
+                  "text": "<100%",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "decimals": 2,
+          "noValue": "Unavailable"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 104,
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 5,
         "h": 3
       },
       "datasource": {
@@ -431,9 +520,9 @@
       },
       "id": 47,
       "gridPos": {
-        "x": 18,
+        "x": 20,
         "y": 1,
-        "w": 6,
+        "w": 4,
         "h": 3
       },
       "datasource": {

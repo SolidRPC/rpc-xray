@@ -569,7 +569,7 @@ kpi(
     "locale",
     0,
     1,
-    6,
+    5,
     None,
     "Estimated RPC calls during the selected period, including failed calls. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
     0,
@@ -577,12 +577,12 @@ kpi(
 )
 kpi(
     46,
-    "Response bytes",
+    "Decoded bytes",
     grouped(response_bytes, "", "increase", "$__range"),
     "bytes",
-    12,
+    10,
     1,
-    6,
+    5,
     NEUTRAL,
     "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
     2,
@@ -593,9 +593,9 @@ kpi(
     "Total errors",
     errors,
     "locale",
-    18,
+    20,
     1,
-    6,
+    4,
     NEUTRAL,
     "Estimated unsuccessful application calls, including caller errors. Calls before the first successful scrape may be missing.",
     0,
@@ -663,9 +663,9 @@ kpi(
     "Request rate",
     f"{total} / $__range_s",
     "reqps",
-    6,
+    5,
     1,
-    6,
+    5,
     None,
     "Total calls divided by the entire selected duration, including time before the app started.",
     3,
@@ -686,16 +686,34 @@ kpi(
     height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
-panels[-1]["fieldConfig"]["defaults"]["mappings"].append(
-    {
-        "type": "range",
-        "options": {
-            "from": 0.99995,
-            "to": 0.9999999999999999,
-            "result": {"text": "<100%", "color": AMBER},
-        },
-    }
+sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
+range_responses = summed(http_responses)
+range_sized = summed(sized)
+kpi(
+    104,
+    "Bodies sized",
+    f"clamp_max(({range_sized} or (0 * {range_responses})) / ({range_responses} > 0), 1) unless on() {missing_coverage}",
+    "percentunit",
+    15,
+    1,
+    5,
+    NEUTRAL,
+    "Share of HTTP responses included in Decoded bytes. A batch counts once. Unread, oversized or still-compressed bodies can be missing. No HTTP response means no denominator.",
+    2,
+    "Unavailable",
+    height=3,
 )
+for coverage_panel in panels[-2:]:
+    coverage_panel["fieldConfig"]["defaults"]["mappings"].append(
+        {
+            "type": "range",
+            "options": {
+                "from": 0.99995,
+                "to": 0.9999999999999999,
+                "result": {"text": "<100%", "color": AMBER},
+            },
+        }
+    )
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
@@ -903,7 +921,6 @@ plot(
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
 )
 
-sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
 responses = grouped(http_responses, "chain", "increase")
 measured = grouped(sized, "chain", "increase")
 

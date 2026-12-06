@@ -129,6 +129,8 @@ Docker Desktop reaches the Mac or Windows host through `host.docker.internal`. O
 
 Leave `SLACK_WEBHOOK_URL` unset to run without notifications. To enable Slack, set it in an ignored `stack/.env` file and recreate Alertmanager with `docker compose up -d --force-recreate alertmanager`.
 
+To disable optional offer messages, set `offers: false` in JavaScript or Rust, `offers=False` in Python, or `DisableOffers: true` in Go. Incident alerts remain enabled.
+
 To see both dashboards with sample traffic and scripted incidents before touching your own code:
 
 ```bash
@@ -212,7 +214,7 @@ Start in **Overview** and select a network, provider and time range. **Request r
 
 Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
 
-**Response bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. The network table shows this share as **Sized** over five minutes.
+**Decoded bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. **Bodies sized** shows the share over the selected range. The network table shows it as **Sized** over five minutes.
 
 The **HTTP classes** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
 

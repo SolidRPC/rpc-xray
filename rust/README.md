@@ -26,7 +26,7 @@ The [complete reqwest example](https://github.com/SolidRPC/rpc-xray/blob/main/ex
 
 ## reqwest
 
-Add the direct dependencies used below to your app. Enable `gzip` if your endpoint compresses replies. With that feature enabled, reqwest normally decodes gzip automatically. Check that your client has not disabled decoding with `.no_gzip()`. Still-compressed bytes cannot establish a successful JSON reply.
+Add the direct dependencies used below to your app. Enable `gzip` if your endpoint compresses replies. With that feature enabled, reqwest normally decodes gzip automatically. Check that your client has not disabled decoding with `.no_gzip()`. Still-compressed bytes cannot establish a successful JSON reply. For example, if four HTTP responses arrive and only one body is measured, the HTTP response counter rises by four, the sized response counter rises by one and **Bodies sized** shows 25%.
 
 ```toml
 [dependencies]

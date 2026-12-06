@@ -586,8 +586,8 @@ tests.append(
             check("Total requests", scalar(120), window="2m"),
             check("Total errors", scalar(30)),
             check("Total errors", scalar(12), window="2m"),
-            check("Response bytes", scalar(30000)),
-            check("Response bytes", scalar(12000), window="2m"),
+            check("Decoded bytes", scalar(30000)),
+            check("Decoded bytes", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
             check("HTTP classes", [('{status_class="2xx"}', 300)]),
@@ -843,14 +843,14 @@ tests.append(
         "first measurement survives shutdown",
         [dict(info, values="1x19 stale"), size, *buckets],
         [
-            check("Response bytes", scalar(40)),
+            check("Decoded bytes", scalar(40)),
             check("Range p95 latency", scalar(0.24)),
             check("Slowest provider p95", [('{provider="west.test"}', 0.24)]),
             check("Network performance · 5m", [('{chain="ethereum"}', 0.24)], ref=3),
         ],
     )
 )
-unknown_bytes = check("Response bytes", scalar(1))
+unknown_bytes = check("Decoded bytes", scalar(1))
 expr = unknown_bytes["expr"]
 unknown_bytes["expr"] = f"count(({expr}) != ({expr}))"
 tests.append(
@@ -1011,5 +1011,33 @@ tests.append(
             check("Classified requests", scalar(25000)),
         ],
     )
+)
+body_labels = 'chain="ethereum",provider="west.test"'
+http = {
+    "series": "rpc_xray_http_responses_total{" + body_labels + ',status_code="200"}',
+    "values": "0x19 4",
+}
+sized = {
+    "series": "rpc_xray_sized_responses_total{" + body_labels + "}",
+    "values": "0x19 1",
+}
+tests.extend(
+    [
+        test(
+            "one measured body among four HTTP responses",
+            [verified_info, count("ok", "0x19 5"), http, sized],
+            [check("Bodies sized", scalar(0.25))],
+        ),
+        test(
+            "no measured bodies",
+            [verified_info, count("unverified", "0x19 4"), http],
+            [check("Bodies sized", scalar(0))],
+        ),
+        test(
+            "no HTTP responses",
+            [verified_info, count("network", "0x19 4")],
+            [check("Bodies sized", [])],
+        ),
+    ]
 )
 print(json.dumps({"tests": tests}))

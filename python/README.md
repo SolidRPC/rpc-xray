@@ -76,9 +76,11 @@ with client, ThreadingHTTPServer((host, port), Metrics) as server:
 
 ### Async HTTPX
 
-For repeated calls, move the client context outside your polling loop. Serve `telemetry.metrics()` through the same handler as above. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
+Set `RPC_URL` and run this standalone check. For repeated calls, keep the client open across your polling loop. Serve `telemetry.metrics()` through the same handler as above. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
 
 ```python
+import asyncio
+import os
 import httpx
 from rpc_xray import AsyncTransport, Xray
 
@@ -91,6 +93,9 @@ async def read_head(url):
         async with client.stream("POST", url, json=payload) as response:
             await response.aread()
             return response.json()
+
+print(asyncio.run(read_head(os.environ["RPC_URL"])))
+print(telemetry.metrics())
 ```
 
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.
