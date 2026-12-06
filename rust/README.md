@@ -26,6 +26,15 @@ The [complete reqwest example](https://github.com/SolidRPC/rpc-xray/blob/main/ex
 
 ## reqwest
 
+Add the direct dependencies used below to your app. Enable `gzip` if your endpoint compresses replies. With that feature enabled, reqwest normally decodes gzip automatically. Check that your client has not disabled decoding with `.no_gzip()`. Still-compressed bytes cannot establish a successful JSON reply.
+
+```toml
+[dependencies]
+solidrpc-rpc-xray = "0.2.2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip"] }
+serde_json = "1"
+```
+
 ```rust,no_run
 use solidrpc_rpc_xray::Xray;
 
@@ -72,6 +81,8 @@ fn integrate(existing_http: reqwest::Client, url: reqwest::Url) {
 Expose the same `telemetry.metrics()` at `/metrics`. The [complete Alloy example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/alloy/README.md) includes the provider, HTTP server, shutdown handling, and matching Prometheus configuration. Its build and mock integration test run in CI.
 
 `XrayHttp` observes HTTP status before Alloy decodes JSON-RPC errors. HTTP 500 is `http_error` and HTTP 429 is `rate_limited`, even when the body is a valid JSON-RPC error or success packet. The packets and errors returned to Alloy callers match its HTTP transport, including error bodies and `Retry-After`. Inspection is bounded by `max_body_bytes`. Like Alloy's HTTP transport, it reads the full response body for decoding, with no additional reads for telemetry. It does not change your client headers, timeout, retry, redirect, or TLS configuration and makes no discovery or probe calls.
+
+Check the application result separately. Alloy can reject a valid null result when the requested Rust type requires a value. A mismatched reply ID can also fail telemetry validation even if the caller accepts the payload. Use unique string IDs or plain safe integers.
 
 Use this transport once per request path. Do not also wrap the same request with `Xray::execute` or another RPC X-Ray adapter. If you add Alloy retry or fallback layers through `ClientBuilder`, the transport measures each attempt that reaches it. Retries or redirects configured inside the existing reqwest client remain one transport operation. Subscriptions and WebSocket traffic are outside this HTTP transport's scope.
 

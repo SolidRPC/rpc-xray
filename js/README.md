@@ -110,6 +110,8 @@ Prometheus must target the server's actual host, port and path. A Docker scraper
 
 ## Options
 
+Response inspection uses the bytes your HTTP runtime decodes. Some Node versions accept gzip with a truncated trailer. If the decoded JSON is complete and matches the request, telemetry can report success and update the head. Use separate integrity checks if your application needs to verify compressed bytes.
+
 Pass options as the second argument: `xray(fetch, { chain: "base", offers: false })`. The full list is in the [main README](https://github.com/SolidRPC/rpc-xray#configuration).
 
 ## Request budget and lifecycle

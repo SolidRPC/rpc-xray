@@ -140,7 +140,7 @@ tests = [
             check("Total errors", scalar(20)),
             check("Success rate", scalar(0.8)),
             check("Provider error rate", scalar(0.2)),
-            check("Chart time", scalar(600000)),
+            check("Last chart sample", scalar(600000)),
         ],
     ),
     test(
@@ -475,7 +475,7 @@ tests.extend(
                             100,
                         )
                     ],
-                    ref=3,
+                    ref=4,
                 ),
             ],
         ),
@@ -645,7 +645,7 @@ tests.append(
                 provider="west.test",
             ),
             check(
-                "Provider Error Distribution",
+                "HTTP errors by provider",
                 [
                     ('{provider="west.test",status_class="4xx"}', 30),
                     ('{provider="north.test",status_class="5xx"}', 10),
@@ -898,7 +898,7 @@ tests.append(
             check("Observed errors by outcome", [('{outcome="http_error"}', 44)]),
             check("HTTP classes", [('{status_class="5xx"}', 44)]),
             check(
-                "Provider Error Distribution",
+                "HTTP errors by provider",
                 [('{provider="west.test",status_class="5xx"}', 44)],
             ),
         ],
@@ -921,4 +921,35 @@ load_pie = panels["Provider Load Distribution"]
 assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
 assert not load_pie.get("transformations")
 assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3
+success = panels["Success rate"]["fieldConfig"]
+assert success["defaults"]["color"] == {"mode": "fixed", "fixedColor": "text"}
+assert success["overrides"][0]["matcher"]["options"] == "Complete"
+assert panels["Success rate"]["targets"][0]["legendFormat"] == "{{coverage}}"
+for name in ("Success rate", "Provider error rate", "With faults"):
+    assert panels[name]["fieldConfig"]["defaults"]["noValue"] == "Unmeasured"
+pair = '{chain="ethereum",provider="west.test"}'
+tests.extend([
+    test("one success and three unread replies stay neutral", [
+        verified_info, count("ok", "0x19 1"), count("unverified", "0x19 3"),
+    ], [
+        check("Success rate", scalar(1)), check("Classified", scalar(0.25)),
+        check("Successful calls", scalar(1)), check("Classified calls", scalar(1)),
+    ]),
+    test("only verified complete coverage enables success colors", [
+        verified_info, count("ok", "0x19 1"),
+    ], [check("Success rate", [('{coverage="Complete"}', 1)])]),
+    test("cold first scrape has no measured rate", [
+        dict(verified_info, values="_x19 1"), count("ok", "_x19 7"),
+    ], [check("Success rate", []), check("Provider error rate", [])]),
+    test("failure tables expose the denominator", [
+        verified_info, count("ok", "0x19 2"), count("http_error", "0x19 1"),
+        count("unverified", "0x19 1"),
+    ], [
+        check("Provider failures · 5m", [(pair, 4)]),
+        check("Provider failures · 5m", [(pair, 1)], ref=1),
+        check("Provider failures · 5m", [(pair, 3)], ref=2),
+        check("Provider failures · 5m", [(pair, 1/3)], ref=3),
+        check("Methods with most failures · 5m", [('{method="eth_call"}', 3)], ref=2),
+    ]),
+])
 print(json.dumps({"tests": tests}))

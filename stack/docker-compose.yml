@@ -25,11 +25,19 @@ services:
         config=/etc/alertmanager/disabled.yml
         if [ -n "$$SLACK_WEBHOOK_URL" ]; then
           printf %s "$$SLACK_WEBHOOK_URL" > /tmp/slack_url
+          base=$${GRAFANA_EXTERNAL_URL%/}
+          case "$$base" in
+            *[!a-zA-Z0-9.:/_~-]*) echo "Invalid Grafana base URL" >&2; exit 1 ;;
+            http://?*|https://?*) ;;
+            *) echo "Expected an HTTP or HTTPS Grafana base URL" >&2; exit 1 ;;
+          esac
+          printf '{{ define "xray.grafana" }}%s{{ end }}' "$$base" > /tmp/grafana.tmpl
           config=/etc/alertmanager/alertmanager.yml
         fi
         exec /bin/alertmanager --config.file="$$config" --storage.path=/alertmanager --data.retention=744h --web.external-url="$$ALERTMANAGER_EXTERNAL_URL"
     environment:
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      GRAFANA_EXTERNAL_URL: ${GRAFANA_EXTERNAL_URL:-http://localhost:${GRAFANA_PORT:-3000}}
       ALERTMANAGER_EXTERNAL_URL: ${ALERTMANAGER_EXTERNAL_URL:-http://localhost:${ALERTMANAGER_PORT:-9093}}
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
