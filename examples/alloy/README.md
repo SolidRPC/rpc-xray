@@ -34,7 +34,7 @@ Expect JSON with `status`, `chain`, and `blockNumber` at `/`. After a successful
 
 Press Ctrl+C to stop. Shutdown stops polling and closes the HTTP listener. Shutdown cancels an in-flight request. Do not leave the example running when you no longer need its RPC traffic.
 
-## Check the 0.2.1 metrics
+## Check the metrics
 
 After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
 
