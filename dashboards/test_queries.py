@@ -1001,6 +1001,12 @@ near_full = panels["Classification coverage"]["fieldConfig"]["defaults"]["mappin
 ]["options"]
 assert near_full["from"] <= 25000 / 25001 <= near_full["to"] < 1
 assert near_full["result"]["text"] == "<100%"
+assert any(
+    prop["id"] == "mappings" and prop["value"][-1]["options"] == near_full
+    for override in panels["Network performance · 5m"]["fieldConfig"]["overrides"]
+    if override["matcher"]["options"] == "Sized"
+    for prop in override["properties"]
+)
 tests.append(
     test(
         "partial coverage cannot turn a low provider error rate green",

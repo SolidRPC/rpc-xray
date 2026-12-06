@@ -703,17 +703,16 @@ kpi(
     "Unavailable",
     height=3,
 )
+near_full = {
+    "type": "range",
+    "options": {
+        "from": 0.99995,
+        "to": 0.9999999999999999,
+        "result": {"text": "<100%", "color": AMBER},
+    },
+}
 for coverage_panel in panels[-2:]:
-    coverage_panel["fieldConfig"]["defaults"]["mappings"].append(
-        {
-            "type": "range",
-            "options": {
-                "from": 0.99995,
-                "to": 0.9999999999999999,
-                "result": {"text": "<100%", "color": AMBER},
-            },
-        }
-    )
+    coverage_panel["fieldConfig"]["defaults"]["mappings"].append(near_full)
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
@@ -936,7 +935,7 @@ table(
             "Sized",
             f"clamp_max(({measured} or (0 * {responses})) / ({responses} > 0), 1)",
             "percentunit",
-            1,
+            2,
         ),
         (
             "p95",
@@ -960,6 +959,18 @@ table(
     drill_chain=True,
 )
 panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 78
+network_fields = panels[-1]["fieldConfig"]
+network_fields["overrides"].append(
+    {
+        "matcher": {"id": "byName", "options": "Sized"},
+        "properties": [
+            {
+                "id": "mappings",
+                "value": [*network_fields["defaults"]["mappings"], near_full],
+            }
+        ],
+    }
+)
 
 
 def distribution(
