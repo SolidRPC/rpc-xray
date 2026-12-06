@@ -77,7 +77,9 @@ Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
    the client. In JavaScript, use serveMetrics for the shared registry or
    export your Xray instance's metrics(). Python and Rust export
    telemetry.metrics() through the application's HTTP server. Go exposes
-   telemetry.Handler(). Follow the language's complete server example.
+   telemetry.Handler(). When serving raw metrics text, set Content-Type to
+   text/plain; version=0.0.4; charset=utf-8 so Prometheus 3 accepts it.
+   Follow the language's complete server example.
 6. Set the Prometheus host, port and metrics_path to the actual endpoint.
    For Docker, use host.docker.internal to reach the host, not localhost.
    Verify the target is UP and metrics advance after real application calls.
