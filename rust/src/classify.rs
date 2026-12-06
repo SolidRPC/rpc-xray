@@ -39,7 +39,7 @@ pub(crate) struct Request {
 }
 
 pub(crate) fn parse_request(body: &[u8]) -> Option<Request> {
-    let value: Value = serde_json::from_slice(body).ok()?;
+    let value: Value = decode(body)?;
     let batch = value.is_array();
     let items = if let Value::Array(items) = value {
         items
@@ -97,30 +97,128 @@ fn rpc_error(error: &Value) -> &'static str {
 }
 
 fn outcome(value: &Value) -> &'static str {
-    if !value.is_object() {
+    if value.get("jsonrpc").is_some_and(|v| v != "2.0") {
         return "rpc_error";
     }
-    if let Some(error) = value.get("error").filter(|e| !e.is_null()) {
-        return rpc_error(error);
-    }
     if value.get("result").is_some() {
-        "ok"
-    } else {
-        "rpc_error"
+        return if value["jsonrpc"] == "2.0" && value.get("error").is_none() {
+            "ok"
+        } else {
+            "rpc_error"
+        };
     }
+    rpc_error(&value["error"])
 }
 
-fn id_key(value: &Value) -> String {
-    if let Value::Number(number) = value {
-        if number.is_f64() {
-            if let Some(number) = number.as_f64() {
-                if number.fract() == 0.0 {
-                    return format!("{number:.0}");
-                }
+fn replies<'a>(request: &Request, payload: &'a Value) -> BTreeMap<String, Option<&'a Value>> {
+    let mut indexed = BTreeMap::new();
+    if payload.is_array() != request.batch {
+        return indexed;
+    }
+    let items = payload
+        .as_array()
+        .map_or_else(|| std::slice::from_ref(payload), Vec::as_slice);
+    for item in items {
+        let id = &item["id"];
+        if id.is_string() || id.is_number() {
+            indexed
+                .entry(id_key(id))
+                .and_modify(|v| *v = None)
+                .or_insert(Some(item));
+        }
+    }
+    if request.batch {
+        let mut seen = std::collections::BTreeSet::new();
+        for (key, _) in &request.calls {
+            let key = id_key(key);
+            if !seen.insert(key.clone()) {
+                indexed.remove(&key);
             }
         }
     }
-    value.to_string()
+    indexed
+}
+
+fn id_key(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+fn numeric_key(raw: &str) -> Option<String> {
+    let (mantissa, exponent) = raw.split_once(['e', 'E']).unwrap_or((raw, "0"));
+    let sign = if mantissa.starts_with('-') { "-" } else { "" };
+    let unsigned = mantissa.trim_start_matches('-');
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let digits = format!("{whole}{fraction}");
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some("n0".into());
+    }
+    let significant = digits.trim_end_matches('0');
+    let shift = (digits.len() - significant.len()) as i64 - fraction.len() as i64;
+    let power = exponent.parse::<i64>().ok()?.checked_add(shift)?;
+    Some(format!("n{sign}{significant}e{power}"))
+}
+
+fn wire_id(raw: &serde_json::value::RawValue) -> Value {
+    let text = raw.get();
+    match text.as_bytes()[0] {
+        b'"' => serde_json::from_str::<String>(text)
+            .map(|s| Value::String(format!("s{s}")))
+            .unwrap_or(Value::Bool(false)),
+        b'n' => Value::Null,
+        b'-' | b'0'..=b'9' => numeric_key(text)
+            .map(Value::String)
+            .unwrap_or(Value::Bool(false)),
+        _ => Value::Bool(false),
+    }
+}
+
+struct Envelope;
+
+impl<'de> serde::de::Visitor<'de> for Envelope {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a JSON-RPC object")
+    }
+
+    fn visit_map<M: serde::de::MapAccess<'de>>(self, mut fields: M) -> Result<Value, M::Error> {
+        let mut object = serde_json::Map::new();
+        let mut duplicate = false;
+        while let Some(key) = fields.next_key::<String>()? {
+            let value = if key == "id" {
+                wire_id(fields.next_value::<&serde_json::value::RawValue>()?)
+            } else {
+                fields.next_value()?
+            };
+            duplicate |= object.insert(key, value).is_some();
+        }
+        if duplicate {
+            object.insert("id".into(), Value::Bool(false));
+        }
+        Ok(Value::Object(object))
+    }
+}
+
+fn envelope(body: &[u8]) -> Option<Value> {
+    use serde::Deserializer;
+    let mut decoder = serde_json::Deserializer::from_slice(body);
+    let value = decoder.deserialize_map(Envelope).ok()?;
+    decoder.end().ok()?;
+    Some(value)
+}
+
+fn decode(body: &[u8]) -> Option<Value> {
+    if body.trim_ascii_start().first() != Some(&b'[') {
+        return envelope(body);
+    }
+    let items: Vec<&serde_json::value::RawValue> = serde_json::from_slice(body).ok()?;
+    Some(Value::Array(
+        items
+            .into_iter()
+            .map(|item| envelope(item.get().as_bytes()).unwrap_or(Value::Null))
+            .collect(),
+    ))
 }
 
 pub(crate) fn classify(
@@ -149,29 +247,15 @@ pub(crate) fn classify(
         return all("http_error");
     }
     let Some(body) = body else {
-        return all("ok");
+        return all("unverified");
     };
-    let Ok(payload) = serde_json::from_slice::<Value>(body) else {
+    let Some(payload) = decode(body) else {
         return all("rpc_error");
     };
-    let Value::Array(items) = payload else {
-        let global_error = payload.get("id").is_none_or(Value::is_null)
-            && payload.get("error").is_some_and(|value| !value.is_null());
-        if request.batch && !global_error {
-            return all("rpc_error");
-        }
+    if payload["id"].is_null() && !payload["error"].is_null() {
         return all(outcome(&payload));
-    };
-    let by_id: BTreeMap<String, &str> = items
-        .iter()
-        .filter(|item| item.is_object())
-        .map(|item| {
-            (
-                id_key(item.get("id").unwrap_or(&Value::Null)),
-                outcome(item),
-            )
-        })
-        .collect();
+    }
+    let by_id = replies(request, &payload);
     request
         .calls
         .iter()
@@ -180,6 +264,8 @@ pub(crate) fn classify(
             outcome: by_id
                 .get(&id_key(id))
                 .copied()
+                .flatten()
+                .map(outcome)
                 .unwrap_or("rpc_error")
                 .to_owned(),
         })
@@ -202,14 +288,11 @@ pub(crate) fn head_from(request: &Request, body: &[u8]) -> Option<u64> {
     if request.head_ids.is_empty() {
         return None;
     }
-    let payload: Value = serde_json::from_slice(body).ok()?;
-    let items = match payload {
-        Value::Array(items) => items,
-        other => vec![other],
-    };
-    items
-        .iter()
-        .filter(|item| item.is_object() && item.get("error").is_none_or(Value::is_null))
+    let payload: Value = decode(body)?;
+    replies(request, &payload)
+        .into_values()
+        .flatten()
+        .filter(|item| outcome(item) == "ok")
         .filter_map(|item| {
             let latest = request.head_ids.get(&id_key(item.get("id")?))?;
             hex_head(if *latest {
@@ -227,7 +310,7 @@ mod tests {
     #[test]
     fn passive_latest_block_batch() {
         let request = parse_request(br#"[{"method":"eth_getBlockByNumber","params":["latest",false],"id":1},{"method":"eth_getBlockByNumber","params":["safe",false],"id":2},{"method":"eth_getBlockByNumber","params":["latest",false],"id":3}]"#).unwrap();
-        assert_eq!(head_from(&request, br#"[{"id":2,"result":{"number":"0xffff"}},{"id":1,"result":{"number":"0x29"}},{"id":3,"result":{"number":"wrong"}},{"id":9,"result":{"number":"0xff"}}]"#), Some(41));
+        assert_eq!(head_from(&request, br#"[{"jsonrpc":"2.0","id":2,"result":{"number":"0xffff"}},{"jsonrpc":"2.0","id":1,"result":{"number":"0x29"}},{"jsonrpc":"2.0","id":3,"result":{"number":"wrong"}},{"jsonrpc":"2.0","id":9,"result":{"number":"0xff"}}]"#), Some(41));
     }
 
     #[test]
@@ -237,6 +320,18 @@ mod tests {
             let expected: Vec<Entry> = serde_json::from_value(vector["expected"].clone()).unwrap();
             let entries = parse_request(vector["request"].as_str().unwrap().as_bytes())
                 .map(|request| {
+                    if vector["status"] == 200
+                        && expected.iter().all(|entry| entry.outcome == "rpc_error")
+                    {
+                        if let Some(body) = vector["response"].as_str() {
+                            assert_eq!(
+                                head_from(&request, body.as_bytes()),
+                                None,
+                                "{}",
+                                vector["name"]
+                            );
+                        }
+                    }
                     classify(
                         &request,
                         vector["status"].as_u64().unwrap_or(0) as u16,

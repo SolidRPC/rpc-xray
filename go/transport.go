@@ -69,9 +69,6 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if o == nil || response == nil {
 		return response, err
 	}
-	if length := response.ContentLength; length > 0 || (length == 0 && (response.Body == http.NoBody || response.Header.Get("Content-Length") == "0")) {
-		o.responseLength = &length
-	}
 	encoding := strings.ToLower(response.Header.Get("Content-Encoding"))
 	if response.ContentLength > int64(t.Xray.options.MaxBodyBytes) || (encoding != "" && encoding != "identity") || response.Body == nil {
 		o.Finish(response.StatusCode, nil, "")
@@ -113,18 +110,18 @@ func (b *bodyCapture) Read(p []byte) (int, error) {
 
 	var complete []byte
 	var failure string
-	if n <= b.cap-len(b.body) {
+	if err != nil && err != io.EOF {
+		failure = failureKind(err, b.context, b.cancel)
+	} else if n <= b.cap-len(b.body) {
 		if b.remaining >= 0 {
 			b.remaining -= int64(n)
 		}
-		if err != nil && err != io.EOF {
-			failure = failureKind(err, b.context, b.cancel)
-		} else {
-			b.body = append(b.body, p[:n]...)
-			if err != io.EOF && b.remaining != 0 {
-				b.mu.Unlock()
-				return n, err
-			}
+		b.body = append(b.body, p[:n]...)
+		if err != io.EOF && b.remaining != 0 {
+			b.mu.Unlock()
+			return n, err
+		}
+		if b.remaining <= 0 {
 			complete = b.body
 		}
 	}

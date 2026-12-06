@@ -100,8 +100,8 @@ tests:
               provider: a.example
             exp_annotations:
               incident: "Failing requests"
-              summary: "ethereum: 10% of requests to a.example failed"
-              description: "More than 5% of requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
+              summary: "ethereum: 10% of classified requests to a.example failed"
+              description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
       - eval_time: 6m
         alertname: RpcXrayRpcErrors
         exp_alerts: []
@@ -124,8 +124,8 @@ tests:
               provider: a.example
             exp_annotations:
               incident: "JSON-RPC errors"
-              summary: "polygon: 10% of answers from a.example contained provider errors or invalid JSON-RPC replies"
-              description: "More than 5% of requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
+              summary: "polygon: 10% of classified calls to a.example contained provider errors or invalid JSON-RPC replies"
+              description: "More than 5% of classified requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
 
   - name: a high error ratio on almost no traffic stays quiet
     interval: 30s

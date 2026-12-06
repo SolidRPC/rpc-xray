@@ -70,12 +70,24 @@ def stat(
         "mappings": [],
     }
     if base_color is None:
-        thresholds = {"mode": "absolute", "steps": [{"value": None, "color": GREEN}]}
+        thresholds = {
+            "mode": "absolute",
+            "steps": [{"value": None, "color": NEUTRAL}, {"value": 0, "color": GREEN}],
+        }
         defaults.update(color={"mode": "thresholds"}, thresholds=thresholds)
     if decimals is not None:
         defaults["decimals"] = decimals
     if no_value is not None:
         defaults["noValue"] = no_value
+        defaults["mappings"].append(
+            {
+                "type": "special",
+                "options": {
+                    "match": "null",
+                    "result": {"text": no_value, "color": NEUTRAL},
+                },
+            }
+        )
         defaults["mappings"].append(
             {
                 "type": "special",
@@ -209,13 +221,31 @@ def observed(metric, window="$__range"):
             f" or (((changes({samples}) == 0) and (last_over_time({faults}[{window}]) > 0) "
             f"unless {metric} offset {window}) * NaN)"
         )
+    elif metric.startswith(
+        (
+            "rpc_xray_response_bytes_total",
+            "rpc_xray_http_responses_total",
+            "rpc_xray_sized_responses_total",
+        )
+    ):
+        unknown = (
+            f" or (((changes({samples}) == 0) and ({last} > 0) "
+            f"unless {metric} offset {window}) * NaN)"
+        )
     return f"({new}{unknown} or increase({samples}))"
 
 
 def summed(metric, group="", window="$__range"):
     values = observed(metric, window)
     aggregate = f"sum{group}({values})"
-    if metric.startswith("rpc_xray_requests_total"):
+    if metric.startswith(
+        (
+            "rpc_xray_requests_total",
+            "rpc_xray_response_bytes_total",
+            "rpc_xray_http_responses_total",
+            "rpc_xray_sized_responses_total",
+        )
+    ):
         return f"(sum{group}({values} > 0) or {aggregate})"
     return aggregate
 
@@ -230,13 +260,30 @@ def range_outcomes(matcher):
 
 failed = range_outcomes(FAILED)
 caller = range_outcomes('outcome="caller_error"')
-errors = range_outcomes('outcome!="ok"')
-error_fraction = f"{errors} / ({total} > 0)"
+errors = range_outcomes('outcome!~"ok|unverified"')
+classified_metric = f'rpc_xray_requests_total{{{SEL},outcome!="unverified"}}'
+classified = range_outcomes('outcome!="unverified"')
+unverified = range_outcomes('outcome="unverified"')
+error_fraction = f"{errors} / ({classified} > 0)"
+selected_sources = f"present_over_time({TRAFFIC}[$__range])"
+capable = 'present_over_time(rpc_xray_info{classification="verified"}[$__range])'
+legacy = 'present_over_time(rpc_xray_info{classification!="verified"}[$__range])'
+missing_coverage = f"({selected_sources} unless on(job,instance) ({capable} unless on(job,instance) {legacy}))"
+coverage_help = "Calls with a known outcome divided by all calls. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
 response_bytes = f"rpc_xray_response_bytes_total{{{SEL}}}"
 http_responses = f"rpc_xray_http_responses_total{{{SEL}}}"
 rate_window = "$__rate_interval"
-latency = f"histogram_quantile(0.95, sum by (le) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))"
-latency_range = latency.replace("rate(", "increase(").replace(rate_window, "$__range")
+
+
+def p95(labels="", window="$__range"):
+    group = f" by ({labels},le)" if labels else " by (le)"
+    buckets = summed(
+        f"rpc_xray_request_duration_seconds_bucket{{{SEL}}}", group, window
+    )
+    return f"(histogram_quantile(0.95, {buckets}) >= 0)"
+
+
+latency_range = p95()
 live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
 live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 90))"
 pending = live_alerts.replace('"firing"', '"pending"')
@@ -315,9 +362,7 @@ def failures(labels="", fn="rate", window="5m"):
 
 
 def error_ratio(labels=""):
-    return (
-        f"{failures(labels, 'increase')} / ({grouped(TRAFFIC, labels, 'increase')} > 0)"
-    )
+    return f"{failures(labels, 'increase')} / ({grouped(classified_metric, labels, 'increase')} > 0)"
 
 
 def target_bands(panel, bands, *, measured=None):
@@ -430,7 +475,20 @@ def table(
             "targets": queries,
             "transformations": transforms,
             "fieldConfig": {
-                "defaults": {"custom": {"minWidth": 136}},
+                "defaults": {
+                    "custom": {"minWidth": 136},
+                    "noValue": "Unmeasured",
+                    "mappings": [
+                        {
+                            "type": "special",
+                            "options": {
+                                "match": kind,
+                                "result": {"text": "Unmeasured", "color": NEUTRAL},
+                            },
+                        }
+                        for kind in ("nan", "null")
+                    ],
+                },
                 "overrides": formats,
             },
             "options": {
@@ -447,6 +505,8 @@ def table(
 
 
 def ratio_colors(panel, steps):
+    if steps[0][1] != NEUTRAL:
+        steps = [(None, NEUTRAL), (0, steps[0][1]), *steps[1:]]
     panel["fieldConfig"]["defaults"].update(
         {
             "color": {"mode": "thresholds"},
@@ -506,14 +566,14 @@ kpi(
 )
 kpi(
     46,
-    "Total bandwidth",
+    "Response bytes",
     grouped(response_bytes, "", "increase", "$__range"),
     "bytes",
     4,
     1,
     4,
-    None,
-    "Measured HTTP response body bytes over the selected range. Excludes headers and probes. Check Sized in Network performance for recent measurement coverage.",
+    NEUTRAL,
+    "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
     2,
     height=5,
 )
@@ -530,7 +590,7 @@ kpi(
     0,
     height=5,
 )
-ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
+ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
 kpi(
     48,
     "Success rate",
@@ -540,9 +600,9 @@ kpi(
     1,
     4,
     GREEN,
-    "Successful application calls divided by all calls in the selected range.",
+    "Successful calls divided by classified calls. Check Classified for coverage.",
     2,
-    "No traffic",
+    "No classified calls",
     height=5,
 )
 ratio_colors(panels[-1], [(None, RED), (0.999, AMBER), (0.9999, GREEN)])
@@ -552,15 +612,30 @@ kpi(
     "Request rate",
     f"{total} / $__range_s",
     "reqps",
-    16,
+    20,
     1,
     4,
     None,
-    "Mean calls per second across the selected range.",
-    2,
+    "Total calls divided by the entire selected duration, including time before the app started.",
+    3,
     height=5,
 )
-status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")}, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
+kpi(
+    90,
+    "Classified",
+    f"((1 - {unverified} / ({total} > 0)) >= 0) unless on() {missing_coverage}",
+    "percentunit",
+    16,
+    1,
+    4,
+    NEUTRAL,
+    coverage_help,
+    2,
+    "Unavailable",
+    height=5,
+)
+ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
+status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
     {
@@ -581,19 +656,19 @@ add(
             "pieType": "donut",
             "displayLabels": [],
             "legend": {
-                "showLegend": False,
+                "showLegend": True,
                 "displayMode": "table",
                 "placement": "right",
-                "values": ["percent", "value"],
+                "values": ["value"],
             },
             "reduceOptions": {"calcs": ["lastNotNull"], "values": False},
             "tooltip": {"mode": "single"},
         },
     },
-    20,
-    1,
-    4,
-    5,
+    18,
+    6,
+    6,
+    6,
 )
 for panel_id, label, title, x in [
     (51, "provider", "Providers by traffic", 0),
@@ -612,10 +687,14 @@ for panel_id, label, title, x in [
 
 rolling_requests = grouped(TRAFFIC, "", "rate", rate_window)
 rolling_errors = grouped(
-    f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}', "", "rate", rate_window
+    f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
+    "",
+    "rate",
+    rate_window,
 )
+rolling_classified = grouped(classified_metric, "", "rate", rate_window)
 rolling_error_ratio = (
-    f"({rolling_errors} or (0 * {rolling_requests})) / ({rolling_requests} > 0)"
+    f"({rolling_errors} or (0 * {rolling_requests})) / ({rolling_classified} > 0)"
 )
 plot(
     66,
@@ -625,9 +704,9 @@ plot(
     "percentunit",
     0,
     6,
-    8,
     6,
-    "Estimated share of successful RPC calls in each interval.",
+    6,
+    "Estimated share of successful RPC calls among classified calls in each interval.",
     GREEN,
 )
 plot(
@@ -636,9 +715,9 @@ plot(
     rolling_requests,
     "Calls/s",
     "reqps",
-    8,
     6,
-    8,
+    6,
+    6,
     6,
     "Application calls per second.",
 )
@@ -648,19 +727,23 @@ plot(
     rolling_error_ratio,
     "Errors",
     "percentunit",
-    16,
+    12,
     6,
-    8,
     6,
-    "Share of unsuccessful RPC calls in each interval.",
+    6,
+    "Share of unsuccessful RPC calls among classified calls in each interval.",
     RED,
 )
 
 
 def performance_trends(label, name, rate_id, success_id, rate_box, success_box):
     denominator = grouped(TRAFFIC, label, "rate", rate_window)
+    known = grouped(classified_metric, label, "rate", rate_window)
     failed_rate = grouped(
-        f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}', label, "rate", rate_window
+        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
+        label,
+        "rate",
+        rate_window,
     )
     legend = "{{" + label + "}}"
     plot(
@@ -675,11 +758,11 @@ def performance_trends(label, name, rate_id, success_id, rate_box, success_box):
     plot(
         success_id,
         "Success rate by " + name,
-        f"1 - (({failed_rate} or (0 * {denominator})) / ({denominator} > 0))",
+        f"1 - (({failed_rate} or (0 * {denominator})) / ({known} > 0))",
         legend,
         "percentunit",
         *success_box,
-        "Successful application calls divided by traffic for each series.",
+        "Successful application calls divided by classified calls for each series.",
     )
     panels[-1]["fieldConfig"]["defaults"]["max"] = 1
 
@@ -724,22 +807,19 @@ kpi(
     5,
     4,
     None,
-    "95th percentile across selected HTTP exchanges during the dashboard time range.",
+    "95th percentile across selected HTTP exchanges during the dashboard time range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
     2,
-    "No timed traffic",
+    "Unmeasured",
     height=4,
 )
 
-target_bands(
-    panels[-1],
-    [("base", "0", GREEN), ("slow", "0.3 + 1e-12", AMBER)],
-    measured=f"({latency_range} >= 0)",
-)
+latency_colors = [(None, GREEN), (0.300000000001, AMBER), (1.000000000001, RED)]
+ratio_colors(panels[-1], latency_colors)
 
 performance_trends("chain", "network", 55, 56, (0, 9, 12, 7), (12, 9, 12, 7))
 plot(
     57,
-    "Bandwidth by network",
+    "Response bytes by network",
     grouped(response_bytes, "chain", "rate", rate_window),
     "{{chain}}",
     "Bps",
@@ -769,10 +849,10 @@ measured = grouped(sized, "chain", "increase")
 table(
     33,
     "Network performance · 5m",
-    "Five-minute application traffic, errors and HTTP latency by chain. Sized is the share of HTTP responses included in bandwidth. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
+    "Five-minute application traffic, errors and HTTP latency by chain. Sized is the share of HTTP responses with a complete decoded body counted in response bytes. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
     {"chain": "Network"},
     [
-        ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 2),
+        ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 3),
         ("Error %", error_ratio("chain"), "percentunit", 3),
         (
             "Sized",
@@ -782,7 +862,7 @@ table(
         ),
         (
             "p95",
-            f"histogram_quantile(0.95,{grouped(f'rpc_xray_request_duration_seconds_bucket{{{SEL}}}', 'chain,le')})",
+            p95("chain", "5m"),
             "s",
             2,
         ),
@@ -790,7 +870,7 @@ table(
             "Blocks/s",
             'rpc_xray:chain_blocks_per_second{chain=~"$network"} and on(chain) '
             + grouped(TRAFFIC, "chain"),
-            "suffix: blocks/s",
+            "short",
             3,
         ),
     ],
@@ -801,6 +881,7 @@ table(
     "Calls/s",
     drill_chain=True,
 )
+panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 96
 
 
 def distribution(
@@ -808,13 +889,13 @@ def distribution(
 ):
     options = {
         "pieType": "pie",
-        "displayLabels": ["percent"],
+        "displayLabels": [],
         "reduceOptions": {"calcs": ["lastNotNull"], "values": False},
         "legend": {
-            "showLegend": not provider_pie,
+            "showLegend": True,
             "displayMode": "table",
             "placement": "right",
-            "values": ["percent", "value"],
+            "values": ["value"],
         },
         "tooltip": {
             "mode": "multi" if provider_pie else "single",
@@ -845,23 +926,6 @@ def distribution(
         h,
     )
 
-    if legend == "{{provider}}":
-        panel = panels[-1]
-        panel["targets"][0]["format"] = "table"
-        panel["transformations"] = [
-            {
-                "id": "rowsToFields",
-                "options": {
-                    "mappings": [
-                        {"fieldName": "provider", "handlerKey": "field.name"},
-                        {"fieldName": "Value", "handlerKey": "field.value"},
-                        {"fieldName": "Time", "handlerKey": "__ignore"},
-                    ]
-                },
-            }
-        ]
-        panel["fieldConfig"]["defaults"]["color"]["mode"] = "palette-classic-by-name"
-
 
 distribution(
     69,
@@ -876,6 +940,18 @@ distribution(
     8,
     False,
 )
+
+
+def status_colors(prefix):
+    rules = []
+    for digit, color in [(1, "blue"), (2, GREEN), (3, "blue"), (4, AMBER), (5, RED)]:
+        rule = override("", color)
+        rule["matcher"] = {"id": "byRegexp", "options": f"/{prefix}{digit}[0-9]{{2}}$/"}
+        rules.append(rule)
+    return rules
+
+
+panels[-1]["fieldConfig"]["overrides"] = status_colors(" · ")
 
 row(58, "Performance by provider", 0)
 kpi(
@@ -894,7 +970,7 @@ kpi(
 performance_trends("provider", "provider", 62, 16, (0, 6, 12, 7), (0, 13, 12, 7))
 plot(
     63,
-    "Bandwidth by provider",
+    "Response bytes by provider",
     grouped(response_bytes, "provider", "rate", rate_window),
     "{{provider}}",
     "Bps",
@@ -911,7 +987,7 @@ add(
         "Client-observed HTTP duration per provider. A batch has one duration. The dashed line is the 300 ms reference.",
         [
             target(
-                f"histogram_quantile(0.95, sum by (le, provider) (rate(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[{rate_window}])))",
+                p95("provider", rate_window),
                 "{{provider}}",
                 "A",
             ),
@@ -932,7 +1008,7 @@ head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. A blank probe cell means no probe samples.",
+    "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
     head_keys,
     [
         (
@@ -981,7 +1057,7 @@ distribution(
     72,
     "Provider Error Distribution",
     "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
-    f'sum by (provider,status_class) (label_replace({errors_by_code}, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
+    f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
     "locale",
     18,
@@ -1001,7 +1077,7 @@ provider_faults = failures("provider", "increase", "$__range")
 kpi(
     73,
     "With faults",
-    f"sum({provider_faults} > bool 0) and on () ({total} > 0)",
+    f"sum({provider_faults} > bool 0) and on () ({classified} > 0)",
     "short",
     4,
     1,
@@ -1009,14 +1085,15 @@ kpi(
     GREEN,
     "Providers with at least one provider-side failure over the selected range. Request and contract errors are excluded.",
     0,
-    "No calls",
+    "No classified calls",
     height=5,
 )
 ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
 
-provider_p95 = f"histogram_quantile(0.95, sum by (provider,le) (increase(rpc_xray_request_duration_seconds_bucket{{{SEL}}}[$__range])))"
-active_provider_error_ratio = f"{provider_faults} / ({provider_calls} > 0)"
-highest_error_rate = f'topk(1, ({active_provider_error_ratio}) > 0) or on () label_replace(0 * ({total} > 0), "provider", "No provider faults", "", "")'
+provider_p95 = p95("provider")
+provider_classified = grouped(classified_metric, "provider", "increase", "$__range")
+active_provider_error_ratio = f"{provider_faults} / ({provider_classified} > 0)"
+highest_error_rate = f'topk(1, ({active_provider_error_ratio}) > 0) or on () label_replace(0 * ({classified} > 0), "provider", "No provider faults", "", "")'
 for panel_id, title, expr, unit, x, width, help_text in [
     (
         74,
@@ -1034,7 +1111,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
         "s",
         13,
         5,
-        "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range.",
+        "Highest per-provider 95th percentile of measured HTTP exchange duration over the selected range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
     ),
     (
         76,
@@ -1043,7 +1120,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
         "percentunit",
         18,
         6,
-        "Highest share of application calls ending in provider-side failures over the selected range. Request and contract errors are excluded from failures. Ties show one provider.",
+        "Highest share of classified calls ending in provider-side failures over the selected range. Request and contract errors are excluded from failures. Ties show one provider.",
     ),
 ]:
     kpi(
@@ -1056,13 +1133,15 @@ for panel_id, title, expr, unit, x, width, help_text in [
         width,
         None,
         help_text,
-        2,
+        3 if unit == "reqps" else 2,
         "No samples",
         height=5,
     )
     panels[-1]["targets"][0]["legendFormat"] = "{{provider}}"
     panels[-1]["options"]["textMode"] = "value_and_name"
 
+    if panel_id == 75:
+        ratio_colors(panels[-1], latency_colors)
     if panel_id == 76:
         panels[-1]["options"]["wideLayout"] = False
         ratio_colors(
@@ -1077,31 +1156,31 @@ budget = "(1 - 0.9999)"
 
 kpi(
     80,
-    "Errors per second",
+    "Errors/s",
     f"{errors} / $__range_s",
-    "suffix: errors/s",
+    "short",
     0,
     32,
-    4,
+    3,
     NEUTRAL,
     "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
     3,
     "No samples",
 )
-ratio_colors(panels[-1], [(None, GREEN), (1e-12, AMBER)])
+ratio_colors(panels[-1], [(None, NEUTRAL), (1e-12, AMBER)])
 
 kpi(
     28,
     "Provider error rate",
-    f"{failed} / ({total} > 0)",
+    f"{failed} / ({classified} > 0)",
     "percentunit",
-    4,
-    32,
-    5,
-    NEUTRAL,
-    "Percentage of all RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Request and contract errors count only in the total.",
     3,
-    "No traffic",
+    32,
+    4,
+    NEUTRAL,
+    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded.",
+    3,
+    "No classified calls",
 )
 target_bands(
     panels[-1],
@@ -1110,7 +1189,7 @@ target_bands(
         ("warning", f"{budget} + 1e-12", AMBER),
         ("critical", f"10 * {budget} + 1e-12", RED),
     ],
-    measured=f"({total} > 0)",
+    measured=f"({classified} > 0)",
 )
 
 panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
@@ -1120,7 +1199,7 @@ kpi(
     "Provider failures",
     failed,
     "locale",
-    9,
+    7,
     32,
     4,
     "text",
@@ -1130,12 +1209,12 @@ kpi(
 
 kpi(
     5,
-    "Request or contract errors",
+    "Caller errors",
     caller,
     "locale",
-    13,
+    11,
     32,
-    6,
+    4,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1145,12 +1224,12 @@ ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
 
 kpi(
     18,
-    "Wait beyond 1 second",
+    "Extra wait",
     f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
-    19,
+    15,
     32,
-    5,
+    3,
     None,
     "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
@@ -1158,12 +1237,21 @@ kpi(
 
 ratio_colors(panels[-1], [(None, NEUTRAL), (0.000001, AMBER)])
 
-http_error_colors = [
-    override("HTTP 429", AMBER),
-    override("HTTP 500", "light-red"),
-    override("HTTP 502", "purple"),
-    override("HTTP 503", RED),
-]
+kpi(
+    91,
+    "Unverified",
+    f"{unverified} unless on() {missing_coverage}",
+    "locale",
+    18,
+    32,
+    3,
+    NEUTRAL,
+    coverage_help,
+    0,
+)
+ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
+
+http_error_colors = status_colors("HTTP ")
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
 distribution(
     81,
@@ -1181,8 +1269,8 @@ distribution(
 panels[-1]["options"]["legend"].update(displayMode="list", values=["value"])
 panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
-non_ok = f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}'
-mix = f'sum by (outcome) ({observed(non_ok)}) or on () label_replace(0 * {total}, "outcome", "No errors", "__name__", ".*")'
+non_ok = f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}'
+mix = f'{summed(non_ok, " by (outcome)")} or on () label_replace(0 * {total}, "outcome", "Zero baseline", "__name__", ".*")'
 
 add(
     14,
@@ -1195,12 +1283,22 @@ add(
             "defaults": {
                 "min": 0,
                 "displayName": "${__field.labels.outcome}",
+                "noValue": "Unmeasured",
+                "mappings": [
+                    {
+                        "type": "special",
+                        "options": {
+                            "match": "nan",
+                            "result": {"text": "Unmeasured", "color": NEUTRAL},
+                        },
+                    }
+                ],
                 "color": {"mode": "fixed", "fixedColor": "blue"},
                 "decimals": 0,
             },
             "overrides": [
                 override("caller_error", "blue"),
-                override("No errors", NEUTRAL),
+                override("Zero baseline", NEUTRAL),
             ],
         },
         "options": {
@@ -1225,15 +1323,35 @@ rolling_faults = grouped(
 plot(
     17,
     "Provider failures over time",
-    f'{rolling_faults} or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "No failures", "__name__", ".*")',
+    f'{rolling_faults} or on () label_replace(0 * sum(rate({TRAFFIC}[{rate_window}])), "outcome", "Zero baseline", "__name__", ".*")',
     "{{outcome}}",
     "reqps",
     15,
     35,
     9,
     7,
-    "Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
+    "Hover over the last point for its sample time. Chart time shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
 )
+
+failure_plot = panels[-1]
+failure_plot["maxDataPoints"] = 600
+last_point = f'max(timestamp({failure_plot["targets"][0]["expr"]})) * 1000'
+add(
+    92,
+    stat(
+        "Chart time",
+        "Time of the last plotted provider failure sample in the dashboard time zone. Totals may already include a newer scrape.",
+        [target(last_point, "Last point", "A")],
+        "time:HH:mm:ss",
+        base_color=NEUTRAL,
+        no_value="No samples",
+    ),
+    21,
+    32,
+    3,
+    3,
+)
+panels[-1]["maxDataPoints"] = failure_plot["maxDataPoints"]
 
 plot(
     34,
@@ -1245,7 +1363,7 @@ plot(
     42,
     12,
     7,
-    "Fraction of calls that failed for each provider over five minutes, weighted by its own traffic.",
+    "Provider failures divided by classified calls for each provider over five minutes.",
 )
 plot(
     35,
@@ -1322,7 +1440,7 @@ ranking(
     "Networks by errors",
     "chain",
     grouped(
-        f'rpc_xray_requests_total{{{SEL},outcome!="ok"}}',
+        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
         "chain",
         "increase",
         "$__range",
@@ -1530,10 +1648,10 @@ for panel_id, name, metric, explanation, x in [
         series(
             name,
             explanation
-            + " The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 calls/s on that network and provider.",
+            + " Only classified calls enter the fraction. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 classified calls/s on that network and provider.",
             [
                 target(
-                    f"({metric}{{{SEL}}} * 1) or (0 * (rpc_xray:requests:rate3m{{{SEL}}} > 0))",
+                    f"({metric}{{{SEL}}} * 1) or (0 * (rpc_xray:classified:rate3m{{{SEL}}} > 0))",
                     "{{chain}} · {{provider}}",
                     "A",
                 ),
@@ -1608,7 +1726,7 @@ complete_week = f"({weekly}) and (count_over_time({buckets}) >= 2016)"
 previous_week = complete_week.replace("[7d:5m]", "[7d:5m] offset 7d")
 kpi(
     43,
-    "Weekly failure trend",
+    "Weekly trend",
     f"sgn(round({complete_week}) - round({previous_week}))",
     "short",
     0,
@@ -1681,7 +1799,7 @@ panels[-1]["options"].update(
 
 kpi(
     24,
-    "Incident minutes (7d)",
+    "Incident min · 7d",
     "rpc_xray:incident_minutes:7d",
     "suffix: min",
     4,
@@ -1695,12 +1813,12 @@ kpi(
 
 
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Incident minutes (7d)", [(NEUTRAL, None), (AMBER, 1)])
+    threshold_override("Incident min · 7d", [(NEUTRAL, None), (AMBER, 1)])
 ]
 
 kpi(
     144,
-    "Weekly sample coverage",
+    "Coverage · 7d",
     f"count_over_time({buckets}) / 2016",
     "percentunit",
     8,
@@ -1712,7 +1830,7 @@ kpi(
     "Collecting history",
 )
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Weekly sample coverage", [(AMBER, None), (GREEN, 1)])
+    threshold_override("Coverage · 7d", [(AMBER, None), (GREEN, 1)])
 ]
 
 add(
@@ -1821,7 +1939,7 @@ def write_dashboard(uid, title, description, sections, other_uid, other_title):
 write_dashboard(
     "rpc-xray",
     "RPC Performance",
-    "Compare RPC traffic, success rates, bandwidth and latency by network and provider.",
+    "Compare RPC traffic, success rates, response bytes and latency by network and provider.",
     performance,
     "rpc-xray-errors",
     "Errors and Incidents",

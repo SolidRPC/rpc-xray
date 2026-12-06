@@ -306,7 +306,7 @@ async fn inspection_caps_preserve_full_response_and_request() {
     )
     .await;
     assert!(result.unwrap().is_error());
-    assert_outcome(&xray, "ok");
+    assert_outcome(&xray, "unverified");
     let large = Request::new("eth_call", Id::Number(1), vec!["x".repeat(2048)])
         .serialize()
         .unwrap()
@@ -382,7 +382,7 @@ async fn null_id_packets_preserve_alloys_wire_representation() {
     .await;
     assert!(xray
         .metrics()
-        .contains("method=\"eth_chainId\",outcome=\"ok\"} 1"));
+        .contains("method=\"eth_chainId\",outcome=\"rpc_error\"} 1"));
     let first = Request::new("eth_blockNumber", Id::Number(1), ())
         .serialize()
         .unwrap();
@@ -392,7 +392,11 @@ async fn null_id_packets_preserve_alloys_wire_representation() {
         Options::default(),
     )
     .await;
-    assert_eq!(xray.metrics().matches("outcome=\"ok\"} 1").count(), 2);
+    assert_eq!(xray.metrics().matches("outcome=\"ok\"} 1").count(), 1);
+    assert_eq!(
+        xray.metrics().matches("outcome=\"rpc_error\"} 1").count(),
+        1
+    );
 }
 
 #[tokio::test]

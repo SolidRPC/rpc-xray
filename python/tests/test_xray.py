@@ -11,7 +11,7 @@ import pytest
 from prometheus_client.parser import text_string_to_metric_families
 
 from rpc_xray import AsyncTransport, Transport, Xray, chain_label
-from rpc_xray.core import classify, parse_request
+from rpc_xray.core import classify, head_from, parse_request
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUEST = b'{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
@@ -34,6 +34,13 @@ def test_shared_vectors(vector):
         == vector["expected"]
     )
 
+    if vector.get("status") == 200 and all(
+        entry["outcome"] == "rpc_error" for entry in vector["expected"]
+    ):
+        assert (
+            head_from(parse_request(vector["request"]), vector.get("response")) is None
+        )
+
 
 def samples(xray):
     return [
@@ -45,7 +52,7 @@ def samples(xray):
 
 def test_passthrough_batch_metrics_and_privacy():
     seen = []
-    body = b'[{"id":2,"error":{"code":3,"message":"revert"}},{"id":1,"result":null}]'
+    body = b'[{"id":2,"error":{"code":3,"message":"revert"}},{"jsonrpc":"2.0","id":1,"result":null}]'
     batch = b'[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_call"}]'
 
     def handle(request):
@@ -124,7 +131,7 @@ def test_stream_cap_close_and_no_read_ahead():
             assert not reads
             assert response.read() == b"x" * 80 + b"y" * 80
     assert len(reads) == 2
-    assert 'outcome="ok"} 1' in xray.metrics()
+    assert 'outcome="unverified"} 1' in xray.metrics()
     assert 'outcome="rpc_error"' not in xray.metrics()
 
 
@@ -290,22 +297,29 @@ def test_passive_head_from_block_number_answers():
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
     assert gauge(xray, "rpc_xray_head_block") == 16
     batch = b'[{"id":"a","method":"eth_call"},{"id":"b","method":"eth_blockNumber"}]'
-    for bad in (b'{"id":"a","result":"0xffff"}', b'{"result":"0xffff"}'):
+    for bad in (
+        b'{"jsonrpc":"2.0","id":"a","result":"0xffff"}',
+        b'{"result":"0xffff"}',
+    ):
         xray.start("https://rpc.example", "ethereum", batch).finish(200, bad)
         assert gauge(xray, "rpc_xray_head_block") == 16
-    answer = b'[{"id":"b","result":"0x20"},{"id":"a","result":"0x99"}]'
+    answer = b'[{"jsonrpc":"2.0","id":"b","result":"0x20"},{"jsonrpc":"2.0","id":"a","result":"0x99"}]'
     xray.start("https://rpc.example", "ethereum", batch).finish(200, answer)
     assert gauge(xray, "rpc_xray_head_block") == 32
     for body in (
-        b'{"id":2,"result":"0x1"}',
-        b'{"id":1,"result":"latest"}',
+        b'{"jsonrpc":"2.0","id":2,"result":"0x1"}',
+        b'{"jsonrpc":"2.0","id":1,"result":"latest"}',
         b'{"id":1,"error":{"code":-32000,"message":"x"}}',
     ):
         xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, body)
-    xray.start("https://rpc.example", "ethereum", REQUEST).finish(500, b'{"id":1,"result":"0x99"}')
+    xray.start("https://rpc.example", "ethereum", REQUEST).finish(
+        500, b'{"jsonrpc":"2.0","id":1,"result":"0x99"}'
+    )
     assert gauge(xray, "rpc_xray_head_block") == 32
     call = b'{"id":1,"method":"eth_call"}'
-    xray.start("https://other.example", "ethereum", call).finish(200, b'{"id":1,"result":"0x99"}')
+    xray.start("https://other.example", "ethereum", call).finish(
+        200, b'{"jsonrpc":"2.0","id":1,"result":"0x99"}'
+    )
     assert gauge(xray, "rpc_xray_head_block", "other.example") is None
     assert gauge(xray, "rpc_xray_probe_requests_total") is None
 
@@ -313,7 +327,7 @@ def test_passive_head_from_block_number_answers():
 @pytest.mark.parametrize(
     "response,expected,head",
     [
-        ({"id": 1, "result": "0x20"}, "rpc_error", 32),
+        ({"id": 1, "result": "0x20"}, "rpc_error", None),
         ({"id": 2, "result": "0x20"}, "rpc_error", None),
         ({"id": None, "result": "0x20"}, "rpc_error", None),
         ({"id": 1, "error": {"code": 429}}, "rpc_error", None),
@@ -344,7 +358,9 @@ def test_relative_head_lag_after_backwards_observation(monkeypatch):
     xray.record_probe(peer, "ethereum", 159)
     for timestamp in (1001, 1002):
         monkeypatch.setattr(time, "time", lambda: timestamp)
-        xray.start(url, "ethereum", REQUEST).finish(200, b'{"id":1,"result":"0x96"}')
+        xray.start(url, "ethereum", REQUEST).finish(
+            200, b'{"jsonrpc":"2.0","id":1,"result":"0x96"}'
+        )
         assert gauge(xray, "rpc_xray_head_block") == 150
         assert gauge(xray, "rpc_xray_head_lag_blocks") == 9
         assert gauge(xray, "rpc_xray_head_lag_blocks", "peer.example") == 0
@@ -413,17 +429,21 @@ def test_offer_logger_failure_is_swallowed():
 
 def test_passive_latest_block_batch():
     request = b'[{"method":"eth_getBlockByNumber","params":["latest",false],"id":1},{"method":"eth_getBlockByNumber","params":["safe",false],"id":2},{"method":"eth_getBlockByNumber","params":["latest",false],"id":3}]'
-    response = b'[{"id":2,"result":{"number":"0xffff"}},{"id":1,"result":{"number":"0x29"}},{"id":3,"result":{"number":"wrong"}},{"id":9,"result":{"number":"0xff"}}]'
+    response = b'[{"jsonrpc":"2.0","id":2,"result":{"number":"0xffff"}},{"jsonrpc":"2.0","id":1,"result":{"number":"0x29"}},{"jsonrpc":"2.0","id":3,"result":{"number":"wrong"}},{"jsonrpc":"2.0","id":9,"result":{"number":"0xff"}}]'
     xray = Xray()
     xray.start("https://rpc.example", "ethereum", request).finish(200, response)
     assert gauge(xray, "rpc_xray_head_block") == 41
 
+
 def test_http_status_is_per_exchange():
     xray = Xray()
-    batch = b'[' + REQUEST + b',' + REQUEST + b']'
+    batch = b"[" + REQUEST + b"," + REQUEST + b"]"
     for status in (200, 418, 429, 503):
         xray.start("https://rpc.example", "ethereum", batch).finish(status, b"{}")
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(failure="timeout")
-    codes = {s.labels["status_code"]: s.value for s in samples(xray)
-             if s.name == "rpc_xray_http_responses_total"}
+    codes = {
+        s.labels["status_code"]: s.value
+        for s in samples(xray)
+        if s.name == "rpc_xray_http_responses_total"
+    }
     assert codes == {"200": 1, "418": 1, "429": 1, "503": 1}

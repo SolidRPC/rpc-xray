@@ -4,6 +4,7 @@ import math
 import re
 import threading
 import time
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from ._contract import (
@@ -35,15 +36,36 @@ def _invalid_constant(_):
     raise ValueError("Invalid JSON constant")
 
 
+def _object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        obj["id"] = False
+    return obj
+
+
+def _decode(body):
+    try:
+        return json.loads(
+            body,
+            parse_constant=_invalid_constant,
+            parse_float=Decimal,
+            object_pairs_hook=_object,
+        )
+    except InvalidOperation as exc:
+        raise ValueError("Invalid decimal") from exc
+
+
 def _id_key(value):
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+    if type(value) in (int, Decimal):
+        return ("number", value)
+    if isinstance(value, str):
+        return ("string", value)
+    return None
 
 
 def parse_request(body):
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
         calls = payload if isinstance(payload, list) else [payload]
         if not calls or any(
             not isinstance(c, dict) or not isinstance(c.get("method"), str)
@@ -71,7 +93,7 @@ def rpc_error(error):
     message = message.lower() if isinstance(message, str) else ""
     if code == 429 or any(p in message for p in RATE_PATTERNS):
         return "rate_limited"
-    if (isinstance(code, (int, float)) and code in CALLER_CODES) or any(
+    if (isinstance(code, (int, float, Decimal)) and code in CALLER_CODES) or any(
         p in message for p in CALLER_PATTERNS
     ):
         return "caller_error"
@@ -92,55 +114,76 @@ def classify(request, status=200, body=None, failure=None):
     if status >= 400:
         return all_calls("http_error")
     if body is None:
-        return all_calls("ok")
+        return all_calls("unverified")
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
     except (ValueError, TypeError, RecursionError):
         return all_calls("rpc_error")
 
-    def outcome(item):
-        if not isinstance(item, dict):
-            return "rpc_error"
-        if item.get("error") is not None:
-            return rpc_error(item["error"])
-        return "ok" if "result" in item else "rpc_error"
-
-    if not isinstance(payload, list):
-        if request[0] and isinstance(payload, dict):
-            if payload.get("id") is not None or payload.get("error") is None:
-                return all_calls("rpc_error")
-        return all_calls(outcome(payload))
-    by_id = {
-        _id_key(item.get("id")): outcome(item)
-        for item in payload
-        if isinstance(item, dict)
-    }
+    if (
+        isinstance(payload, dict)
+        and payload.get("id") is None
+        and payload.get("error") is not None
+    ):
+        return all_calls(_outcome(payload))
+    by_id = _replies(request, payload)
     return [
-        {"method": method, "outcome": by_id.get(key, "rpc_error")}
+        {"method": method, "outcome": _outcome(by_id.get(key))}
         for key, method, _ in request[1]
     ]
+
+
+def _outcome(item):
+    if not item or item.get("jsonrpc", "2.0") != "2.0":
+        return "rpc_error"
+    if "result" in item:
+        return (
+            "ok"
+            if item.get("jsonrpc") == "2.0" and "error" not in item
+            else "rpc_error"
+        )
+    return rpc_error(item.get("error"))
+
+
+def _replies(request, payload):
+    indexed = {}
+    if isinstance(payload, list) != request[0]:
+        return indexed
+    for item in payload if request[0] else [payload]:
+        if not isinstance(item, dict) or type(item.get("id")) not in (
+            str,
+            int,
+            Decimal,
+        ):
+            continue
+        key = _id_key(item["id"])
+        indexed[key] = None if key in indexed else item
+    if request[0]:
+        seen = set()
+        for key, _, _ in request[1]:
+            if key in seen:
+                indexed.pop(key, None)
+            seen.add(key)
+    return indexed
 
 
 def head_from(request, body):
     if request is None or body is None:
         return None
     ids = {
-        key: latest for key, method, latest in request[1]
+        key: latest
+        for key, method, latest in request[1]
         if method == "eth_blockNumber" or latest
     }
     if not ids:
         return None
     try:
-        payload = json.loads(body, parse_constant=_invalid_constant)
+        payload = _decode(body)
     except (ValueError, TypeError, RecursionError):
         return None
-    batch = isinstance(payload, list)
     best = None
-    for item in payload if batch else [payload]:
-        if not isinstance(item, dict) or item.get("error") is not None:
-            continue
-        key = _id_key(item.get("id"))
-        if item.get("id") is None or key not in ids:
+    for key, item in _replies(request, payload).items():
+        if key not in ids or _outcome(item) != "ok":
             continue
         result = item.get("result")
         if ids[key]:
@@ -167,7 +210,6 @@ class Observation:
         self.xray, self.base, self.request = xray, base, request
         self.started = time.monotonic()
         self.done = False
-        self.response_length = None
 
     def finish(self, status=None, body=None, failure=None, *, measured_body=True):
         offer = None
@@ -176,14 +218,16 @@ class Observation:
                 if self.done:
                     return
                 self.done = True
-                size = self.response_length
-                if size is None and body is not None and measured_body:
-                    size = len(body.encode("utf-8") if isinstance(body, str) else body)
+                if isinstance(body, str):
+                    body = body.encode("utf-8")
                 if body is not None and len(body) > self.xray.max_body_bytes:
                     body = None
+                size = len(body) if body is not None and measured_body else None
                 if status is not None and status >= 400:
                     failure = None
-                entries = classify(self.request, 200 if status is None else status, body, failure)
+                entries = classify(
+                    self.request, 200 if status is None else status, body, failure
+                )
                 seconds = max(0, time.monotonic() - self.started)
                 for entry in entries:
                     self.xray._inc(
@@ -412,6 +456,13 @@ class Xray:
                     sample("rpc_xray_" + name, "gauge", (), value)
             sample("rpc_xray_offers_enabled", "gauge", (), 1 if self.offers else 0)
             sample(
-                "rpc_xray_info", "gauge", (("version", VERSION), ("lang", "python")), 1
+                "rpc_xray_info",
+                "gauge",
+                (
+                    ("version", VERSION),
+                    ("lang", "python"),
+                    ("classification", "verified"),
+                ),
+                1,
             )
             return "\n".join(lines) + "\n"

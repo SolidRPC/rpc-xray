@@ -6,20 +6,9 @@ Instrument your existing RPC client to see which methods drive traffic, when an 
 
 ![RPC X-Ray overview with range totals, HTTP status classes, traffic rankings and rates](assets/dashboard.png)
 
-This 30-minute sample covers two local RPC endpoints on three simulated networks. The overview shows 10,764 calls and 274 errors. The HTTP status chart groups responses by class, while the error total also includes JSON-RPC failures returned inside HTTP 200.
+This local sample uses two simulated endpoints on three networks. The HTTP chart counts responses by status class. Total errors also includes JSON-RPC failures inside HTTP 200.
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
-
-## Upgrading to 0.2.1
-
-Version 0.2.1 improves HTTP error timing and bandwidth measurement. The updated dashboards retain first failures across exporter restarts and clear stale incident indicators.
-
-If you manage Prometheus yourself, upgrade to **3.16.0 or a compatible version** before loading the new queries. The bundled stack already uses 3.16.0. Reload the [Prometheus rules](alerts/rpc-xray.rules.yml) and import both Grafana dashboards. Back up any local edits first.
-
-- [RPC Performance](dashboards/rpc-xray.json) keeps the original dashboard UID. Start here to compare traffic, latency and success across networks and providers.
-- [Errors and Incidents](dashboards/rpc-xray-errors.json) shows errors per second, HTTP error codes, incident thresholds and fleet history.
-
-The links between dashboards preserve your filters and time range. New metrics start with the first scrape after the upgrade. Historical samples cannot supply missing HTTP codes or response sizes.
 
 ## Language SDKs
 
@@ -115,13 +104,24 @@ docker compose up -d
 
 Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). Change `stack/targets.yml` when your metrics port differs. If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
 
+**Testing a single call?** Start the metrics endpoint before sending traffic. Wait for **UP**, then run [`rpc_xray_info` in Prometheus](http://localhost:9090/query?g0.expr=rpc_xray_info&g0.tab=1). Confirm your app’s job and instance return 1. Send the call, leave the exporter running through the next successful scrape and select **Last 5 minutes** in Grafana. If the app already sent traffic before its first scrape, send another call after this check.
+
 For a second local stack, put these overrides in its `stack/.env` and run `docker compose -p rpc-review up -d`. Use the same project name when stopping it. Give the second app its own metrics port and point its targets file there.
 
 ```dotenv
 GRAFANA_PORT=3300
 PROMETHEUS_PORT=9390
 ALERTMANAGER_PORT=9393
+RPC_XRAY_TARGETS=./targets.review.yml
 ```
+
+For an app exposing metrics on port 9564, create `stack/targets.review.yml` before starting Compose.
+
+```yaml
+- targets: ["host.docker.internal:9564"]
+```
+
+Check [the second stack’s targets](http://localhost:9390/targets) and [Grafana](http://localhost:3300). For shared Slack links, set `ALERTMANAGER_EXTERNAL_URL=https://alerts.example.com` in the same file, substituting your authenticated Alertmanager address. Recreate Alertmanager with `docker compose -p rpc-review up -d alertmanager`. The default localhost link works only on the machine running the stack.
 
 Docker Desktop reaches the Mac or Windows host through `host.docker.internal`. On native Linux, bind the app metrics server to a Docker-reachable interface and restrict access, since the host gateway cannot reach loopback. See the [plain Node example](examples/plain-node/README.md#scrape-with-prometheus).
 
@@ -167,18 +167,18 @@ An incident is something a person would have been paged for. Defaults, per chain
 |---|---|
 | Stale | No new block for 3 minutes |
 | Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
-| Failing requests | More than 5% of requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
-| JSON-RPC errors | More than 5% of requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
+| Failing requests | More than 5% of classified requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
+| JSON-RPC errors | More than 5% of classified requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
 | Slow | p95 latency above 1 second for 3 minutes |
 
 - Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
 - A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
-- Error-rate incidents need at least a little traffic, so one failed call on a quiet endpoint does not page anyone.
+- Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
 - With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
 ### A 503 incident, from firing to recovery
 
-A local Node.js app called a simulated endpoint that began returning HTTP 503. The purple line shows the share of requests that failed over the preceding three minutes. The dashed line marks the 5% alert threshold. The rule fires after one minute above the threshold with more than 0.1 requests per second.
+A local Node.js app called a simulated endpoint that began returning HTTP 503. The purple line shows the share of requests that failed over the preceding three minutes. The dashed line marks the 5% alert threshold. The rule fires after one minute above the threshold with more than 0.1 classified requests per second.
 
 ![Grafana shows the failure rate reaching 50%, then falling below the dashed 5% threshold shortly after 12:02 UTC.](assets/alert-threshold.png)
 
@@ -186,7 +186,7 @@ A local Node.js app called a simulated endpoint that began returning HTTP 503. T
 
 ![Slack firing notification reporting that 44.97% of requests to the test endpoint failed.](assets/slack-incident.png)
 
-**Resolved in Slack.** After the endpoint recovered and enough successful requests entered the three-minute window, the rule cleared at 12:02:30 UTC. The recovery message reports how long the alert was firing.
+**Resolved in Slack.** After the endpoint recovered and enough successful requests entered the three-minute window, the rule cleared at 12:02:30 UTC. The screenshot shows the earlier wording. The current template says **Fired for** and excludes the pending period.
 
 ![Slack recovery notification for the same endpoint showing an incident duration of 4 minutes 30 seconds.](assets/slack-resolved.png)
 
@@ -198,21 +198,23 @@ Use the link at the top of either dashboard to switch views with the same networ
 
 ### RPC Performance
 
-Start in **Overview** and select a network, provider and time range. Total requests, total bandwidth, total errors, success rate and mean requests per second cover the selected range. The success percentage is weighted by calls. The charts below show when traffic or error rates changed.
+Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
 
-Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. If a failure counter has no earlier baseline and stays flat, the dashboard can show **Unmeasured**. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
+**Classified** shows how many calls have a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95% and success is 90/95, or 94.74%. Unverified calls contribute to traffic and HTTP counts. Success and error percentages exclude them. If none are classified, success is unavailable. Check **Unverified** in Errors and Incidents. **Chart time** gives the time of the last point in Provider failures over time. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata. A total can include a newer scrape before the next chart interval.
 
-**Total bandwidth** adds measured HTTP response body bytes. The SDK uses the response length when available and otherwise measures complete bodies it already captures. Headers and probes are excluded. Check **Sized** in the network table for the estimated percentage of recent HTTP responses with a measured size. A partial percentage means bandwidth covers only some responses.
+Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
+
+**Response bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. The network table shows this share as **Sized** over five minutes.
 
 The **HTTP classes** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
 
-**Performance by network** shows calls per second, success, bandwidth, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
+**Performance by network** shows calls per second, success, response bytes, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
-![Provider summaries during a simulated incident, with archive reporting the highest error rate at 5.09%](assets/provider-summaries.png)
+![Provider summaries during a simulated incident, with archive reporting the highest error rate in the selected range](assets/provider-summaries.png)
 
 ### Errors and Incidents
 
@@ -220,17 +222,19 @@ The **HTTP classes** chart counts one response per HTTP exchange. A batch can ha
 
 | Card | What it counts |
 |---|---|
-| Errors per second | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
-| Provider error rate | Provider failures divided by all calls. |
+| Errors/s | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
+| Provider error rate | Provider failures divided by classified calls. |
 | Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
-| Request or contract errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
-| Wait beyond 1 second | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
+| Caller errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
+| Unverified | Calls whose outcome could not be determined. Check response sizes, compression support and whether the app finishes reading each reply. |
+| Chart time | Time of the last plotted point in Provider failures over time, in the dashboard time zone. |
+| Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
 The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
 ![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](assets/provider-failures.png)
 
-**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
+**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
 In this local simulation, all five alerts fired for one endpoint. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
 
@@ -240,11 +244,13 @@ For a **Stale**, **Lagging**, or **Slow** incident, select its network and provi
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
 
-**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Weekly sample coverage** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For unexpected gaps, inspect Prometheus → Rules and `increase(prometheus_rule_evaluation_failures_total[1h])`.
+**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Coverage · 7d** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For gaps, check [Prometheus Rules](http://localhost:9090/rules) and `increase(prometheus_rule_evaluation_failures_total[1h])`. The bundled stack scrapes itself. An empty result means the query has no samples. Check [targets](http://localhost:9090/targets) or look for `prometheus_rule_evaluation_failures_total` directly in [Prometheus metrics](http://localhost:9090/metrics).
 
 Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
 
 ## What it does to your requests
+
+A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. The app still receives its original response. Byte totals measure decoded data the HTTP client reports as complete within the capture limit. The SDK does no independent compression integrity check.
 
 The JavaScript fetch wrapper keeps its original pass-through behavior:
 
@@ -252,7 +258,7 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 - Any failure inside rpc-xray is swallowed and never reaches your code.
 - Recording happens after your code has the response. Nothing is awaited on the request path.
 - URLs, headers, bodies, retries and timeouts are never changed.
-- Response bodies are read on a copy and only up to 1 MiB. Larger answers are classified by HTTP status.
+- Response bodies are read on a copy and only up to 1 MiB. Larger answers keep their HTTP code and can be unverified.
 - API keys never reach metrics or logs. The provider label contains only the host and any non-default port.
 - rpc-xray makes no network calls except to the endpoints you already use. Nothing is sent to SolidRPC.
 
@@ -283,6 +289,8 @@ Maintainers can prepare and publish releases with the [manual npm release workfl
 Python, Go, and Rust are versioned independently. Their CI jobs validate packages and examples but do not publish or create release tags. Release preparation for these languages is documented in [RELEASING.md](RELEASING.md#python-go-and-rust).
 
 The allowlists, buckets, and error patterns live in `spec/contract.json`. After changing it, run `python3 scripts/generate-contract.py`. All four languages run `spec/vectors.json` in CI. Generated copies are checked for drift.
+
+### JavaScript package development
 
 These steps are for contributors and pre-release testing. Application integrations use the npm package and import `@solidrpc/rpc-xray`.
 

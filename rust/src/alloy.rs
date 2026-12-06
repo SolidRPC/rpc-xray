@@ -59,9 +59,6 @@ impl XrayHttp {
                 return Err(TransportErrorKind::custom(error));
             }
         };
-        if let Some(observation) = pending.observation.as_mut() {
-            observation.response_length = response.content_length();
-        }
         let status = response.status();
         pending.status = status.as_u16();
         let retry_after = response
@@ -74,8 +71,7 @@ impl XrayHttp {
         let inspect = crate::http::inspect_body(&response, cap);
         let body = match response.bytes().await {
             Ok(body) => {
-                if let Some(mut observation) = pending.observation.take() {
-                    observation.response_length.get_or_insert(body.len() as u64);
+                if let Some(observation) = pending.observation.take() {
                     observation.finish(
                         status.as_u16(),
                         (inspect && body.len() <= cap).then_some(body.as_ref()),

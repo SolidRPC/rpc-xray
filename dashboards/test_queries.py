@@ -1,3 +1,4 @@
+import re
 import json
 from pathlib import Path
 
@@ -59,7 +60,7 @@ for title, section in rows:
 
 for panel in panels.values():
     if panel["type"] == "piechart":
-        labels = [] if panel["title"] == "HTTP classes" else ["percent"]
+        labels = []
         assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
@@ -104,7 +105,56 @@ def test(name, inputs, checks):
 ok = count("ok", "12x20")
 first = "_x18 1 1"
 outcomes = ["http_error", "timeout", "rpc_error"]
+verified_info = {"series": 'rpc_xray_info{classification="verified"}', "values": "1x20"}
 tests = [
+    test(
+        "a flat unverified counter without a baseline cannot imply full coverage",
+        [
+            dict(verified_info, values="_x12 1x7"),
+            count("ok", "_x12 0+10x7"),
+            count("unverified", "_x12 1x7"),
+        ],
+        [check("Classified", [])],
+    ),
+    test(
+        "legacy exporters cannot claim coverage",
+        [
+            count("ok", "0+2x20"),
+            verified_info,
+            {"series": 'rpc_xray_info{version="0.2.1"}', "values": "1x20"},
+        ],
+        [check("Classified", []), check("Unverified", [])],
+    ),
+    test(
+        "mixed coverage",
+        [
+            verified_info,
+            count("ok", "0+8x20"),
+            count("http_error", "0+2x20"),
+            count("unverified", "0+10x20"),
+        ],
+        [
+            check("Classified", scalar(0.5)),
+            check("Unverified", scalar(100)),
+            check("Total requests", scalar(200)),
+            check("Total errors", scalar(20)),
+            check("Success rate", scalar(0.8)),
+            check("Provider error rate", scalar(0.2)),
+            check("Chart time", scalar(600000)),
+        ],
+    ),
+    test(
+        "unknown only",
+        [verified_info, count("unverified", "0+10x20")],
+        [
+            check("Classified", scalar(0)),
+            check("Unverified", scalar(100)),
+            check("Total errors", scalar(0)),
+            check("Success rate", []),
+            check("Success rate over time", []),
+            check("Provider error rate", []),
+        ],
+    ),
     test(
         "errors per second includes rejected calls and uses the selected duration",
         [
@@ -114,11 +164,11 @@ tests = [
             count("ok", "0+20x20", "north.test"),
         ],
         [
-            check("Errors per second", scalar(5 / 30)),
-            check("Errors per second", scalar(5 / 30), window="2m"),
-            check("Errors per second", [], chain="base"),
+            check("Errors/s", scalar(5 / 30)),
+            check("Errors/s", scalar(5 / 30), window="2m"),
+            check("Errors/s", [], chain="base"),
             check("Provider error rate", scalar(0.03)),
-            check("Errors per second", scalar(0), provider="north.test"),
+            check("Errors/s", scalar(0), provider="north.test"),
             check("HTTP errors by code", []),
         ],
     ),
@@ -135,7 +185,7 @@ tests = [
             check("Provider failures", scalar(10)),
             check("Total requests", scalar(42)),
             check("Success rate", scalar(1 - 12 / 42)),
-            check("Errors per second", scalar(12 / 300)),
+            check("Errors/s", scalar(12 / 300)),
             check("Total errors", scalar(12), window="1m"),
         ],
     ),
@@ -166,9 +216,9 @@ tests = [
         "caller rejections are visible separately from provider faults",
         [count("caller_error", "0+1x20")],
         [
-            check("Errors per second", scalar(1 / 30)),
+            check("Errors/s", scalar(1 / 30)),
             check("Provider error rate", scalar(0)),
-            check("Request or contract errors", scalar(10)),
+            check("Caller errors", scalar(10)),
         ],
     ),
     test(
@@ -352,8 +402,10 @@ tests.extend(
             "time series distinguish measured zero from missing data",
             [count("ok", "0+30x20")],
             [
-                check("Provider failures over time", [('{outcome="No failures"}', 0)]),
-                check("Wait beyond 1 second", [("{}", 0)]),
+                check(
+                    "Provider failures over time", [('{outcome="Zero baseline"}', 0)]
+                ),
+                check("Extra wait", [("{}", 0)]),
             ],
         ),
         test(
@@ -431,7 +483,7 @@ tests.extend(
             "idle windows do not report a measured success percentage",
             [count("ok", "100x20")],
             [
-                check("Errors per second", scalar(0)),
+                check("Errors/s", scalar(0)),
                 check("Provider error rate", []),
                 check("With faults", []),
                 check("Busiest provider", []),
@@ -477,7 +529,7 @@ tests.append(
 )
 for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
     checks = [
-        check("Weekly sample coverage", scalar(1)),
+        check("Coverage · 7d", scalar(1)),
         check("Weekly failures · all providers", scalar(604800)),
         check("Projected failures · all providers", scalar(2592000)),
     ]
@@ -501,7 +553,7 @@ for label, values, expected in [
     ("incomplete", "_x2016 1x2015", []),
     ("one missing interval", "0x3000 _ 1x1030", []),
 ]:
-    query = check("Weekly failure trend", expected)
+    query = check("Weekly trend", expected)
     query["eval_time"] = "14d"
     tests.append(
         {
@@ -534,8 +586,8 @@ tests.append(
             check("Total requests", scalar(120), window="2m"),
             check("Total errors", scalar(30)),
             check("Total errors", scalar(12), window="2m"),
-            check("Total bandwidth", scalar(30000)),
-            check("Total bandwidth", scalar(12000), window="2m"),
+            check("Response bytes", scalar(30000)),
+            check("Response bytes", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
             check("HTTP classes", [('{status_class="2xx"}', 300)]),
@@ -774,4 +826,99 @@ tests.append(
         [check("Incident status", scalar(0))],
     )
 )
+labels = 'chain="ethereum",provider="west.test"'
+size = {
+    "series": f"rpc_xray_response_bytes_total{{{labels}}}",
+    "values": "_x17 40 40 stale",
+}
+buckets = [
+    {
+        "series": f'rpc_xray_request_duration_seconds_bucket{{{labels},le="{le}"}}',
+        "values": f"_x17 {n} {n} stale",
+    }
+    for le, n in [("0.05", 0), ("0.25", 1), ("+Inf", 1)]
+]
+tests.append(
+    test(
+        "first measurement survives shutdown",
+        [dict(info, values="1x19 stale"), size, *buckets],
+        [
+            check("Response bytes", scalar(40)),
+            check("Range p95 latency", scalar(0.24)),
+            check("Slowest provider p95", [('{provider="west.test"}', 0.24)]),
+            check("Network performance · 5m", [('{chain="ethereum"}', 0.24)], ref=3),
+        ],
+    )
+)
+unknown_bytes = check("Response bytes", scalar(1))
+expr = unknown_bytes["expr"]
+unknown_bytes["expr"] = f"count(({expr}) != ({expr}))"
+tests.append(
+    test(
+        "cold measurement has no baseline",
+        [dict(info, values="_x17 1 1 stale"), size, *buckets],
+        [
+            unknown_bytes,
+            check("Range p95 latency", []),
+        ],
+    )
+)
+for title, prefix in [
+    ("Status Code Distribution per Network", "ethereum · "),
+    ("HTTP errors by code", "HTTP "),
+]:
+    for code, color in [("429", "orange"), ("502", "red"), ("599", "red")]:
+        matches = [
+            rule["properties"][0]["value"]["fixedColor"]
+            for rule in panels[title]["fieldConfig"]["overrides"]
+            if re.search(rule["matcher"]["options"].strip("/"), prefix + code)
+        ]
+        assert matches == [color]
+tests.append(
+    test(
+        "cold counters cannot hide measured errors in the same group",
+        [
+            info,
+            count("http_error", "_x17 44 44 stale"),
+            {"series": 'rpc_xray_info{instance="cold"}', "values": "_x17 1 1 stale"},
+            {
+                "series": 'rpc_xray_requests_total{instance="cold",chain="ethereum",provider="west.test",outcome="http_error"}',
+                "values": "_x17 1 1 stale",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="503"}',
+                "values": "_x17 44 44 stale",
+            },
+            {
+                "series": 'rpc_xray_http_responses_total{instance="cold",chain="ethereum",provider="west.test",status_code="502"}',
+                "values": "_x17 1 1 stale",
+            },
+        ],
+        [
+            check("Observed errors by outcome", [('{outcome="http_error"}', 44)]),
+            check("HTTP classes", [('{status_class="5xx"}', 44)]),
+            check(
+                "Provider Error Distribution",
+                [('{provider="west.test",status_class="5xx"}', 44)],
+            ),
+        ],
+    )
+)
+for title in ("Range p95 latency", "Slowest provider p95"):
+    config = panels[title]["fieldConfig"]["defaults"]
+    assert [step["color"] for step in config["thresholds"]["steps"]] == [
+        "text",
+        "green",
+        "orange",
+        "red",
+    ]
+    assert any(
+        m["options"].get("match") == "null"
+        and m["options"]["result"]["color"] == "text"
+        for m in config["mappings"]
+    )
+load_pie = panels["Provider Load Distribution"]
+assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
+assert not load_pie.get("transformations")
+assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3
 print(json.dumps({"tests": tests}))

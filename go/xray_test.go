@@ -40,7 +40,17 @@ func TestSharedVectors(t *testing.T) {
 			if v.Response != nil {
 				response = []byte(*v.Response)
 			}
-			if got := classify(parseRequest([]byte(v.Request)), v.Status, response, v.Failure); !reflect.DeepEqual(got, v.Expected) {
+			request := parseRequest([]byte(v.Request))
+			onlyErrors := v.Status == 200
+			for _, entry := range v.Expected {
+				onlyErrors = onlyErrors && entry.Outcome == "rpc_error"
+			}
+			if onlyErrors {
+				if _, ok := headFrom(request, response); ok {
+					t.Fatal("invalid reply advanced head")
+				}
+			}
+			if got := classify(request, v.Status, response, v.Failure); !reflect.DeepEqual(got, v.Expected) {
 				t.Fatalf("got %v want %v", got, v.Expected)
 			}
 		})
@@ -54,7 +64,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func TestPassThroughBatchAndPrivacy(t *testing.T) {
 	x := New(Options{})
 	batch := `[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_call"}]`
-	body := `[{"id":2,"error":{"code":3,"message":"revert"}},{"id":1,"result":null}]`
+	body := `[{"id":2,"error":{"code":3,"message":"revert"}},{"jsonrpc":"2.0","id":1,"result":null}]`
 	var calls int
 	transport := &Transport{Xray: x, Chain: "base", Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -170,7 +180,7 @@ func TestCapProbesAndLimits(t *testing.T) {
 	if len(body) != 200 {
 		t.Fatal("truncated body")
 	}
-	if !strings.Contains(x.Metrics(), `outcome="ok"} 1`) {
+	if !strings.Contains(x.Metrics(), `outcome="unverified"} 1`) {
 		t.Fatal(x.Metrics())
 	}
 	head := uint64(10)
@@ -225,26 +235,26 @@ func gaugeLine(x *Xray, name, provider string) string {
 
 func TestPassiveHeadFromBlockNumberAnswers(t *testing.T) {
 	x := New(Options{})
-	x.Start("https://rpc.example", "ethereum", []byte(`{"id":1,"method":"eth_blockNumber"}`)).Finish(200, []byte(`{"id":1,"result":"0x10"}`), "")
+	x.Start("https://rpc.example", "ethereum", []byte(`{"id":1,"method":"eth_blockNumber"}`)).Finish(200, []byte(`{"jsonrpc":"2.0","id":1,"result":"0x10"}`), "")
 	if got := gaugeLine(x, "rpc_xray_head_block", "rpc.example"); got != "16" {
 		t.Fatal(got, x.Metrics())
 	}
 	batch := []byte(`[{"id":"a","method":"eth_call"},{"id":"b","method":"eth_blockNumber"}]`)
-	for _, bad := range []string{`{"id":"a","result":"0xffff"}`, `{"result":"0xffff"}`, `{"id":"b","result":"0xffff"}junk`} {
+	for _, bad := range []string{`{"jsonrpc":"2.0","id":"a","result":"0xffff"}`, `{"result":"0xffff"}`, `{"jsonrpc":"2.0","id":"b","result":"0xffff"}junk`} {
 		x.Start("https://rpc.example", "ethereum", batch).Finish(200, []byte(bad), "")
 		if got := gaugeLine(x, "rpc_xray_head_block", "rpc.example"); got != "16" {
 			t.Fatal(got)
 		}
 	}
-	x.Start("https://rpc.example", "ethereum", batch).Finish(200, []byte(`[{"id":"b","result":"0x20"},{"id":"a","result":"0x99"}]`), "")
-	for _, body := range []string{`{"id":1,"result":"0x1"}`, `{"id":1,"result":"latest"}`, `{"id":1,"error":{"code":-32000,"message":"x"}}`} {
+	x.Start("https://rpc.example", "ethereum", batch).Finish(200, []byte(`[{"jsonrpc":"2.0","id":"b","result":"0x20"},{"jsonrpc":"2.0","id":"a","result":"0x99"}]`), "")
+	for _, body := range []string{`{"jsonrpc":"2.0","id":1,"result":"0x1"}`, `{"jsonrpc":"2.0","id":1,"result":"latest"}`, `{"id":1,"error":{"code":-32000,"message":"x"}}`} {
 		x.Start("https://rpc.example", "ethereum", []byte(`{"id":1,"method":"eth_blockNumber"}`)).Finish(200, []byte(body), "")
 	}
-	x.Start("https://rpc.example", "ethereum", []byte(`{"id":1,"method":"eth_blockNumber"}`)).Finish(500, []byte(`{"id":1,"result":"0x99"}`), "")
+	x.Start("https://rpc.example", "ethereum", []byte(`{"id":1,"method":"eth_blockNumber"}`)).Finish(500, []byte(`{"jsonrpc":"2.0","id":1,"result":"0x99"}`), "")
 	if got := gaugeLine(x, "rpc_xray_head_block", "rpc.example"); got != "1" {
 		t.Fatal(got)
 	}
-	x.Start("https://other.example", "ethereum", []byte(`{"id":1,"method":"eth_call"}`)).Finish(200, []byte(`{"id":1,"result":"0x99"}`), "")
+	x.Start("https://other.example", "ethereum", []byte(`{"id":1,"method":"eth_call"}`)).Finish(200, []byte(`{"jsonrpc":"2.0","id":1,"result":"0x99"}`), "")
 	if gaugeLine(x, "rpc_xray_head_block", "other.example") != "" || strings.Contains(x.Metrics(), "rpc_xray_probe_requests_total") {
 		t.Fatal(x.Metrics())
 	}
@@ -322,7 +332,7 @@ func TestExactNumericBatchIDs(t *testing.T) {
 		{"1", "-0.0e2", "0"},
 	} {
 		req := parseRequest([]byte(`[{"id":` + tc.headID + `,"method":"eth_blockNumber"},{"id":` + tc.balanceID + `,"method":"eth_getBalance"}]`))
-		response := []byte(`[{"id":` + tc.returnedID + `,"result":"0xeeee"}]`)
+		response := []byte(`[{"jsonrpc":"2.0","id":` + tc.returnedID + `,"result":"0xeeee"}]`)
 		want := []Entry{{"eth_blockNumber", "rpc_error"}, {"eth_getBalance", "ok"}}
 		if got := classify(req, 200, response, ""); !reflect.DeepEqual(got, want) {
 			t.Errorf("ids %+v got %v, want %v", tc, got, want)
@@ -336,10 +346,10 @@ func TestExactNumericBatchIDs(t *testing.T) {
 func TestSingletonBatchClassification(t *testing.T) {
 	req := parseRequest([]byte(`[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_getBalance"}]`))
 	for _, tc := range []struct{ response, outcome string }{
-		{`{"id":1,"result":"0x10"}`, "rpc_error"},
-		{`{"id":2,"result":"0xeeee"}`, "rpc_error"},
+		{`{"jsonrpc":"2.0","id":1,"result":"0x10"}`, "rpc_error"},
+		{`{"jsonrpc":"2.0","id":2,"result":"0xeeee"}`, "rpc_error"},
 		{`{"id":2,"error":{"code":429}}`, "rpc_error"},
-		{`{"id":null,"result":"0xeeee"}`, "rpc_error"},
+		{`{"jsonrpc":"2.0","id":null,"result":"0xeeee"}`, "rpc_error"},
 		{`{"id":null,"error":{"code":429}}`, "rate_limited"},
 		{`{"error":{"code":-32602}}`, "caller_error"},
 	} {
@@ -347,7 +357,7 @@ func TestSingletonBatchClassification(t *testing.T) {
 			t.Errorf("%s yielded %v", tc.response, got)
 		}
 	}
-	if n, ok := headFrom(req, []byte(`{"id":1,"result":"0x10"}`)); !ok || n != 16 {
+	if n, ok := headFrom(req, []byte(`{"jsonrpc":"2.0","id":1,"result":"0x10"}`)); ok || n != 0 {
 		t.Fatal(n, ok)
 	}
 }
@@ -374,7 +384,7 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 
 func TestPassiveLatestBlockBatch(t *testing.T) {
 	request := parseRequest([]byte(`[{"method":"eth_getBlockByNumber","params":["latest",false],"id":1},{"method":"eth_getBlockByNumber","params":["safe",false],"id":2},{"method":"eth_getBlockByNumber","params":["latest",false],"id":3}]`))
-	head, ok := headFrom(request, []byte(`[{"id":2,"result":{"number":"0xffff"}},{"id":1,"result":{"number":"0x29"}},{"id":3,"result":{"number":"wrong"}},{"id":9,"result":{"number":"0xff"}}]`))
+	head, ok := headFrom(request, []byte(`[{"jsonrpc":"2.0","id":2,"result":{"number":"0xffff"}},{"jsonrpc":"2.0","id":1,"result":{"number":"0x29"}},{"jsonrpc":"2.0","id":3,"result":{"number":"wrong"}},{"jsonrpc":"2.0","id":9,"result":{"number":"0xff"}}]`))
 	if !ok || head != 41 {
 		t.Fatalf("got head %d, present %t", head, ok)
 	}

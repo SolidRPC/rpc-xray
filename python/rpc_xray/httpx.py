@@ -188,8 +188,6 @@ def _attach(xray, observation, response, async_mode=False):
         return response
     try:
         size = response.headers.get("content-length")
-        if size and size.isascii() and size.isdecimal() and len(size) < 20:
-            observation.response_length = int(size)
         encodings = {
             name.strip().lower()
             for name in response.headers.get("content-encoding", "").split(",")

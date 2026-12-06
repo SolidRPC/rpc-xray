@@ -4,11 +4,15 @@ A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or ne
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
-## Monitoring in 0.2.1
+## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. Bandwidth includes response bodies whose size the client can measure.
+SDKs through 0.2.1 can count unread replies as successful and include declared sizes. The following measurement changes require a newer SDK.
+
+A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers for consistent matching across languages.
+
+A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 
 ## Install
 
@@ -51,7 +55,7 @@ The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/mai
 
 The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, with no read-ahead or extra network calls. Always close response bodies.
 
-A complete JSON object or batch read by `json.Decoder.Decode` can be classified when you close a chunked response before EOF. The wrapper only examines bytes your application read. Unread, partial, oversized and still-encoded bodies use HTTP status alone. This early-close behavior is available starting in v0.1.1. In v0.1.0, read the bounded response to EOF when you need JSON-RPC error classification for chunked replies. Closing before EOF can identify a JSON-RPC error, but the response counts toward bandwidth only if its length is known. Read errors preserve the original error and record `network` or `timeout` unless an HTTP error status already identifies the failure, such as 429 or 503. Context cancellation and `http.Client.Timeout` count as `timeout`, including cancellation while consuming the response body. A configured deadline alone does not turn an unrelated network failure into a timeout. The wrapper neither retries nor sets deadlines.
+Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. Read errors retain the original exception and count as `network` or `timeout` unless an HTTP error already determines the outcome.
 
 `rpc_xray_requests_total` counts logical JSON-RPC items. One batch HTTP exchange containing three calls increments this counter three times, with each item's method and outcome. The duration histogram records the exchange once with `method="batch"`. go-ethereum reports item failures on each `rpc.BatchElem.Error`, so a nil error from `BatchCallContext` does not mean every item succeeded. Instrumentation preserves this behavior.
 

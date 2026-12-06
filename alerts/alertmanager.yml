@@ -19,7 +19,7 @@ receivers:
         color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
         title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Resolved: {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
         text: >-
-          {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Lasted
+          {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Fired for
           {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}.{{ end }}
         footer: rpc-xray
   - name: rpc-xray-offer

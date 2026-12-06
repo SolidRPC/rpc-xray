@@ -4,7 +4,7 @@ A complete `ethclient` app that reads `eth_blockNumber` from one existing endpoi
 
 This example requires Go 1.24 or newer because it uses go-ethereum v1.17.5. The SDK itself requires Go 1.23 and has no dependencies outside the standard library. This example is a separate module using the released Go SDK. [Installation guide](../../go/README.md)
 
-The Go transport classifies a complete JSON-RPC response read from a chunked HTTP body even when the client closes it before EOF. [Go transport behavior](../../go/README.md)
+Read a chunked body through EOF to confirm success and measure bytes. If you close early after decoding a complete JSON value, the transport can still classify an explicit error or observe a matching block head. A result stays `unverified` and the partial body contributes no bytes. [Go transport behavior](../../go/README.md)
 
 ## Install and run
 
@@ -46,7 +46,7 @@ After the first RPC response, check the HTTP status and measured response bytes 
 curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
 ```
 
-With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and bandwidth. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Integrate an existing client
 

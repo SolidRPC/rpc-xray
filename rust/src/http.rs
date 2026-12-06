@@ -8,7 +8,6 @@ pub struct Response {
     inner: reqwest::Response,
     observation: Option<Observation>,
     buffer: Option<Vec<u8>>,
-    received: u64,
     cap: usize,
 }
 impl std::ops::Deref for Response {
@@ -39,16 +38,12 @@ impl Xray {
         };
         match client.execute(request).await {
             Ok(inner) => {
-                if let Some(observation) = pending.observation.as_mut() {
-                    observation.response_length = inner.content_length();
-                }
                 let cap = self.options.max_body_bytes;
                 let inspect = inspect_body(&inner, cap);
                 let response = Response {
                     inner,
                     observation: pending.observation.take(),
                     buffer: inspect.then(Vec::new),
-                    received: 0,
                     cap,
                 };
                 Ok(response)
@@ -64,11 +59,10 @@ impl Xray {
 }
 
 pub(crate) fn inspect_body(response: &reqwest::Response, cap: usize) -> bool {
-    response.status().as_u16() < 400
-        && response
-            .headers()
-            .get(reqwest::header::CONTENT_ENCODING)
-            .is_none_or(|v| v == "identity")
+    response
+        .headers()
+        .get(reqwest::header::CONTENT_ENCODING)
+        .is_none_or(|v| v == "identity")
         && response.content_length().is_none_or(|n| n <= cap as u64)
 }
 
@@ -88,19 +82,17 @@ impl Response {
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, reqwest::Error> {
         match self.inner.chunk().await {
             Ok(Some(chunk)) => {
-                self.received = self.received.saturating_add(chunk.len() as u64);
-                if self.received > self.cap as u64 {
-                    self.buffer = None;
-                } else if self.observation.is_some() {
-                    if let Some(buffer) = self.buffer.as_mut() {
+                if let Some(buffer) = self.buffer.as_mut() {
+                    if chunk.len() > self.cap - buffer.len() {
+                        self.buffer = None;
+                    } else {
                         buffer.extend_from_slice(&chunk);
                     }
                 }
                 Ok(Some(chunk))
             }
             Ok(None) => {
-                if let Some(mut observation) = self.observation.take() {
-                    observation.response_length.get_or_insert(self.received);
+                if let Some(observation) = self.observation.take() {
                     observation.finish(self.inner.status().as_u16(), self.buffer.as_deref(), None);
                 }
                 Ok(None)

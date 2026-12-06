@@ -3,6 +3,7 @@ import {
   classifyFailure,
   classifyResponse,
   parseRequest,
+  parseWire,
   type Entry,
   passiveHead,
   type ParsedRequest,
@@ -95,6 +96,7 @@ async function readCapped(
     const length = Number(copy.headers.get("content-length") ?? Number.NaN);
     if (!Number.isFinite(length) || length > cap) return undefined;
     const buffer = await copy.arrayBuffer();
+    if (buffer.byteLength > cap) return undefined;
     return { text: new TextDecoder().decode(buffer), bytes: buffer.byteLength };
   }
   const reader = stream.getReader();
@@ -243,16 +245,18 @@ export class Xray {
         .then(
           (response) => {
             const status = response.statusCode;
-            const length = response.headers["content-length"];
-            active.bytes =
-              length && /^\d+$/.test(length) && Number.isSafeInteger(Number(length))
-                ? Number(length)
-                : response.body?.byteLength;
+            const encoding = response.headers["content-encoding"];
+            const body =
+              !encoding || encoding === "identity" || encoding === "gzip"
+                ? response.body
+                : undefined;
+            if (body && body.byteLength <= this.options.maxBodyBytes)
+              active.bytes = body.byteLength;
             if ([301, 302, 307, 308].includes(status) && response.headers.location) {
               this.finish(active, [], started, status);
               return;
             }
-            const text = bodyText(response.body, this.options.maxBodyBytes);
+            const text = bodyText(body, this.options.maxBodyBytes);
             this.completeResponse(active, status, text, started);
           },
           (error) => this.onFailure(active, error, started),
@@ -302,7 +306,7 @@ export class Xray {
     headers: unknown,
     chain: string | undefined,
   ): Endpoint {
-    const key = url.href;
+    const key = JSON.stringify([url.href, chain]);
     const existing = this.endpoints.get(key);
     if (existing) return existing;
     if (this.endpoints.size >= MAX_ENDPOINTS) {
@@ -322,7 +326,7 @@ export class Xray {
       return this.overflow;
     }
     const endpoint: Endpoint = {
-      url: key,
+      url: url.href,
       provider: url.host.toLowerCase(),
       chain,
       pending: [],
@@ -368,10 +372,16 @@ export class Xray {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error("probe failed");
-    const payload = (await response.json()) as { id?: unknown; result?: unknown; error?: unknown };
+    const payload = parseWire(await response.text()) as {
+      jsonrpc?: unknown;
+      id?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
     if (
+      payload.jsonrpc !== "2.0" ||
       payload.id !== 1 ||
-      payload.error != null ||
+      "error" in payload ||
       typeof payload.result !== "string" ||
       !/^0x[0-9a-f]{1,16}$/i.test(payload.result)
     )
@@ -475,12 +485,15 @@ export class Xray {
     abortSource?: Request | RequestInit,
   ): void {
     const status = response.status;
-    const declared = response.headers.get("content-length");
-    if (declared !== null && /^\d+$/.test(declared) && Number.isSafeInteger(Number(declared)))
-      context.bytes = Number(declared);
     const cap = this.options.maxBodyBytes;
     const length = Number(response.headers.get("content-length") ?? Number.NaN);
-    if (Number.isFinite(length) && length > cap) {
+    const encoding = response.headers.get("content-encoding")?.toLowerCase();
+    const supported =
+      !encoding ||
+      encoding
+        .split(",")
+        .every((name) => ["identity", "gzip", "x-gzip", "deflate", "br"].includes(name.trim()));
+    if (!supported || (!encoding && Number.isFinite(length) && length > cap)) {
       void response.body?.cancel().catch(() => undefined);
       this.finish(context, classifyResponse(context.request, status, undefined), started, status);
       return;
@@ -488,7 +501,7 @@ export class Xray {
     readCapped(response, cap).then(
       (captured) => {
         try {
-          context.bytes ??= captured?.bytes;
+          context.bytes = captured?.bytes;
           const text = captured?.text;
           this.completeResponse(context, status, text, started);
         } catch {
@@ -670,7 +683,7 @@ export class Xray {
       {
         name: "rpc_xray_info",
         help: "Package information.",
-        labels: { version: VERSION, lang: "js" },
+        labels: { version: VERSION, lang: "js", classification: "verified" },
         value: 1,
       },
     );
