@@ -1001,6 +1001,9 @@ near_full = panels["Classification coverage"]["fieldConfig"]["defaults"]["mappin
 ]["options"]
 assert near_full["from"] <= 25000 / 25001 <= near_full["to"] < 1
 assert near_full["result"]["text"] == "<100%"
+almost_success = success["defaults"]["mappings"][-1]["options"]
+assert almost_success["from"] <= 20999 / 21000 <= almost_success["to"] < 1
+assert almost_success["result"] == {"text": "<100%"}
 assert any(
     prop["id"] == "mappings" and prop["value"][-1]["options"] == near_full
     for override in panels["Network performance · 5m"]["fieldConfig"]["overrides"]

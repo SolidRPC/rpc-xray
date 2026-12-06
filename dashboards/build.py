@@ -686,6 +686,7 @@ kpi(
     height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
+classification_coverage = panels[-1]
 sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
 range_responses = summed(http_responses)
 range_sized = summed(sized)
@@ -703,15 +704,21 @@ kpi(
     "Unavailable",
     height=3,
 )
-near_full = {
-    "type": "range",
-    "options": {
-        "from": 0.99995,
-        "to": 0.9999999999999999,
-        "result": {"text": "<100%", "color": AMBER},
-    },
-}
-for coverage_panel in panels[-2:]:
+
+
+def below_full(color=None):
+    result = {"text": "<100%"}
+    if color:
+        result["color"] = color
+    return {
+        "type": "range",
+        "options": {"from": 0.99995, "to": 0.9999999999999999, "result": result},
+    }
+
+
+success["fieldConfig"]["defaults"]["mappings"].append(below_full())
+near_full = below_full(AMBER)
+for coverage_panel in (classification_coverage, panels[-1]):
     coverage_panel["fieldConfig"]["defaults"]["mappings"].append(near_full)
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
