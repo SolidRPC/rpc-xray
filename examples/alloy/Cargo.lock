@@ -3796,9 +3796,9 @@ dependencies = [
 
 [[package]]
 name = "solidrpc-rpc-xray"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "515d3920a0e54380cc2a3ecc4cb33e37f4c05bf1860c61437dc7d90a4c9e95b2"
+checksum = "75645362099d7220e617fc577f16587b06e4962fb005a3e30378fb5ff57b3ed3"
 dependencies = [
  "alloy-json-rpc",
  "alloy-transport",
