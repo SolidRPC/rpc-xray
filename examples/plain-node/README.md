@@ -35,7 +35,7 @@ The wrapper uses `probeIntervalSeconds: 0` **and** an explicit `chain`. Together
 
 Press **Ctrl+C** to stop the app. Shutdown clears polling, aborts the pending request, closes telemetry timers, and closes the HTTP server.
 
-## Check the 0.2.3 metrics
+## Check the metrics
 
 After the first RPC response, check the HTTP status and measured response bytes at the default metrics port.
 
