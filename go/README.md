@@ -55,6 +55,8 @@ The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/mai
 
 The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, with no read-ahead or extra network calls. Always close response bodies.
 
+go-ethereum v1.17.5 drains the remaining HTTP body when closing a successful response. A custom JSON decoder can stop after the first value while chunks remain. For a trusted, bounded response you can finish reading with `_, err := io.Copy(io.Discard, resp.Body)` before closing. Check the error and keep application timeouts and size limits in place.
+
 Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. Read errors retain the original exception and count as `network` or `timeout` unless an HTTP error already determines the outcome.
 
 `rpc_xray_requests_total` counts logical JSON-RPC items. One batch HTTP exchange containing three calls increments this counter three times, with each item's method and outcome. The duration histogram records the exchange once with `method="batch"`. go-ethereum reports item failures on each `rpc.BatchElem.Error`, so a nil error from `BatchCallContext` does not mean every item succeeded. Instrumentation preserves this behavior.
@@ -65,6 +67,8 @@ Read through EOF for chunked responses when you need confirmed success and body 
 
 
 All metric names, labels, buckets, and outcomes follow the [shared specification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md). Unknown methods use `other`. Provider labels contain only host and non-default port. Paths, query strings, credentials, and upstream messages are never exported. A mutex protects concurrent requests and scrapes. Endpoint and series counts are bounded.
+
+To disable offer logging and eligibility, construct the registry with `rpcxray.New(rpcxray.Options{DisableOffers: true})`. This corresponds to `offers: false` in JavaScript.
 
 The SDK adds no RPC calls. It does not discover chain IDs or schedule probes. Supply `Chain`, otherwise it exports `unknown`. Set `ValuePerRequest` or `RevenuePerHour` pointers in `Options` to export the optional USD gauges.
 

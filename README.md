@@ -77,7 +77,9 @@ Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
    the client. In JavaScript, use serveMetrics for the shared registry or
    export your Xray instance's metrics(). Python and Rust export
    telemetry.metrics() through the application's HTTP server. Go exposes
-   telemetry.Handler(). Follow the language's complete server example.
+   telemetry.Handler(). When serving raw metrics text, set Content-Type to
+   text/plain; version=0.0.4; charset=utf-8 so Prometheus 3 accepts it.
+   Follow the language's complete server example.
 6. Set the Prometheus host, port and metrics_path to the actual endpoint.
    For Docker, use host.docker.internal to reach the host, not localhost.
    Verify the target is UP and metrics advance after real application calls.
@@ -95,16 +97,18 @@ Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
 
 The bundled stack uses Prometheus **3.16.0**. If you run your own Prometheus, upgrade to 3.16.0 or a compatible version before loading these rules and dashboards. They use `first_over_time` and anchored `increase` to keep the first observed failures when an exporter stops or its counters reset. Older query engines may reject these expressions. Existing SDK clients can keep sending the same metrics.
 
-No monitoring stack yet? This starts Prometheus, Alertmanager and Grafana with everything loaded:
+The default target is `host.docker.internal:9464`. If your app uses a different address, edit `targets.yml` after cloning and before running Compose.
 
 ```bash
 git clone https://github.com/SolidRPC/rpc-xray && cd rpc-xray/stack
 docker compose up -d
 ```
 
-Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). Change `stack/targets.yml` when your metrics port differs. If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
+Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
 
-**Testing a single call?** Start the metrics endpoint before sending traffic. Wait for **UP**, then run [`rpc_xray_info` in Prometheus](http://localhost:9090/query?g0.expr=rpc_xray_info&g0.tab=1). Confirm your app’s job and instance return 1. Send the call, leave the exporter running through the next successful scrape and select **Last 5 minutes** in Grafana. If the app already sent traffic before its first scrape, send another call after this check.
+The bundled stack checks the targets file every 15 seconds. Allow another scrape for data. If the new target is missing from the targets page, your editor may have replaced the mounted file. Run `docker compose up -d --force-recreate prometheus` from the stack directory.
+
+**Testing a single call?** Start the metrics endpoint before sending traffic. Wait for **UP**, then run [`rpc_xray_info` in Prometheus](http://localhost:9090/query?g0.expr=rpc_xray_info&g0.tab=1). Confirm your app’s job and instance return 1. Send the call, leave the exporter running through the next successful scrape and select **Last 5 minutes** in Grafana. If the app already sent traffic before its first scrape, send another call after this check. Totals can appear first. If **Traffic by method** or **Last chart sample** is empty, wait for the next chart interval and refresh. You do not need another call just to update a chart.
 
 For a second local stack, put these overrides in its `stack/.env` and run `docker compose -p rpc-review up -d`. Use the same project name when stopping it. Give the second app its own metrics port and point its targets file there.
 
@@ -121,11 +125,13 @@ For an app exposing metrics on port 9564, create `stack/targets.review.yml` befo
 - targets: ["host.docker.internal:9564"]
 ```
 
-Check [the second stack’s targets](http://localhost:9390/targets) and [Grafana](http://localhost:3300). For shared Slack links, set `ALERTMANAGER_EXTERNAL_URL=https://alerts.example.com` in the same file, substituting your authenticated Alertmanager address. Recreate Alertmanager with `docker compose -p rpc-review up -d alertmanager`. The default localhost link works only on the machine running the stack.
+Check [the second stack’s targets](http://localhost:9390/targets) and [Grafana](http://localhost:3300). For shared incident links, set `GRAFANA_EXTERNAL_URL=https://grafana.example.com` in the same file using your authenticated Grafana address. Recreate Alertmanager with `docker compose -p rpc-review up -d alertmanager`. The default localhost link works only on the machine running the stack.
 
 Docker Desktop reaches the Mac or Windows host through `host.docker.internal`. On native Linux, bind the app metrics server to a Docker-reachable interface and restrict access, since the host gateway cannot reach loopback. See the [plain Node example](examples/plain-node/README.md#scrape-with-prometheus).
 
 Leave `SLACK_WEBHOOK_URL` unset to run without notifications. To enable Slack, set it in an ignored `stack/.env` file and recreate Alertmanager with `docker compose up -d --force-recreate alertmanager`.
+
+To disable optional offer messages, set `offers: false` in JavaScript or Rust, `offers=False` in Python, or `DisableOffers: true` in Go. Incident alerts remain enabled.
 
 To see both dashboards with sample traffic and scripted incidents before touching your own code:
 
@@ -136,7 +142,13 @@ RPC_XRAY_TARGETS=./targets.demo.yml docker compose --profile demo up -d
 
 The demo uses only local mock servers. Its separate target file scrapes `demo:9464` instead of an absent host app. Stop it with `docker compose --profile demo down` before returning to the default app target. Stopping the monitoring stack does not stop your application or its RPC requests.
 
-Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert. Slack incident notifications include a recovery message with the duration. Message titles use the configured Alertmanager host port on localhost by default. When teammates need to open them, set `ALERTMANAGER_EXTERNAL_URL` to their reachable Alertmanager URL and recreate the service.
+Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert.
+
+**Slack incident links**
+
+Slack incident notifications include a recovery message with the duration. Click the message title to see **Incident history** for that network and provider. The link starts ten minutes before the alert and ends at the current time while firing or two minutes after resolution. Grafana needs access to the original Prometheus history.
+
+The default link uses localhost and `GRAFANA_PORT`. For teammates, set `GRAFANA_EXTERNAL_URL` to your shared Grafana base URL, including any path prefix. Keep anonymous local Grafana private. Recreate Alertmanager after changing the URL. `ALERTMANAGER_EXTERNAL_URL` controls Alertmanager’s own links separately. For standalone Alertmanager, replace `http://localhost:3000` in `alerts/alertmanager.yml` with your Grafana base URL before loading the configuration.
 
 For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Fleet rollups refresh every minute. Weekly charts use one sample per five-minute interval. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
 
@@ -200,11 +212,15 @@ Use the link at the top of either dashboard to switch views with the same networ
 
 Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
 
-**Classified** shows how many calls have a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95% and success is 90/95, or 94.74%. Unverified calls contribute to traffic and HTTP counts. Success and error percentages exclude them. If none are classified, success is unavailable. Check **Unverified** in Errors and Incidents. **Chart time** gives the time of the last point in Provider failures over time. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata. A total can include a newer scrape before the next chart interval.
+**Classification coverage** shows the share of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
+
+Success stays neutral when coverage is partial or unknown. A low provider error rate also stays neutral with incomplete coverage. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata.
+
+**Unmeasured** means the range lacks enough evidence for a rate. For example, the first scrape can already contain failures whose timing is unknown. Totals can include a newer scrape before the next chart interval.
 
 Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
 
-**Response bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. The network table shows this share as **Sized** over five minutes.
+**Decoded bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. **Bodies sized** shows the share over the selected range. The network table shows it as **Sized** over five minutes.
 
 The **HTTP classes** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
 
@@ -212,7 +228,7 @@ The **HTTP classes** chart counts one response per HTTP exchange. A batch can ha
 
 ![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **Provider Error Distribution** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **HTTP errors by provider** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
 ![Provider summaries during a simulated incident, with archive reporting the highest error rate in the selected range](assets/provider-summaries.png)
 
@@ -220,14 +236,17 @@ The **HTTP classes** chart counts one response per HTTP exchange. A batch can ha
 
 **Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
 
+In both five-minute tables, **Error %** divides **Failed calls** by **Classified**. Grafana rounds the displayed counts to whole calls. The percentage uses the unrounded estimates, so dividing the displayed numbers can give a slightly different result.
+
 | Card | What it counts |
 |---|---|
 | Errors/s | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
 | Provider error rate | Provider failures divided by classified calls. |
+| Classified requests | Calls with a known outcome. This is the denominator for Provider error rate. |
 | Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
 | Caller errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
 | Unverified | Calls whose outcome could not be determined. Check response sizes, compression support and whether the app finishes reading each reply. |
-| Chart time | Time of the last plotted point in Provider failures over time, in the dashboard time zone. |
+| Last chart sample | Time of the last sample in Provider failures over time, including zero. No samples means there is no plotted point. |
 | Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
 The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.

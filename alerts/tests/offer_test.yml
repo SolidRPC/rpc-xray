@@ -40,7 +40,7 @@ tests:
               rpc_xray: offer
             exp_annotations:
               summary: "You send about 104.3M RPC requests a month and had incidents this week"
-              description: "SolidRPC offers a 14-day free trial or $100 credit. Email hello@solidrpc.io and mention rpc-xray. Set offers: false in rpc-xray to stop this message."
+              description: "SolidRPC offers a 14-day free trial or $100 credit. Email hello@solidrpc.io and mention rpc-xray. To stop this message, use offers: false in JavaScript or Rust, offers=False in Python, or DisableOffers: true in Go."
 
   - name: the offer stays quiet when offers are turned off
     interval: 1m

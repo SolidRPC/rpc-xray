@@ -104,11 +104,18 @@ createServer((request, response) => {
 
 `metricsHandler()` does not route requests itself. In Express, mount it with `app.get("/metrics", metricsHandler())`. In Fastify, use `reply.hijack()` and pass `request.raw` and `reply.raw` to the handler. For a fetch-style router, import `metricsResponse` and return `metricsResponse()` from your GET `/metrics` route. Import `metrics` to obtain the raw Prometheus text.
 
-These convenience exports share the registry used by `xray()` and `xrayEthers()`. With `new Xray()`, expose that instance's `metrics()` instead. Do not mix registries. A scrape of the wrong registry may succeed with no application counters.
+These convenience exports share the registry used by `xray()` and `xrayEthers()`. If you created your own `telemetry = new Xray()`, use that same instance in your route. A scrape of the shared registry can succeed with no application counters. Prometheus 3 needs a supported Content-Type. In the Node handler above, replace `handleMetrics(request, response)` with these lines.
+
+```js
+response.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+response.end(telemetry.metrics());
+```
 
 Prometheus must target the server's actual host, port and path. A Docker scraper uses `host.docker.internal:9464` to reach the host, not `localhost:9464`. See the runnable example for a complete configuration and Linux networking details.
 
 ## Options
+
+Response inspection uses the bytes your HTTP runtime decodes. Some Node versions accept gzip with a truncated trailer. If the decoded JSON is complete and matches the request, telemetry can report success and update the head. Use separate integrity checks if your application needs to verify compressed bytes.
 
 Pass options as the second argument: `xray(fetch, { chain: "base", offers: false })`. The full list is in the [main README](https://github.com/SolidRPC/rpc-xray#configuration).
 

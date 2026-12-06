@@ -74,6 +74,30 @@ with client, ThreadingHTTPServer((host, port), Metrics) as server:
         thread.join()
 ```
 
+### Async HTTPX
+
+Set `RPC_URL` and run this standalone check. For repeated calls, keep the client open across your polling loop. Serve `telemetry.metrics()` through the same handler as above. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
+
+```python
+import asyncio
+import os
+import httpx
+from rpc_xray import AsyncTransport, Xray
+
+telemetry = Xray()
+
+async def read_head(url):
+    transport = AsyncTransport(telemetry, chain="ethereum", transport=httpx.AsyncHTTPTransport())
+    async with httpx.AsyncClient(transport=transport, timeout=4.5) as client:
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
+        async with client.stream("POST", url, json=payload) as response:
+            await response.aread()
+            return response.json()
+
+print(asyncio.run(read_head(os.environ["RPC_URL"])))
+print(telemetry.metrics())
+```
+
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.
 
 Expose `telemetry.metrics()` from the same instance at `GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`. The [complete example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md) includes a server, polling, shutdown, and Prometheus configuration.
@@ -89,6 +113,24 @@ Gzip and deflate use HTTPX's built-in decoders. Brotli and Zstandard work when s
 Completion means the HTTP client finished delivering decoded bytes normally. RPC X-Ray does no independent compression integrity check. For example, HTTPX can finish a truncated gzip stream after returning valid JSON but before delivering trailing whitespace. Both sync and async adapters then measure only the bytes HTTPX delivered.
 
 Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compressed raw reads, unread or partially consumed responses, and bodies exceeding the decoded cap can be `unverified`. Repeated reads and closes do not count a request again. These boundaries apply equally to sync and async clients.
+
+## requests without web3.py
+
+Install `pip install 'solidrpc-rpc-xray[requests]'`. Set `RPC_URL` and run this example. In a service, keep the session open across calls and serve the same registry at `/metrics`.
+
+```python
+import os
+import requests
+from rpc_xray import Xray
+from rpc_xray.requests import instrument_requests
+
+telemetry = Xray()
+with instrument_requests(requests.Session(), telemetry, chain="ethereum") as session:
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
+    with session.post(os.environ["RPC_URL"], json=payload, timeout=5) as response:
+        print(response.json())
+print(telemetry.metrics())
+```
 
 ## requests and web3.py
 

@@ -361,6 +361,10 @@ def failures(labels="", fn="rate", window="5m"):
     return f"({numerator} or (0 * {denominator}))"
 
 
+def classified_count(labels):
+    return f"({grouped(classified_metric, labels, 'increase')} or (0 * {grouped(TRAFFIC, labels, 'increase')}))"
+
+
 def error_ratio(labels=""):
     return f"{failures(labels, 'increase')} / ({grouped(classified_metric, labels, 'increase')} > 0)"
 
@@ -438,6 +442,13 @@ def table(
     if extra_fields:
         names.update(extra_fields)
         order.extend(extra_fields)
+    if "chain" in keys:
+        formats.append(
+            {
+                "matcher": {"id": "byName", "options": "Network"},
+                "properties": [{"id": "custom.width", "value": 176}],
+            }
+        )
     if drill_chain:
         formats.append(
             {
@@ -558,83 +569,157 @@ kpi(
     "locale",
     0,
     1,
-    4,
+    5,
     None,
     "Estimated RPC calls during the selected period, including failed calls. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
     0,
-    height=5,
+    height=3,
 )
 kpi(
     46,
-    "Response bytes",
+    "Decoded bytes",
     grouped(response_bytes, "", "increase", "$__range"),
     "bytes",
-    4,
+    10,
     1,
-    4,
+    5,
     NEUTRAL,
     "Estimated total of complete decoded response bodies within the capture limit. Excludes headers, probes and incomplete bodies. Each batch counts once. Check Sized in Network performance for five-minute coverage. SDKs through 0.2.1 could include declared or compressed lengths.",
     2,
-    height=5,
+    height=3,
 )
 kpi(
     47,
     "Total errors",
     errors,
     "locale",
-    8,
+    20,
     1,
     4,
     NEUTRAL,
     "Estimated unsuccessful application calls, including caller errors. Calls before the first successful scrape may be missing.",
     0,
-    height=5,
+    height=3,
 )
 ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
+complete = (
+    f"(({unverified} == 0) and on() ({classified} > 0)) unless on() {missing_coverage}"
+)
+coverage_flag = f'(label_replace(vector(1), "coverage", "Complete", "", "") and on() ({complete})) or on() vector(1)'
 kpi(
     48,
     "Success rate",
-    f"1 - ({error_fraction})",
+    f"(1 - ({error_fraction})) * on() group_left(coverage) ({coverage_flag})",
     "percentunit",
     12,
-    1,
     4,
+    6,
     GREEN,
-    "Successful calls divided by classified calls. Check Classified for coverage.",
+    "Successful calls divided by classified calls. The percentage stays neutral unless every call has a known outcome and coverage can be verified.",
     2,
-    "No classified calls",
-    height=5,
+    "Unmeasured",
+    height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.999, AMBER), (0.9999, GREEN)])
-panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
+success = panels[-1]
+success["targets"][0]["legendFormat"] = "{{coverage}}"
+success["fieldConfig"]["defaults"].update(
+    min=0, max=1, color={"mode": "fixed", "fixedColor": NEUTRAL}
+)
+success["fieldConfig"]["overrides"] = [
+    {
+        "matcher": {"id": "byName", "options": "Complete"},
+        "properties": [{"id": "color", "value": {"mode": "thresholds"}}],
+    }
+]
+kpi(
+    101,
+    "Successful calls",
+    range_outcomes('outcome="ok"'),
+    "locale",
+    0,
+    4,
+    6,
+    NEUTRAL,
+    "Calls with a successful RPC reply. Divide by Classified calls to get Success rate.",
+    0,
+    height=3,
+)
+kpi(
+    102,
+    "Classified calls",
+    classified,
+    "locale",
+    6,
+    4,
+    6,
+    NEUTRAL,
+    "Calls with a known outcome, including failures. Subtract this from Total requests to find unverified calls.",
+    0,
+    height=3,
+)
 kpi(
     40,
     "Request rate",
     f"{total} / $__range_s",
     "reqps",
-    20,
+    5,
     1,
-    4,
+    5,
     None,
     "Total calls divided by the entire selected duration, including time before the app started.",
     3,
-    height=5,
+    height=3,
 )
 kpi(
     90,
-    "Classified",
+    "Classification coverage",
     f"((1 - {unverified} / ({total} > 0)) >= 0) unless on() {missing_coverage}",
     "percentunit",
-    16,
-    1,
+    18,
     4,
+    6,
     NEUTRAL,
     coverage_help,
     2,
     "Unavailable",
-    height=5,
+    height=3,
 )
 ratio_colors(panels[-1], [(None, RED), (0.95, AMBER), (1, GREEN)])
+classification_coverage = panels[-1]
+sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
+range_responses = summed(http_responses)
+range_sized = summed(sized)
+kpi(
+    104,
+    "Bodies sized",
+    f"clamp_max(({range_sized} or (0 * {range_responses})) / ({range_responses} > 0), 1) unless on() {missing_coverage}",
+    "percentunit",
+    15,
+    1,
+    5,
+    NEUTRAL,
+    "Share of HTTP responses included in Decoded bytes. A batch counts once. Unread, oversized or still-compressed bodies can be missing. No HTTP response means no denominator.",
+    2,
+    "Unavailable",
+    height=3,
+)
+
+
+def below_full(color=None):
+    result = {"text": "<100%"}
+    if color:
+        result["color"] = color
+    return {
+        "type": "range",
+        "options": {"from": 0.99995, "to": 0.9999999999999999, "result": result},
+    }
+
+
+success["fieldConfig"]["defaults"]["mappings"].append(below_full())
+near_full = below_full(AMBER)
+for coverage_panel in (classification_coverage, panels[-1]):
+    coverage_panel["fieldConfig"]["defaults"]["mappings"].append(near_full)
 status_classes = f'sum by (status_class) (label_replace({grouped(http_responses, "status_code", "increase", "$__range")} > 0, "status_class", "${{1}}xx", "status_code", "([1-5])[0-9][0-9]")) > 0'
 add(
     50,
@@ -666,7 +751,7 @@ add(
         },
     },
     18,
-    6,
+    7,
     6,
     6,
 )
@@ -681,7 +766,7 @@ for panel_id, label, title, x in [
         grouped(TRAFFIC, label, "increase", "$__range"),
         "{{" + label + "}}",
         x,
-        12,
+        13,
         8,
     )
 
@@ -703,7 +788,7 @@ plot(
     "Success",
     "percentunit",
     0,
-    6,
+    7,
     6,
     6,
     "Estimated share of successful RPC calls among classified calls in each interval.",
@@ -716,7 +801,7 @@ plot(
     "Calls/s",
     "reqps",
     6,
-    6,
+    7,
     6,
     6,
     "Application calls per second.",
@@ -728,7 +813,7 @@ plot(
     "Errors",
     "percentunit",
     12,
-    6,
+    7,
     6,
     6,
     "Share of unsuccessful RPC calls among classified calls in each interval.",
@@ -774,7 +859,7 @@ plot(
     "{{method}}",
     "reqps",
     16,
-    12,
+    13,
     8,
     7,
     "Application requests per second by JSON-RPC method.",
@@ -842,14 +927,13 @@ plot(
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
 )
 
-sized = f"rpc_xray_sized_responses_total{{{SEL}}}"
 responses = grouped(http_responses, "chain", "increase")
 measured = grouped(sized, "chain", "increase")
 
 table(
     33,
     "Network performance · 5m",
-    "Five-minute application traffic, errors and HTTP latency by chain. Sized is the share of HTTP responses with a complete decoded body counted in response bytes. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
+    "Five-minute application traffic, errors and HTTP latency by chain. Error % divides provider failures by classified calls. Sized is the share of HTTP responses with a complete decoded body counted in response bytes. Click a chain to filter the dashboard. Blocks/s is chain-wide.",
     {"chain": "Network"},
     [
         ("Calls/s", grouped(TRAFFIC, "chain"), "reqps", 3),
@@ -858,7 +942,7 @@ table(
             "Sized",
             f"clamp_max(({measured} or (0 * {responses})) / ({responses} > 0), 1)",
             "percentunit",
-            1,
+            2,
         ),
         (
             "p95",
@@ -881,7 +965,19 @@ table(
     "Calls/s",
     drill_chain=True,
 )
-panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 96
+panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 78
+network_fields = panels[-1]["fieldConfig"]
+network_fields["overrides"].append(
+    {
+        "matcher": {"id": "byName", "options": "Sized"},
+        "properties": [
+            {
+                "id": "mappings",
+                "value": [*network_fields["defaults"]["mappings"], near_full],
+            }
+        ],
+    }
+)
 
 
 def distribution(
@@ -1055,7 +1151,7 @@ http_errors = f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}'
 errors_by_code = grouped(http_errors, "provider,status_code", "increase", "$__range")
 distribution(
     72,
-    "Provider Error Distribution",
+    "HTTP errors by provider",
     "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
     f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
@@ -1085,7 +1181,7 @@ kpi(
     GREEN,
     "Providers with at least one provider-side failure over the selected range. Request and contract errors are excluded.",
     0,
-    "No classified calls",
+    "Unmeasured",
     height=5,
 )
 ratio_colors(panels[-1], [(None, GREEN), (1, AMBER)])
@@ -1161,7 +1257,7 @@ kpi(
     "short",
     0,
     32,
-    3,
+    6,
     NEUTRAL,
     "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
     3,
@@ -1174,13 +1270,13 @@ kpi(
     "Provider error rate",
     f"{failed} / ({classified} > 0)",
     "percentunit",
-    3,
+    6,
     32,
-    4,
+    6,
     NEUTRAL,
-    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded.",
+    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded. With incomplete or unknown coverage, a low rate stays neutral. Warnings and critical rates keep their colors.",
     3,
-    "No classified calls",
+    "Unmeasured",
 )
 target_bands(
     panels[-1],
@@ -1189,7 +1285,7 @@ target_bands(
         ("warning", f"{budget} + 1e-12", AMBER),
         ("critical", f"10 * {budget} + 1e-12", RED),
     ],
-    measured=f"({classified} > 0)",
+    measured=f"(({complete}) or on() (({failed} / ({classified} > 0)) > ({budget} + 1e-12)))",
 )
 
 panels[-1]["fieldConfig"]["defaults"].update({"min": 0, "max": 1})
@@ -1199,9 +1295,9 @@ kpi(
     "Provider failures",
     failed,
     "locale",
-    7,
+    12,
     32,
-    4,
+    6,
     "text",
     "Calls that hit an HTTP error, a rate limit, a timeout, a network failure or a provider JSON-RPC error. An invalid response also counts. Check the breakdown below to see which happened.",
     0,
@@ -1212,9 +1308,9 @@ kpi(
     "Caller errors",
     caller,
     "locale",
-    11,
+    18,
     32,
-    4,
+    6,
     None,
     "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
     0,
@@ -1227,9 +1323,9 @@ kpi(
     "Extra wait",
     f"sum({observed(f'rpc_xray_slow_seconds_total{{{SEL}}}')}) or (0 * {total})",
     "s",
-    15,
-    32,
-    3,
+    12,
+    35,
+    6,
     None,
     "Adds up the time each HTTP request took beyond its first second. A 3.5-second request adds 2.5 seconds. A 0.8-second request adds zero. Parallel requests add up, and a batch counts once.",
     1,
@@ -1242,14 +1338,27 @@ kpi(
     "Unverified",
     f"{unverified} unless on() {missing_coverage}",
     "locale",
-    18,
-    32,
-    3,
+    6,
+    35,
+    6,
     NEUTRAL,
     coverage_help,
     0,
 )
 ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
+
+kpi(
+    103,
+    "Classified requests",
+    classified,
+    "locale",
+    0,
+    35,
+    6,
+    NEUTRAL,
+    "Calls with a known outcome over the selected range. Provider failures divided by this count gives the provider error rate.",
+    0,
+)
 
 http_error_colors = status_colors("HTTP ")
 http_error_counts = grouped(http_errors, "status_code", "increase", "$__range")
@@ -1261,7 +1370,7 @@ distribution(
     "HTTP {{status_code}}",
     "locale",
     0,
-    35,
+    38,
     8,
     7,
     False,
@@ -1312,7 +1421,7 @@ add(
         },
     },
     8,
-    35,
+    38,
     7,
     7,
 )
@@ -1327,10 +1436,10 @@ plot(
     "{{outcome}}",
     "reqps",
     15,
-    35,
+    38,
     9,
     7,
-    "Hover over the last point for its sample time. Chart time shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
+    "Hover over the last point for its sample time. Last chart sample shows the last plotted time. The chart follows aligned intervals, so a fresh failure can appear in the totals before the next point. Zero is a reference line. Failed calls per second by cause. Check HTTP status codes for responses such as 403 or 503. Rate limits include 429 and RPC throttling. Timeouts and connection failures can occur before any HTTP response arrives.",
 )
 
 failure_plot = panels[-1]
@@ -1339,16 +1448,16 @@ last_point = f'max(timestamp({failure_plot["targets"][0]["expr"]})) * 1000'
 add(
     92,
     stat(
-        "Chart time",
-        "Time of the last plotted provider failure sample in the dashboard time zone. Totals may already include a newer scrape.",
+        "Last chart sample",
+        "Last point on Provider failures over time, including points with zero failures. This is a sample time, not the time of the last error. Totals can include a newer scrape.",
         [target(last_point, "Last point", "A")],
         "time:HH:mm:ss",
         base_color=NEUTRAL,
         no_value="No samples",
     ),
-    21,
-    32,
-    3,
+    18,
+    35,
+    6,
     3,
 )
 panels[-1]["maxDataPoints"] = failure_plot["maxDataPoints"]
@@ -1360,7 +1469,7 @@ plot(
     "{{provider}}",
     "percentunit",
     0,
-    42,
+    45,
     12,
     7,
     "Provider failures divided by classified calls for each provider over five minutes.",
@@ -1374,7 +1483,7 @@ plot(
     "HTTP {{status_code}}",
     "reqps",
     12,
-    42,
+    45,
     12,
     7,
     "Actual HTTP responses per second. One response per observed exchange, including batches. Errors inside HTTP 200 retain status 200. Requires an SDK with HTTP status instrumentation.",
@@ -1403,17 +1512,18 @@ leading = f"topk by (provider,chain)(1,{outcome_counts} > 0)"
 table(
     36,
     "Provider failures · 5m",
-    "Estimated five-minute counts. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
+    "Estimated five-minute counts. Error % divides failed calls by classified calls before rounding the displayed counts. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
     head_keys,
     [
         ("Calls", grouped(TRAFFIC, "chain,provider", "increase"), "locale", 0),
         ("Failed calls", failures("chain,provider", "increase"), "locale", 0),
+        ("Classified", classified_count("chain,provider"), "locale", 0),
         ("Error %", error_ratio("chain,provider"), "percentunit", 3),
         (None, leading, "short", 0),
     ],
     0,
-    49,
-    15,
+    52,
+    24,
     7,
     "Failed calls",
     extra_fields={"outcome": "Leading failure"},
@@ -1421,16 +1531,17 @@ table(
 table(
     37,
     "Methods with most failures · 5m",
-    "Methods ranked by estimated failed calls. Volume and error percentage use the same five-minute window.",
+    "Methods ranked by estimated failed calls. Error % divides failed calls by classified calls before rounding the displayed counts.",
     {"method": "Method"},
     [
         ("Failed calls", failures("method", "increase"), "locale", 0),
         ("Calls", grouped(TRAFFIC, "method", "increase"), "locale", 0),
+        ("Classified", classified_count("method"), "locale", 0),
         ("Error %", error_ratio("method"), "percentunit", 3),
     ],
-    15,
-    49,
-    9,
+    0,
+    59,
+    24,
     7,
     "Failed calls",
 )
@@ -1447,7 +1558,7 @@ ranking(
     ),
     "{{chain}}",
     0,
-    56,
+    66,
     12,
 )
 ranking(
@@ -1457,7 +1568,7 @@ ranking(
     http_error_counts,
     "{{status_code}}",
     12,
-    56,
+    66,
     12,
 )
 

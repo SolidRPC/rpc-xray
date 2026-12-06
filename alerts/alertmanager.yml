@@ -18,6 +18,7 @@ receivers:
         send_resolved: true
         color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
         title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Resolved: {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
+        title_link: 'http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel=13&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}{{ with index .Alerts 0 }}&from={{ (.StartsAt.Add -600000000000).UnixMilli }}&to={{ if eq $.Status "resolved" }}{{ (.EndsAt.Add 120000000000).UnixMilli }}{{ else }}now{{ end }}{{ end }}'
         text: >-
           {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Fired for
           {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}.{{ end }}

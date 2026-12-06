@@ -1,3 +1,24 @@
+# Checking a release across all four languages
+
+Use the same consumer checks before and after publishing. Record the commit, installed artifact, dashboard revision, app inputs and observed results. A version string alone can match an older public build.
+
+1. Start outside the repository with the instructions a new user will see. Before publication, install the npm tarball, Python wheel, Go module at the candidate commit and extracted Cargo package. Use the dashboards and stack from that same commit. Check that no example silently installs an earlier release.
+2. Build a small app against a local RPC fixture. First try a workflow of your own without reading the previous findings. Compare the caller’s result, exported metrics and visible Grafana values with the fixture log.
+3. Run the cases below in every language. Use an isolated stack and local Slack-compatible receiver. Save screenshots at ordinary desktop widths with the Grafana sidebar open. Check the labels, colors and numbers.
+4. After publication, repeat the same inputs with clean registry installs and the public examples. Record registry versions, install paths and any differences. Separate packaging problems from dashboard or documentation problems.
+
+| Case | Expected result |
+| --- | --- |
+| Calls already present at first scrape | No success claim without a measured denominator |
+| One success and three unverified replies after a baseline | One successful, one classified, four total, 25% coverage and neutral 100% success |
+| Two successes, one provider failure and one unverified reply | Both five-minute tables show four calls, three classified, one failed and 33.333% |
+| HTTP 503 and a JSON-RPC error at HTTP 200 | Both count as failures. Only the 503 enters HTTP errors by provider |
+| One call after a baseline, then idle | Check totals after scraping and trends after the next chart interval |
+| Change time range, provider and network | Both dashboards retain the selected scope when switching |
+| Stale, lagging, failing, JSON-RPC error and slow fixtures | Use normal rule timings. Check opening and recovery payloads. Open each recovery link and verify the original interval and matching labels after the active alert clears |
+
+CI exercises [dashboard calculations](dashboards/test_queries.py) and [rendered incident URLs](alerts/tests/test_history_links.py). A local receiver can verify the payload. Confirm delivery in a real workspace separately when an approved test channel is available.
+
 # Publishing the npm package
 
 The [npm release workflow](.github/workflows/release.yml) publishes `@solidrpc/rpc-xray` from `js/`. Publication requires a manual run on `main`, the exact version from `js/package.json`, and an explicitly selected `publish` checkbox. The checkbox defaults to false. Pushes, tags and GitHub releases do not trigger publication.

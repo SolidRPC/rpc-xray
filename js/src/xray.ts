@@ -75,13 +75,21 @@ function unref(timer: unknown): void {
   if (typeof candidate.unref === "function") candidate.unref();
 }
 
+function decodeBody(bytes: ArrayBuffer | ArrayBufferView): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
 function bodyText(body: unknown, cap: number): string | undefined {
   if (typeof body === "string") return body.length <= cap ? body : undefined;
   if (body instanceof ArrayBuffer) {
-    return body.byteLength <= cap ? new TextDecoder().decode(body) : undefined;
+    return body.byteLength <= cap ? decodeBody(body) : undefined;
   }
   if (ArrayBuffer.isView(body)) {
-    return body.byteLength <= cap ? new TextDecoder().decode(body) : undefined;
+    return body.byteLength <= cap ? decodeBody(body) : undefined;
   }
   return undefined;
 }
@@ -97,23 +105,28 @@ async function readCapped(
     if (!Number.isFinite(length) || length > cap) return undefined;
     const buffer = await copy.arrayBuffer();
     if (buffer.byteLength > cap) return undefined;
-    return { text: new TextDecoder().decode(buffer), bytes: buffer.byteLength };
+    return { text: decodeBody(buffer), bytes: buffer.byteLength };
   }
   const reader = stream.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let total = 0;
-  let text = "";
+  let text: string | undefined = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
+    if (!done) total += value.byteLength;
     if (total > cap) {
       void reader.cancel().catch(() => undefined);
       return undefined;
     }
-    text += decoder.decode(value, { stream: true });
+    if (text !== undefined) {
+      try {
+        text += decoder.decode(value, { stream: !done });
+      } catch {
+        text = undefined;
+      }
+    }
+    if (done) return { text: text ?? "", bytes: total };
   }
-  return { text: text + decoder.decode(), bytes: total };
 }
 
 export class Xray {
@@ -372,7 +385,7 @@ export class Xray {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error("probe failed");
-    const payload = parseWire(await response.text()) as {
+    const payload = parseWire(decodeBody(await response.arrayBuffer())) as {
       jsonrpc?: unknown;
       id?: unknown;
       result?: unknown;

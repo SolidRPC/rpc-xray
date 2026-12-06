@@ -114,7 +114,7 @@ tests = [
             count("ok", "_x12 0+10x7"),
             count("unverified", "_x12 1x7"),
         ],
-        [check("Classified", [])],
+        [check("Classification coverage", [])],
     ),
     test(
         "legacy exporters cannot claim coverage",
@@ -123,7 +123,7 @@ tests = [
             verified_info,
             {"series": 'rpc_xray_info{version="0.2.1"}', "values": "1x20"},
         ],
-        [check("Classified", []), check("Unverified", [])],
+        [check("Classification coverage", []), check("Unverified", [])],
     ),
     test(
         "mixed coverage",
@@ -134,20 +134,20 @@ tests = [
             count("unverified", "0+10x20"),
         ],
         [
-            check("Classified", scalar(0.5)),
+            check("Classification coverage", scalar(0.5)),
             check("Unverified", scalar(100)),
             check("Total requests", scalar(200)),
             check("Total errors", scalar(20)),
             check("Success rate", scalar(0.8)),
             check("Provider error rate", scalar(0.2)),
-            check("Chart time", scalar(600000)),
+            check("Last chart sample", scalar(600000)),
         ],
     ),
     test(
         "unknown only",
         [verified_info, count("unverified", "0+10x20")],
         [
-            check("Classified", scalar(0)),
+            check("Classification coverage", scalar(0)),
             check("Unverified", scalar(100)),
             check("Total errors", scalar(0)),
             check("Success rate", []),
@@ -475,7 +475,7 @@ tests.extend(
                             100,
                         )
                     ],
-                    ref=3,
+                    ref=4,
                 ),
             ],
         ),
@@ -586,8 +586,8 @@ tests.append(
             check("Total requests", scalar(120), window="2m"),
             check("Total errors", scalar(30)),
             check("Total errors", scalar(12), window="2m"),
-            check("Response bytes", scalar(30000)),
-            check("Response bytes", scalar(12000), window="2m"),
+            check("Decoded bytes", scalar(30000)),
+            check("Decoded bytes", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
             check("HTTP classes", [('{status_class="2xx"}', 300)]),
@@ -645,7 +645,7 @@ tests.append(
                 provider="west.test",
             ),
             check(
-                "Provider Error Distribution",
+                "HTTP errors by provider",
                 [
                     ('{provider="west.test",status_class="4xx"}', 30),
                     ('{provider="north.test",status_class="5xx"}', 10),
@@ -843,14 +843,14 @@ tests.append(
         "first measurement survives shutdown",
         [dict(info, values="1x19 stale"), size, *buckets],
         [
-            check("Response bytes", scalar(40)),
+            check("Decoded bytes", scalar(40)),
             check("Range p95 latency", scalar(0.24)),
             check("Slowest provider p95", [('{provider="west.test"}', 0.24)]),
             check("Network performance · 5m", [('{chain="ethereum"}', 0.24)], ref=3),
         ],
     )
 )
-unknown_bytes = check("Response bytes", scalar(1))
+unknown_bytes = check("Decoded bytes", scalar(1))
 expr = unknown_bytes["expr"]
 unknown_bytes["expr"] = f"count(({expr}) != ({expr}))"
 tests.append(
@@ -898,7 +898,7 @@ tests.append(
             check("Observed errors by outcome", [('{outcome="http_error"}', 44)]),
             check("HTTP classes", [('{status_class="5xx"}', 44)]),
             check(
-                "Provider Error Distribution",
+                "HTTP errors by provider",
                 [('{provider="west.test",status_class="5xx"}', 44)],
             ),
         ],
@@ -921,4 +921,132 @@ load_pie = panels["Provider Load Distribution"]
 assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
 assert not load_pie.get("transformations")
 assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3
+for name in (
+    "Successful calls",
+    "Classified calls",
+    "Success rate",
+    "Classification coverage",
+):
+    assert panels[name]["gridPos"]["w"] >= 6
+success = panels["Success rate"]["fieldConfig"]
+assert success["defaults"]["color"] == {"mode": "fixed", "fixedColor": "text"}
+assert success["overrides"][0]["matcher"]["options"] == "Complete"
+assert panels["Success rate"]["targets"][0]["legendFormat"] == "{{coverage}}"
+for name in ("Success rate", "Provider error rate", "With faults"):
+    assert panels[name]["fieldConfig"]["defaults"]["noValue"] == "Unmeasured"
+pair = '{chain="ethereum",provider="west.test"}'
+tests.extend(
+    [
+        test(
+            "one success and three unread replies stay neutral",
+            [
+                verified_info,
+                count("ok", "0x19 1"),
+                count("unverified", "0x19 3"),
+            ],
+            [
+                check("Success rate", scalar(1)),
+                check("Classification coverage", scalar(0.25)),
+                check("Successful calls", scalar(1)),
+                check("Classified calls", scalar(1)),
+            ],
+        ),
+        test(
+            "only verified complete coverage enables success colors",
+            [
+                verified_info,
+                count("ok", "0x19 1"),
+            ],
+            [check("Success rate", [('{coverage="Complete"}', 1)])],
+        ),
+        test(
+            "cold first scrape has no measured rate",
+            [
+                dict(verified_info, values="_x19 1"),
+                count("ok", "_x19 7"),
+            ],
+            [check("Success rate", []), check("Provider error rate", [])],
+        ),
+        test(
+            "failure tables expose the denominator",
+            [
+                verified_info,
+                count("ok", "0x19 2"),
+                count("http_error", "0x19 1"),
+                count("unverified", "0x19 1"),
+            ],
+            [
+                check("Provider failures · 5m", [(pair, 4)]),
+                check("Provider failures · 5m", [(pair, 1)], ref=1),
+                check("Provider failures · 5m", [(pair, 3)], ref=2),
+                check("Provider failures · 5m", [(pair, 1 / 3)], ref=3),
+                check(
+                    "Methods with most failures · 5m",
+                    [('{method="eth_call"}', 3)],
+                    ref=2,
+                ),
+            ],
+        ),
+    ]
+)
+for name in (
+    "Provider error rate",
+    "Classified requests",
+    "Unverified",
+    "Last chart sample",
+):
+    assert panels[name]["gridPos"]["w"] >= 6
+near_full = panels["Classification coverage"]["fieldConfig"]["defaults"]["mappings"][
+    -1
+]["options"]
+assert near_full["from"] <= 25000 / 25001 <= near_full["to"] < 1
+assert near_full["result"]["text"] == "<100%"
+almost_success = success["defaults"]["mappings"][-1]["options"]
+assert almost_success["from"] <= 20999 / 21000 <= almost_success["to"] < 1
+assert almost_success["result"] == {"text": "<100%"}
+assert any(
+    prop["id"] == "mappings" and prop["value"][-1]["options"] == near_full
+    for override in panels["Network performance · 5m"]["fieldConfig"]["overrides"]
+    if override["matcher"]["options"] == "Sized"
+    for prop in override["properties"]
+)
+tests.append(
+    test(
+        "partial coverage cannot turn a low provider error rate green",
+        [verified_info, count("ok", "0x19 25000"), count("unverified", "0x19 1")],
+        [
+            check("Provider error rate", scalar(0)),
+            check("Provider error rate", [], ref=1),
+            check("Classified requests", scalar(25000)),
+        ],
+    )
+)
+body_labels = 'chain="ethereum",provider="west.test"'
+http = {
+    "series": "rpc_xray_http_responses_total{" + body_labels + ',status_code="200"}',
+    "values": "0x19 4",
+}
+sized = {
+    "series": "rpc_xray_sized_responses_total{" + body_labels + "}",
+    "values": "0x19 1",
+}
+tests.extend(
+    [
+        test(
+            "one measured body among four HTTP responses",
+            [verified_info, count("ok", "0x19 5"), http, sized],
+            [check("Bodies sized", scalar(0.25))],
+        ),
+        test(
+            "no measured bodies",
+            [verified_info, count("unverified", "0x19 4"), http],
+            [check("Bodies sized", scalar(0))],
+        ),
+        test(
+            "no HTTP responses",
+            [verified_info, count("network", "0x19 4")],
+            [check("Bodies sized", [])],
+        ),
+    ]
+)
 print(json.dumps({"tests": tests}))
