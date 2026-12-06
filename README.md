@@ -10,17 +10,6 @@ This local sample uses two simulated endpoints on three networks. The HTTP chart
 
 Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
 
-## Upgrading to 0.2.1
-
-**Upgrade note.** The changes to classification and response sizes below are unreleased. SDKs through 0.2.1 can count unread replies as successful and use declared body lengths. Upgrade every exporter, the rules and both dashboards together. Select a time range after the upgrade when checking coverage.
-
-If you manage Prometheus yourself, upgrade to **3.16.0 or a compatible version** before loading the new queries. The bundled stack already uses 3.16.0. Reload the [Prometheus rules](alerts/rpc-xray.rules.yml) and import both Grafana dashboards. Back up any local edits first.
-
-- [RPC Performance](dashboards/rpc-xray.json) keeps the original dashboard UID. Start here to compare traffic, latency and success across networks and providers.
-- [Errors and Incidents](dashboards/rpc-xray-errors.json) shows errors per second, HTTP error codes, incident thresholds and fleet history.
-
-The links between dashboards preserve your filters and time range. New metrics start with the first scrape after the upgrade. Historical samples cannot supply missing HTTP codes or response sizes.
-
 ## Language SDKs
 
 All four SDKs use the same metric names, labels, histogram buckets, and error classifications. They share the dashboards and alert rules.
