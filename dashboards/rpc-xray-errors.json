@@ -1357,7 +1357,7 @@
     {
       "type": "table",
       "title": "Provider failures \u00b7 5m",
-      "description": "Estimated five-minute counts. Error % divides failed calls by classified calls. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
+      "description": "Estimated five-minute counts. Error % divides failed calls by classified calls before rounding the displayed counts. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
       "targets": [
         {
           "datasource": {
@@ -1589,7 +1589,7 @@
     {
       "type": "table",
       "title": "Methods with most failures \u00b7 5m",
-      "description": "Methods ranked by estimated failed calls. Error % divides failed calls by classified calls over the same five minutes.",
+      "description": "Methods ranked by estimated failed calls. Error % divides failed calls by classified calls before rounding the displayed counts.",
       "targets": [
         {
           "datasource": {

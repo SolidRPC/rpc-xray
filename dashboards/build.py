@@ -1512,7 +1512,7 @@ leading = f"topk by (provider,chain)(1,{outcome_counts} > 0)"
 table(
     36,
     "Provider failures · 5m",
-    "Estimated five-minute counts. Error % divides failed calls by classified calls. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
+    "Estimated five-minute counts. Error % divides failed calls by classified calls before rounding the displayed counts. Each row compares a provider on one chain. Leading failure is its most frequent provider-side outcome.",
     head_keys,
     [
         ("Calls", grouped(TRAFFIC, "chain,provider", "increase"), "locale", 0),
@@ -1531,7 +1531,7 @@ table(
 table(
     37,
     "Methods with most failures · 5m",
-    "Methods ranked by estimated failed calls. Error % divides failed calls by classified calls over the same five minutes.",
+    "Methods ranked by estimated failed calls. Error % divides failed calls by classified calls before rounding the displayed counts.",
     {"method": "Method"},
     [
         ("Failed calls", failures("method", "increase"), "locale", 0),

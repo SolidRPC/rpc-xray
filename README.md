@@ -212,7 +212,11 @@ Use the link at the top of either dashboard to switch views with the same networ
 
 Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
 
-**Classification coverage** shows the percentage of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95% and success is 90/95, or 94.74%. Unverified calls contribute to traffic and HTTP counts. Success and error percentages exclude them. Read **Successful calls** and **Classified calls** beside the percentage. Success stays neutral when coverage is partial or unknown. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. A low provider error rate also stays neutral with incomplete coverage. **Unmeasured** means the range lacks enough evidence for a rate. For example, the first scrape can already contain failures whose timing is unknown. In both five-minute failure tables, divide Failed calls by Classified to reproduce Error %. Check **Unverified** in Errors and Incidents. **Last chart sample** gives the time of the last point in Provider failures over time. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata. A total can include a newer scrape before the next chart interval.
+**Classification coverage** shows the share of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
+
+Success stays neutral when coverage is partial or unknown. A low provider error rate also stays neutral with incomplete coverage. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata.
+
+**Unmeasured** means the range lacks enough evidence for a rate. For example, the first scrape can already contain failures whose timing is unknown. Totals can include a newer scrape before the next chart interval.
 
 Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
 
@@ -231,6 +235,8 @@ The **HTTP classes** chart counts one response per HTTP exchange. A batch can ha
 ### Errors and Incidents
 
 **Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
+
+In both five-minute tables, **Error %** divides **Failed calls** by **Classified**. Grafana rounds the displayed counts to whole calls. The percentage uses the unrounded estimates, so dividing the displayed numbers can give a slightly different result.
 
 | Card | What it counts |
 |---|---|
