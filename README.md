@@ -16,10 +16,10 @@ All four SDKs use the same metric names, labels, histogram buckets, and error cl
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.1 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.1) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.1 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.1/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.1](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.1) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.1 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.1) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.2 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.2) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.2 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.2/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.2](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.2) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.2 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.2) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 Choose your language and run its example. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
 
@@ -303,10 +303,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.1.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.2.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.1.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.2.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

@@ -1,6 +1,6 @@
 {
   "name": "@solidrpc/rpc-xray",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Measure JSON-RPC traffic, latency and failures with Prometheus metrics.",
   "license": "Apache-2.0",
   "type": "module",

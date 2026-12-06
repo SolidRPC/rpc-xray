@@ -8,7 +8,7 @@ Start with the [runnable example and its `/metrics` endpoint](https://github.com
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-SDKs through 0.2.1 can count unread replies as successful and include declared sizes. The following measurement changes require a newer SDK.
+Version 0.2.2 introduces verified outcomes and measured response sizes. Earlier SDKs can count unread replies as successful and include declared sizes.
 
 A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers for consistent matching across languages.
 
@@ -19,7 +19,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module with the Go CLI.
 
 ```bash
-go get github.com/SolidRPC/rpc-xray/go@v0.2.1
+go get github.com/SolidRPC/rpc-xray/go@v0.2.2
 ```
 
 To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
@@ -32,7 +32,7 @@ go version -m sample
 git -C "$XRAY" rev-parse HEAD
 ```
 
-Releases from this subdirectory require tags such as `go/v0.2.1`.
+Releases from this subdirectory require tags such as `go/v0.2.2`.
 
 ## Integrate
 
