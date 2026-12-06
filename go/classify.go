@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 var contract = func() struct {
@@ -128,7 +129,7 @@ func decodeEnvelope(decoder *json.Decoder) (any, bool) {
 }
 
 func decodeJSON(body []byte) (any, bool) {
-	if !json.Valid(body) {
+	if !utf8.Valid(body) || !json.Valid(body) {
 		return nil, false
 	}
 	body = bytes.TrimSpace(body)

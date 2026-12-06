@@ -493,3 +493,42 @@ test("unknown content encoding keeps HTTP status and leaves the outcome unverifi
   assert.doesNotMatch(m, /rpc_xray_sized_responses_total[{]/);
   instance.close();
 });
+
+test("invalid UTF-8 cannot match a replacement character or advance the head", async () => {
+  const body = JSON.stringify({ jsonrpc: "2.0", method: "eth_blockNumber", params: [], id: "�" });
+  for (const [bytes, status, outcome] of [
+    [[255], 200, "rpc_error"],
+    [[255], 429, "rate_limited"],
+    [[239, 191, 189], 200, "ok"],
+  ] as const) {
+    const chunks = [
+      Buffer.from('{"jsonrpc":"2.0","id":"'),
+      ...bytes.map((b) => Uint8Array.of(b)),
+      Buffer.from('","result":"0xff"}'),
+    ];
+    const telemetry = new Xray({ probeIntervalSeconds: 0 });
+    const send = telemetry.wrap(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (const chunk of chunks) controller.enqueue(chunk);
+              controller.close();
+            },
+          }),
+          { status },
+        ),
+      { chain: "ethereum" },
+    );
+    const response = await send("http://rpc.example", { method: "POST", body });
+    const original = Buffer.concat(chunks);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), original);
+    const metrics = await until(() => telemetry.metrics(), new RegExp('outcome="' + outcome + '"'));
+    assert.match(
+      metrics,
+      new RegExp("rpc_xray_response_bytes_total\\{[^}]+\\} " + original.length),
+    );
+    assert.equal(metrics.includes("rpc_xray_head_block{"), outcome === "ok");
+    telemetry.close();
+  }
+});

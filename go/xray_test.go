@@ -407,3 +407,18 @@ func TestHTTPStatusesCountExchanges(t *testing.T) {
 		t.Fatal(metrics)
 	}
 }
+
+func TestMalformedUTF8CannotMatchReplacementID(t *testing.T) {
+	request := parseRequest([]byte(`{"jsonrpc":"2.0","id":"�","method":"eth_blockNumber","params":[]}`))
+	valid := []byte(`{"jsonrpc":"2.0","id":"�","result":"0xff"}`)
+	invalid := bytes.Replace(valid, []byte("�"), []byte{0xff}, 1)
+	if classify(request, 200, invalid, "")[0].Outcome != "rpc_error" || classify(request, 429, invalid, "")[0].Outcome != "rate_limited" {
+		t.Fatal("invalid reply classification")
+	}
+	if _, ok := headFrom(request, invalid); ok {
+		t.Fatal("invalid reply advanced the head")
+	}
+	if head, ok := headFrom(request, valid); !ok || head != 255 {
+		t.Fatal("valid replacement character must still match")
+	}
+}
