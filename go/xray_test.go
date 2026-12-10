@@ -275,7 +275,7 @@ func TestPassiveHeadExpiresWhenAppStopsPolling(t *testing.T) {
 		t.Fatal(x.Metrics())
 	}
 	finish()
-	if gaugeLine(x, "rpc_xray_head_age_seconds", "rpc.example") == "" || !x.staleSeen {
+	if gaugeLine(x, "rpc_xray_head_age_seconds", "rpc.example") == "" || x.staleSeen {
 		t.Fatal(x.Metrics())
 	}
 }

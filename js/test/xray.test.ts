@@ -130,8 +130,8 @@ for (const vector of vectors) {
 }
 
 for (const chain of ["ethereum", undefined]) {
-  test("default traffic with " + (chain ?? "automatic discovery"), async () => {
-    const telemetry = new Xray();
+  test("passive traffic with " + (chain ?? "automatic discovery"), async () => {
+    const telemetry = new Xray({ probeIntervalSeconds: 0 });
     const methods: string[] = [];
     const send = telemetry.wrap(
       async (_url: string, init?: RequestInit) => {
@@ -299,7 +299,7 @@ test("slow requests add to the slow seconds counter", async () => {
   instance.close();
 });
 
-test("the head probe reports head, age and lag", async () => {
+test("the configured head probe reports head, age and lag", async () => {
   const instance = new Xray({ probeIntervalSeconds: 1 });
   const wrapped = instance.wrap(fetch);
   await (await wrapped(mock.url, rpc("eth_gasPrice"))).text();
@@ -353,8 +353,8 @@ test(
   },
 );
 
-test("default passive head uses only a matching latest block without extra calls", async (t) => {
-  const telemetry = new Xray();
+test("passive head uses only a matching latest block without extra calls", async (t) => {
+  const telemetry = new Xray({ probeIntervalSeconds: 0 });
   let calls = 0;
   const send = telemetry.wrap(
     async (_url: string, _init?: RequestInit) => {
@@ -584,5 +584,22 @@ test("probes follow credential rotation and removal on the same endpoint", async
     await until(() => seen.join(","), /anonymous/);
   } finally {
     instance.close();
+  }
+});
+
+test("default, capped and disabled probe schedules", async (t) => {
+  const timers = t.mock.method(globalThis, "setInterval");
+  const x = new Xray();
+  try {
+    await x.wrap(fetch, { chain: "ethereum" })(mock.url, rpc("eth_call"));
+    await until(() => x.metrics(), /rpc_xray_probe_requests_total\{[^}]*result="ok"/);
+    assert.ok(timers.mock.calls.some((call) => call.arguments[1] === 15000));
+    x.configure({ probeIntervalSeconds: 120 });
+    assert.ok(timers.mock.calls.some((call) => call.arguments[1] === 60000));
+    const before = timers.mock.callCount();
+    x.configure({ probeIntervalSeconds: 0 });
+    assert.equal(timers.mock.callCount(), before);
+  } finally {
+    x.close();
   }
 });

@@ -61,6 +61,9 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		base = http.DefaultTransport
 	}
 	o := t.begin(r)
+	if o != nil && o.base.provider != "other" {
+		t.Xray.track(r, t.Chain, base)
+	}
 	response, err := base.RoundTrip(r)
 	if err != nil {
 		o.Finish(0, nil, failureKind(err, r.Context(), r.Cancel))

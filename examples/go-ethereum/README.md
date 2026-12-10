@@ -27,7 +27,9 @@ set +a
 ../../tmp/rpc-xray-go-ethereum
 ```
 
-The app listens on `127.0.0.1:9464`. It sends only `eth_blockNumber`, with no chain discovery, head probes, application retries, or overlapping polls. Each call has a 4.5 second deadline. `/metrics` uses the same registry as the transport and adds no RPC requests. Head gauges come from the app's own `eth_blockNumber` answers, so stale-head and lag incidents work with no extra calls.
+The app listens on `127.0.0.1:9464`. With the pinned 0.2.3 SDK it sends only `eth_blockNumber`, with no chain discovery, head probes, application retries, or overlapping polls. Each call has a 4.5 second deadline. `/metrics` uses the same registry as the transport and adds no RPC requests. Head gauges come from the app's own `eth_blockNumber` answers, so stale-head and lag incidents work with no extra calls.
+
+When testing the 0.3.0 source, the adapter also sends a head probe every 15 seconds. The one-second limit applies to application polling. See [probe settings](../../spec/README.md#head-probe) to opt out when integrating.
 
 ```bash
 curl http://127.0.0.1:9464/

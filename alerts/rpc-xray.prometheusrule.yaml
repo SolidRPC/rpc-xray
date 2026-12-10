@@ -71,10 +71,18 @@ spec:
         - record: rpc_xray:head_stale_seconds
           expr: time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds)
         - record: rpc_xray:chain_blocks_per_second
-          expr: max by (chain) (deriv(rpc_xray_head_block[10m])) > 0
+          expr: max by (chain) (deriv(rpc_xray_head_block[10m]) and rpc_xray_head_block) > 0
         - record: rpc_xray:head_lag_seconds
           expr: |
-            max by (chain, provider) (rpc_xray_head_lag_blocks)
+            max by (chain, provider) (
+              rpc_xray_head_lag_blocks
+                and on (job, instance, chain, provider) rpc_xray_head_block
+                and on (job, instance, chain) (
+                  count by (job, instance, chain) (
+                    max by (job, instance, chain, provider) (rpc_xray_head_block)
+                  ) > 1
+                )
+            )
               / on (chain) group_left ()
             rpc_xray:chain_blocks_per_second
         - record: rpc_xray:failed_requests:rate5m

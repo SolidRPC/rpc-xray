@@ -1,6 +1,7 @@
 package rpcxray
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -12,7 +13,7 @@ import (
 	"time"
 )
 
-const Version = "0.2.3"
+const Version = "0.3.0"
 const ContentType = "text/plain; version=0.0.4; charset=utf-8"
 
 const (
@@ -26,11 +27,13 @@ const (
 var failures = map[string]bool{"http_error": true, "rate_limited": true, "rpc_error": true, "timeout": true, "network": true}
 
 type Options struct {
-	MaxBodyBytes    int
-	ValuePerRequest *float64
-	RevenuePerHour  *float64
-	DisableOffers   bool
-	Logger          func(string)
+	ProbeIntervalSeconds int
+	DisableProbes        bool
+	MaxBodyBytes         int
+	ValuePerRequest      *float64
+	RevenuePerHour       *float64
+	DisableOffers        bool
+	Logger               func(string)
 }
 type labels struct{ chain, provider, method, outcome, statusCode string }
 type counterKey struct {
@@ -48,6 +51,10 @@ type headState struct {
 	seen     time.Time
 }
 type Xray struct {
+	ctx        context.Context
+	stop       context.CancelFunc
+	closed     bool
+	probes     map[string]probeTarget
 	mu         sync.Mutex
 	options    Options
 	endpoints  map[string]labels
@@ -62,6 +69,12 @@ type Xray struct {
 }
 
 func New(options Options) *Xray {
+	if options.ProbeIntervalSeconds <= 0 {
+		options.ProbeIntervalSeconds = 15
+	}
+	if options.ProbeIntervalSeconds > 60 {
+		options.ProbeIntervalSeconds = 60
+	}
 	if options.MaxBodyBytes <= 0 {
 		options.MaxBodyBytes = 1024 * 1024
 	}
@@ -74,7 +87,7 @@ func (x *Xray) observeHead(base labels, head uint64) {
 	}
 	now := time.Now()
 	previous, exists := x.heads[base]
-	if !exists || head > previous.block {
+	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.block {
 		x.heads[base] = headState{head, now, now}
 		return
 	}

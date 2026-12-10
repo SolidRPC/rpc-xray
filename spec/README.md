@@ -79,13 +79,28 @@ Batches: each request entry takes the outcome of the response entry with the sam
 
 ## Head probe
 
-JavaScript 0.3.0 defaults `probeIntervalSeconds` to `0`. A positive interval enables immediate and periodic `eth_blockNumber` probes. Only wrappers without `chain` attempt `eth_chainId` discovery.
+The 0.3.0 HTTP adapters send `eth_blockNumber` every **15 seconds** per distinct endpoint URL and network in each registry. That adds about **5,760 calls per day per endpoint**. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
-Python, Go, and Rust never schedule probes or discover chains. All four SDKs can read the head from application traffic. JavaScript also does this while scheduled probes are enabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
+Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+
+| SDK | Example interval | Disable scheduled probes |
+|---|---|---|
+| JavaScript | `probeIntervalSeconds: 30` | `probeIntervalSeconds: 0` |
+| Python | `probe_interval_seconds=30` | `probe_interval_seconds=0` |
+| Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
+| Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
+
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery. Their published 0.2.3 adapters are passive.
+
+With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
+
+JavaScript probes immediately. The other HTTP adapters start after the first interval following an instrumented request. They reuse the client transport, endpoint and most recent request credentials. Use passive mode for signatures or credentials that cannot be replayed. Keep registries scoped to one credential context. Stop background polling with `close()` in JavaScript, Python and Rust or `Close()` in Go. Async HTTPX polling requires asyncio. Close Python transports when finished. Manual observation APIs have no transport and never schedule probes. Rust automatic polling requires the reqwest feature and a Tokio runtime.
+
+All four SDKs can read the head from application traffic. JavaScript also does this while scheduled probes are enabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
 
 Python, Go and Rust applications can also record results from separate unwrapped probes with `record_probe` / `RecordProbe`. A failed probe increments the `error` result and leaves the last known head intact. Probe calls are counted only in `rpc_xray_probe_requests_total`.
 
-The head gauge follows the latest observation, including a lower height after a rollback. Only an increase from the immediately previous observation updates the last-advance timestamp after initialization. Every head observation refreshes a last-seen time. In passive mode SDKs export the four head gauges only for endpoints observed within the last 120 seconds, and compute lag among those endpoints only. This keeps an application that stops polling from raising a false stale-head incident, while an application that keeps polling a frozen provider still sees the head age grow. Without recent observations, head gauges are absent. Native SDKs aggregate head observations by chain and provider host, so use distinct hosts if individual routes need independent head measurements.
+The head gauge follows the latest observation, including a lower height after a rollback. An increase updates the last-advance timestamp. After more than 120 seconds without observations the next measurement starts a new window, so an unobserved gap cannot trigger a stale incident. Every head observation refreshes a last-seen time. In passive mode SDKs export the four head gauges only for endpoints observed within the last 120 seconds, and compute lag among those endpoints only. This keeps an application that stops polling from raising a false stale-head incident, while an application that keeps polling a frozen provider still sees the head age grow. Without recent observations, head gauges are absent. Native SDKs aggregate head observations by chain and provider host, so use distinct hosts if individual routes need independent head measurements.
 
 ## Offer
 

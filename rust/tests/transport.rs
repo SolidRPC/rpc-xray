@@ -81,7 +81,10 @@ async fn passthrough_classification_and_no_extra_calls() {
         (200, "broken JSON", "rpc_error"),
     ] {
         let server = server(status, body.into(), Duration::ZERO).await;
-        let xray = Xray::default();
+        let xray = Xray::new(Options {
+            probe_interval_seconds: 0,
+            ..Options::default()
+        });
         let client = reqwest::Client::new();
         let request = client.post(&server.url).body(REQUEST).build().unwrap();
         let response = xray.execute(&client, request, "ethereum").await.unwrap();
@@ -212,4 +215,37 @@ fn probes_metrics_bounds_and_shared_clones() {
     assert!(xray.metrics().contains("provider=\"other\""));
     assert_eq!(solidrpc_rpc_xray::chain_label(1), "ethereum");
     assert_eq!(solidrpc_rpc_xray::chain_label(123456), "eip155:123456");
+}
+
+#[tokio::test]
+async fn scheduled_probe_and_shutdown() {
+    assert_eq!(Options::default().probe_interval_seconds, 15);
+    let server = server(200, OK.into(), Duration::ZERO).await;
+    let client = reqwest::Client::new();
+    let xray = Xray::new(Options {
+        probe_interval_seconds: 1,
+        ..Options::default()
+    });
+    let request = client
+        .post(&server.url)
+        .body(REQUEST.replace("eth_blockNumber", "eth_call"))
+        .build()
+        .unwrap();
+    xray.execute(&client, request, "ethereum")
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while !xray.metrics().contains("rpc_xray_head_block{") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    xray.close();
+    assert!(xray.metrics().contains("result=\"ok\"} 1"));
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert_eq!(server.calls.load(Ordering::SeqCst), 2);
 }

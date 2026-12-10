@@ -110,6 +110,23 @@ outcomes = ["http_error", "timeout", "rpc_error"]
 verified_info = {"series": 'rpc_xray_info{classification="verified"}', "values": "1x20"}
 tests = [
     test(
+        "passive observations restore coverage only for their own provider",
+        [
+            ok, count("ok", "12x20", "east.test"),
+            {"series": "rpc_xray:incident_any", "values": "0x20"},
+            {"series": 'rpc_xray_head_block{chain="ethereum",provider="west.test"}', "values": "100x20"},
+        ],
+        [
+            check("Status", scalar(4)),
+            check("Status", scalar(0), provider="west.test"),
+            check("Incident history", [('{incident="Quiet"}', 0)], provider="west.test"),
+            check("Latest head and probes", [
+                ('{chain="ethereum",provider="west.test"}', 1),
+                ('{chain="ethereum",provider="east.test"}', 0),
+            ]),
+        ],
+    ),
+    test(
         "a flat unverified counter without a baseline cannot imply full coverage",
         [
             dict(verified_info, values="_x12 1x7"),
@@ -224,24 +241,24 @@ tests = [
         ],
     ),
     test(
-        "a healthy observed provider has zero failures and no measured peer lag",
+        "request success without a head cannot establish head health",
         [ok, {"series": "rpc_xray:incident_any", "values": "0x20"}],
         [
             check("Provider failures", scalar(0)),
-            check("Firing incidents", scalar(0)),
-            check("Incident status", scalar(0)),
-            check("Head lag (blocks)", []),
+            check("Firing", scalar(0)),
+            check("Status", scalar(4)),
+            check("Block lag", []),
             check("Head age", []),
-            check("Incident history", [('{incident="Quiet"}', 0)]),
+            check("Incident history", [('{incident="Missing heads"}', 4)]),
         ],
     ),
     test(
         "data without the incident rule group cannot establish alert health",
         [ok],
         [
-            check("Firing incidents", []),
-            check("Pending incidents", []),
-            check("Incident status", scalar(3)),
+            check("Firing", []),
+            check("Pending", []),
+            check("Status", scalar(3)),
             check("Incident history", [('{incident="Awaiting rules"}', 2)]),
         ],
     ),
@@ -253,7 +270,7 @@ tests = [
             for t in [
                 "Total requests",
                 "Provider failures",
-                "Firing incidents",
+                "Firing",
                 "Head age",
                 "Projected failures · all providers",
                 "Chain block rate",
@@ -319,8 +336,8 @@ tests = [
             },
         ],
         [
-            check("Firing incidents", scalar(2)),
-            check("Incident status", scalar(2)),
+            check("Firing", scalar(2)),
+            check("Status", scalar(2)),
             check(
                 "Incident history",
                 [
@@ -328,7 +345,7 @@ tests = [
                     ('{alertname="RpcXraySlow",incident="Slow"}', 1),
                 ],
             ),
-            check("Firing incidents", [], provider="north.test"),
+            check("Firing", [], provider="north.test"),
         ],
     ),
 ]
@@ -386,7 +403,7 @@ tests.extend(
                 lag_time,
             ],
             [
-                check("Head lag (blocks)", scalar(3), provider="west.test"),
+                check("Block lag", scalar(3), provider="west.test"),
                 check("Head lag", scalar(150), provider="west.test"),
             ],
         ),
@@ -398,7 +415,7 @@ tests.extend(
                 lag,
                 lag_time,
             ],
-            [check("Head lag (blocks)", []), check("Head lag", [])],
+            [check("Block lag", []), check("Head lag", [])],
         ),
         test(
             "time series distinguish measured zero from missing data",
@@ -512,7 +529,7 @@ tests.append(
     test(
         "pending incident is visible before it fires",
         [ok, pending_alert],
-        [check("Incident status", scalar(1))],
+        [check("Status", scalar(1))],
     )
 )
 tests.append(
@@ -526,7 +543,7 @@ tests.append(
                 "values": "1x20",
             },
         ],
-        [check("Incident status", scalar(2))],
+        [check("Status", scalar(2))],
     )
 )
 for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
@@ -825,7 +842,7 @@ tests.append(
                 for state in ("pending", "firing")
             ],
         ],
-        [check("Incident status", scalar(0))],
+        [check("Status", scalar(4))],
     )
 )
 labels = 'chain="ethereum",provider="west.test"'

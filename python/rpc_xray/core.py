@@ -16,7 +16,7 @@ from ._contract import (
     RATE_PATTERNS,
 )
 
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 STALE_SECONDS = 180
 HEAD_FRESH_SECONDS = 120
@@ -291,6 +291,7 @@ class Xray:
         self,
         *,
         max_body_bytes=1024 * 1024,
+        probe_interval_seconds=15,
         value_per_request=None,
         revenue_per_hour=None,
         offers=True,
@@ -308,18 +309,28 @@ class Xray:
         )
         self.offers = bool(offers)
         self._logger = logger
+        if not isinstance(probe_interval_seconds, int) or probe_interval_seconds < 0:
+            raise ValueError("probe_interval_seconds must be a nonnegative integer")
+        self.probe_interval_seconds = min(60, probe_interval_seconds)
+        self._pollers = {}
+        self._closed = False
         self._lock = threading.RLock()
         self._endpoints, self._counters, self._histograms, self._heads = {}, {}, {}, {}
         self._started = time.monotonic()
         self._total = self._failed = 0
         self._stale_seen = self._offered = False
 
+    def close(self):
+        from .probes import stop
+
+        stop(self)
+
     def _observe_head(self, base, head):
         if dict(base)["provider"] == "other":
             return
         now = time.time()
         previous = self._heads.get(base)
-        if previous is None or head > previous[0]:
+        if previous is None or now - previous[2] > HEAD_FRESH_SECONDS or head > previous[0]:
             self._heads[base] = (head, now, now)
             return
         if now - previous[1] > STALE_SECONDS:

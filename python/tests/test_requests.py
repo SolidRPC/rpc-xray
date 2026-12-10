@@ -278,3 +278,33 @@ def test_unsized_http_error(rpc_server):
         assert int(size.split()[-1]) == len(response.content)
         assert 'outcome="rate_limited"} 1' in telemetry.metrics()
         assert "rpc_xray_head_block{" not in telemetry.metrics()
+
+
+def test_requests_probes_use_adapter_and_decode_head(rpc_server):
+    import time
+
+    url, calls = rpc_server
+    telemetry = Xray(probe_interval_seconds=1)
+    with requests.Session() as session:
+        instrument_requests(session, telemetry, chain="ethereum")
+        session.post(url, json={"jsonrpc": "2.0", "id": 2, "method": "eth_call"})
+        deadline = time.monotonic() + 4
+        while (
+            "rpc_xray_head_block{" not in telemetry.metrics()
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.02)
+        assert 'result="ok"} 1' in telemetry.metrics()
+        assert "rpc_xray_head_block{" in telemetry.metrics()
+        assert [c["method"] for c in calls] == ["eth_call", "eth_blockNumber"]
+
+
+def test_disabled_probes_keep_passive_heads(rpc_server):
+    url, calls = rpc_server
+    telemetry = Xray(probe_interval_seconds=0)
+    with requests.Session() as session:
+        instrument_requests(session, telemetry, chain="ethereum")
+        session.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber"})
+        assert not telemetry._pollers
+        assert "rpc_xray_head_block{" in telemetry.metrics()
+        assert len(calls) == 1

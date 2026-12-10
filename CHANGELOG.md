@@ -2,7 +2,7 @@
 
 ## 0.3.0 (unreleased)
 
-JavaScript now defaults `probeIntervalSeconds` to `0`. This is a breaking change for apps that rely on automatic head measurements. Set `probeIntervalSeconds: 15` to restore the immediate probe and the previous schedule. Without probes, stale and lag checks need successful application reads of the latest head. Omit `chain` only if you want `eth_chainId` discovery. Supplying it gives zero additional RPC calls with the new default. Python, Go and Rust already use passive measurement.
+The Python, Go and Rust HTTP adapters now schedule head probes by default. This changes request volume. All four SDKs use a 15-second interval and cap it at 60 seconds. [Configuration and opt-out](spec/README.md#head-probe). Grafana identifies missing head observations. Peer lag requires two observed providers. A gap longer than 120 seconds resets the stale timer.
 
 ## 0.2.3
 

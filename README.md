@@ -23,16 +23,33 @@ Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Pr
 
 For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/dashboards.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/dashboards.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/dashboards.md#start-the-monitoring-stack).
 
+### Head monitoring
+
+The 0.3.0 HTTP adapters send `eth_blockNumber` every **15 seconds** per distinct endpoint URL and network in each registry. That adds about **5,760 calls per day per endpoint**. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+
+Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+
+| SDK | Example interval | Disable scheduled probes |
+|---|---|---|
+| JavaScript | `probeIntervalSeconds: 30` | `probeIntervalSeconds: 0` |
+| Python | `probe_interval_seconds=30` | `probe_interval_seconds=0` |
+| Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
+| Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
+
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery. Their published 0.2.3 adapters are passive.
+
+With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
+
 <a id="configuration"></a>
 <details>
 <summary>JavaScript configuration</summary>
 
-These defaults apply to JavaScript 0.3.0 in this checkout. Supply `chain` for zero extra calls. The published 0.2.3 example explicitly disables its default 15-second probes. See the language SDK READMEs for Python, Go, and Rust options.
+The following options apply to JavaScript. See the SDK guides for other languages.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `0` | Head probes are off. Set `15` to poll every 15 seconds. |
+| `probeIntervalSeconds` | `15` | Seconds between head probes, capped at 60. Set `0` to disable. |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
@@ -76,7 +93,7 @@ Prometheus evaluates each network and provider separately.
 - Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
 - A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
 - Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
-- With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
+- With one endpoint, peer lag is unavailable and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
 A separate warning reports missing SDK metrics. See the [dashboard guide](docs/dashboards.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/dashboards.md#a-503-incident-from-firing-to-recovery).
 

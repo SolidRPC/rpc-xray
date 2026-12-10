@@ -3092,14 +3092,14 @@
     {
       "type": "table",
       "title": "Latest head and probes",
-      "description": "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
+      "description": "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (chain,provider)(rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})",
+          "expr": "(0 * count by(chain,provider)((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))) or (1 + 0 * count by(chain,provider)(rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "",
           "refId": "A",
           "instant": true,
@@ -3111,7 +3111,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}), 0)",
+          "expr": "max by (chain,provider)(rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})",
           "legendFormat": "",
           "refId": "B",
           "instant": true,
@@ -3123,9 +3123,21 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (chain,provider)(rate(rpc_xray_probe_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
+          "expr": "clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}), 0)",
           "legendFormat": "",
           "refId": "C",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (chain,provider)(rate(rpc_xray_probe_requests_total{chain=~\"$network\", provider=~\"$provider\"}[5m]))",
+          "legendFormat": "",
+          "refId": "D",
           "instant": true,
           "range": false,
           "format": "table"
@@ -3149,14 +3161,16 @@
               "provider": 2,
               "Value #A": 3,
               "Value #B": 4,
-              "Value #C": 5
+              "Value #C": 5,
+              "Value #D": 6
             },
             "renameByName": {
               "chain": "Network",
               "provider": "Provider",
-              "Value #A": "Latest block",
-              "Value #B": "Head age",
-              "Value #C": "Probes/s"
+              "Value #A": "Head data",
+              "Value #B": "Latest block",
+              "Value #C": "Head age",
+              "Value #D": "Probes/s"
             }
           }
         }
@@ -3191,6 +3205,46 @@
           ]
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Head data"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Missing",
+                        "color": "orange"
+                      },
+                      "1": {
+                        "text": "Measured",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",

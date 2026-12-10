@@ -3,6 +3,8 @@ mod alloy;
 mod classify;
 #[cfg(feature = "reqwest")]
 mod http;
+#[cfg(feature = "reqwest")]
+mod probes;
 
 #[cfg(feature = "alloy")]
 pub use alloy::XrayHttp;
@@ -37,6 +39,7 @@ const FAILURES: [&str; 5] = [
 
 #[derive(Clone)]
 pub struct Options {
+    pub probe_interval_seconds: u64,
     pub max_body_bytes: usize,
     pub value_per_request: Option<f64>,
     pub revenue_per_hour: Option<f64>,
@@ -46,6 +49,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            probe_interval_seconds: 15,
             max_body_bytes: 1024 * 1024,
             value_per_request: None,
             revenue_per_hour: None,
@@ -62,6 +66,10 @@ struct Histogram {
     buckets: Vec<u64>,
 }
 struct State {
+    #[cfg(feature = "reqwest")]
+    workers: BTreeMap<(String, String), probes::Worker>,
+    #[cfg(feature = "reqwest")]
+    closed: bool,
     endpoints: BTreeMap<(String, String), Labels>,
     counters: BTreeMap<(String, Labels), f64>,
     histograms: BTreeMap<Labels, Histogram>,
@@ -75,6 +83,10 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "reqwest")]
+            workers: BTreeMap::new(),
+            #[cfg(feature = "reqwest")]
+            closed: false,
             endpoints: BTreeMap::new(),
             counters: BTreeMap::new(),
             histograms: BTreeMap::new(),
@@ -88,13 +100,27 @@ impl Default for State {
     }
 }
 impl State {
+    fn record_probe(&mut self, url: &str, chain: &str, head: Option<u64>) {
+        let Some(base) = self.endpoint(url, chain) else {
+            return;
+        };
+        self.inc(
+            "rpc_xray_probe_requests_total",
+            with(&base, "result", if head.is_some() { "ok" } else { "error" }),
+            1.0,
+        );
+        if let Some(head) = head {
+            self.observe_head(&base, head);
+        }
+    }
+
     fn observe_head(&mut self, base: &Labels, head: u64) {
         if base[1].1 == "other" {
             return;
         }
         let now = epoch();
         match self.heads.get_mut(base) {
-            Some(state) if head <= state.0 => {
+            Some(state) if now - state.2 <= HEAD_FRESH_SECONDS && head <= state.0 => {
                 if now - state.1 > STALE_SECONDS {
                     self.stale_seen = true;
                 }
@@ -204,16 +230,13 @@ impl Xray {
         let Ok(mut state) = self.state.lock() else {
             return;
         };
-        let Some(base) = state.endpoint(url, chain) else {
-            return;
-        };
-        state.inc(
-            "rpc_xray_probe_requests_total",
-            with(&base, "result", if head.is_some() { "ok" } else { "error" }),
-            1.0,
-        );
-        if let Some(head) = head {
-            state.observe_head(&base, head);
+        state.record_probe(url, chain, head);
+    }
+    pub fn close(&self) {
+        #[cfg(feature = "reqwest")]
+        if let Ok(mut state) = self.state.lock() {
+            state.closed = true;
+            state.workers.clear();
         }
     }
     pub fn metrics(&self) -> String {
@@ -632,7 +655,7 @@ mod metric_tests {
             r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         assert!(xray.metrics().contains("rpc_xray_head_age_seconds"));
-        assert!(xray.state.lock().unwrap().stale_seen);
+        assert!(!xray.state.lock().unwrap().stale_seen);
     }
 
     fn primed(options: Options, uptime: f64, total: u64, failed: u64) -> Xray {
