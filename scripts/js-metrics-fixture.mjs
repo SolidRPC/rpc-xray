@@ -1,7 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import { Xray } from "../js/dist/index.js";
 
-const telemetry = new Xray({ offers: false, valuePerRequest: 0.1, revenuePerHour: 100 });
+const telemetry = new Xray({
+  offers: false,
+  probeIntervalSeconds: 15,
+  valuePerRequest: 0.1,
+  revenuePerHour: 100,
+});
 const fetchImpl = async (_url, init) => {
   const request = JSON.parse(init.body);
   if (request.method === "eth_call") await new Promise((resolve) => setTimeout(resolve, 1100));
