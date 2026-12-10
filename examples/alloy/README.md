@@ -42,7 +42,7 @@ After the first RPC response, check the HTTP status and measured response bytes 
 curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
 ```
 
-With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+With the [full monitoring stack](../../docs/dashboards.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Prometheus
 
@@ -73,3 +73,5 @@ Stopping Prometheus does not stop the app. Stop the app separately with Ctrl+C.
 ## Local verification
 
 The repository CI starts this example against a local mock RPC server, checks `/metrics` and request pacing, and confirms shutdown stops traffic. It never uses real provider credentials.
+
+See [Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) for the shared outcome rules.

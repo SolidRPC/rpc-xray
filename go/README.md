@@ -1,18 +1,14 @@
-# RPC X-Ray for Go
+# rpc-xray for Go
 
 A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or newer. No runtime dependencies outside the standard library.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-Version 0.2.3 rejects malformed UTF-8 during RPC inspection. Invalid bytes cannot match a request ID or advance the observed head. The caller still receives the original response.
-
-Version 0.2.2 introduced verified outcomes and measured response sizes. Earlier SDKs can count unread replies as successful and include declared sizes.
-
-A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope, or directly inside a result or error object, prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers for consistent matching across languages.
+[Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) defines how the SDKs match IDs, validate results and classify errors.
 
 A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 

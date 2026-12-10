@@ -1312,7 +1312,7 @@ kpi(
     32,
     6,
     None,
-    "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. RPC X-Ray counts these separately from provider failures.",
+    "The endpoint replied, but the RPC call was rejected. Examples include invalid parameters, an unknown method, a contract revert or insufficient funds. rpc-xray counts these separately from provider failures.",
     0,
 )
 

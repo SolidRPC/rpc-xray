@@ -1,6 +1,6 @@
 # go-ethereum with Prometheus
 
-A complete `ethclient` app that reads `eth_blockNumber` from one existing endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. RPC X-Ray wraps the HTTP transport supplied to `rpc.DialOptions`. The application keeps using the usual `ethclient.BlockNumber` API.
+A complete `ethclient` app that reads `eth_blockNumber` from one existing endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. rpc-xray wraps the HTTP transport supplied to `rpc.DialOptions`. The application keeps using the usual `ethclient.BlockNumber` API.
 
 This example requires Go 1.24 or newer because it uses go-ethereum v1.17.5. The SDK itself requires Go 1.23 and has no dependencies outside the standard library. This example is a separate module using the released Go SDK. [Installation guide](../../go/README.md)
 
@@ -46,7 +46,7 @@ After the first RPC response, check the HTTP status and measured response bytes 
 curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
 ```
 
-With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+With the [full monitoring stack](../../docs/dashboards.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Integrate an existing client
 
@@ -120,3 +120,5 @@ python3 scripts/test-example.py go-ethereum
 ```
 
 It verifies `/metrics`, recovery after an RPC error, request pacing, and SIGTERM shutdown without real provider credentials.
+
+See [Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) for the shared outcome rules.

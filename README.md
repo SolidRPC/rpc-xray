@@ -1,181 +1,69 @@
 # rpc-xray
 
-**See which RPC calls fail, how often and why.**
+## See which RPC calls fail, how often and why.
 
-Instrument your existing RPC client to see which methods drive traffic, when an endpoint slows down, and which calls fail even though the server returned HTTP 200.
+Wrap your existing HTTP client and expose `/metrics`. rpc-xray records traffic, latency, HTTP status codes and JSON-RPC outcomes, including errors inside HTTP 200. JavaScript, Python, Go and Rust share the same Prometheus metrics, Grafana dashboards and incident rules.
 
-![RPC X-Ray overview with range totals, HTTP status classes, traffic rankings and rates](assets/dashboard.png)
+## 60-second quickstart
 
-This local sample uses three simulated endpoints on three networks. The HTTP chart counts responses by status class. Total errors also includes JSON-RPC failures inside HTTP 200.
+Try both dashboards with simulated RPC traffic. You need Git, Node.js 20 or later, npm and Docker Compose. The first image download can take longer. No RPC key or Slack webhook is needed.
 
-Your requests pass through untouched. rpc-xray measures each one, exposes Prometheus metrics, and ships two Grafana dashboards, alert rules and Slack incident messages that work as they are.
-
-## Language SDKs
-
-All four SDKs use the same metric names, labels, histogram buckets, and error classifications. They share the dashboards and alert rules.
-
-| Language | Supported integration | Package | Complete example |
-|---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go/README.md), [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust/README.md), [Alloy](https://github.com/SolidRPC/rpc-xray/tree/main/examples/alloy/README.md) |
-
-For a registry install, use the [current examples](https://github.com/SolidRPC/rpc-xray/tree/main/examples). Source tags can predate the example lockfile update. Check `rpc_xray_info` on your app’s `/metrics` endpoint for the installed version. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
-
-The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
-
-Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript detects chains and probes heads itself, described below.
-
-## Install
-
-For Python, Go and Rust, follow the examples above. The snippet below instruments a JavaScript app using viem.
-
-Node.js 20 or newer. The package has no runtime dependencies.
-
-```bash
-npm install @solidrpc/rpc-xray
-```
-
-```ts
-import { createPublicClient, http } from "viem";
-import { xray, serveMetrics } from "@solidrpc/rpc-xray";
-
-const client = createPublicClient({
-  transport: http(url, {
-    fetchFn: xray(fetch, { chain: "ethereum", probeIntervalSeconds: 0 }),
-  }),
-});
-await serveMetrics({ host: "127.0.0.1", port: 9464 });
-```
-
-Here `url` is your existing endpoint. The explicit chain label and disabled probes keep instrumentation from adding RPC calls. With default options, a successful first call to a new endpoint normally makes three RPC requests in total (the application call, one chain-ID lookup and one head probe). The SDK then probes every 15 seconds. Disabling probes alone still permits the chain lookup. [Request overhead](#what-it-does-to-your-requests)
-
-Start with the [complete plain Node.js example](examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](js/README.md) cover ethers and existing HTTP servers.
-
-## Add it with a coding agent
-
-Paste this prompt into your coding agent, in your project:
-
-```text
-Integrate RPC X-Ray using https://github.com/SolidRPC/rpc-xray.
-
-1. Read the root README and the README for the application's language.
-   Find the existing HTTP JSON-RPC clients and a supported adapter.
-2. Install the published package from the language’s registry with the existing
-   package manager. Use a local package only when testing development changes.
-3. Use the supported HTTP adapter without changing URLs, headers, retries,
-   or timeouts. Explain any required call-site changes, including Rust's
-   explicit reqwest response wrapper. Keep credentials out of code and logs.
-4. Respect the application's request budget. In JavaScript, to add zero RPC calls, set
-   probeIntervalSeconds: 0 AND supply the correct chain for every endpoint.
-   Use existing latest-head reads for freshness. Otherwise document
-   the eth_chainId detection calls and eth_blockNumber probe overhead.
-   Python, Go, and Rust add no RPC calls and require explicit chain labels.
-   They measure head freshness from the app’s own eth_blockNumber and latest-block answers.
-5. Expose GET /metrics once per process using the same registry that wraps
-   the client. In JavaScript, use serveMetrics for the shared registry or
-   export your Xray instance's metrics(). Python and Rust export
-   telemetry.metrics() through the application's HTTP server. Go exposes
-   telemetry.Handler(). When serving raw metrics text, set Content-Type to
-   text/plain; version=0.0.4; charset=utf-8 so Prometheus 3 accepts it.
-   Follow the language's complete server example.
-6. Set the Prometheus host, port and metrics_path to the actual endpoint.
-   For Docker, use host.docker.internal to reach the host, not localhost.
-   Verify the target is UP and metrics advance after real application calls.
-7. Run type checks and tests through the actual application client. Use
-   local mock RPCs for failures, including compressed JSON-RPC errors,
-   client timeouts, HTTP 429/500 with JSON-RPC bodies, and mixed batches.
-   Check healthy traffic, missing head measurements, and no-incident
-   dashboard states. Do not turn missing data into health. Verify that
-   scraping metrics adds zero RPC calls and stop test apps afterward.
-8. Report changed files, metrics URL, added RPC overhead, how to stop any
-   example process, and clients that could not be wrapped.
-```
-
-## Start the monitoring stack
-
-The bundled stack uses Prometheus **3.16.0**. If you run your own Prometheus, upgrade to 3.16.0 or a compatible version before loading these rules and dashboards. They use `first_over_time` and anchored `increase` to keep the first observed failures when an exporter stops or its counters reset. Older query engines may reject these expressions. Existing SDK clients can keep sending the same metrics.
-
-The default target is `host.docker.internal:9464`. If your app uses a different address, edit `targets.yml` after cloning and before running Compose.
-
-```bash
-git clone https://github.com/SolidRPC/rpc-xray && cd rpc-xray/stack
-docker compose up -d
-```
-
-Open [Grafana](http://localhost:3000) (set `GRAFANA_PORT` if 3000 is taken). The stack scrapes your app at `host.docker.internal:9464/metrics`. Start your instrumented app first, then confirm the target is **UP** at [Prometheus targets](http://localhost:9090/targets). If your metrics path differs, also set `metrics_path` in `stack/prometheus.yml`. Do not put RPC URLs or API keys in either file.
-
-The bundled stack checks the targets file every 15 seconds. Allow another scrape for data. If the new target is missing from the targets page, your editor may have replaced the mounted file. Run `docker compose up -d --force-recreate prometheus` from the stack directory.
-
-**Testing a single call?** Start the metrics endpoint before sending traffic. Wait for **UP**, then run [`rpc_xray_info` in Prometheus](http://localhost:9090/query?g0.expr=rpc_xray_info&g0.tab=1). Confirm your app’s job and instance return 1. Send the call, leave the exporter running through the next successful scrape and select **Last 5 minutes** in Grafana. If the app already sent traffic before its first scrape, send another call after this check. Totals can appear first. If **Traffic by method** or **Last chart sample** is empty, wait for the next chart interval and refresh. You do not need another call just to update a chart.
-
-For a second local stack, put these overrides in its `stack/.env` and run `docker compose -p rpc-review up -d`. Use the same project name when stopping it. Give the second app its own metrics port and point its targets file there.
-
-```dotenv
-GRAFANA_PORT=3300
-PROMETHEUS_PORT=9390
-ALERTMANAGER_PORT=9393
-RPC_XRAY_TARGETS=./targets.review.yml
-```
-
-For an app exposing metrics on port 9564, create `stack/targets.review.yml` before starting Compose.
-
-```yaml
-- targets: ["host.docker.internal:9564"]
-```
-
-Check [the second stack’s targets](http://localhost:9390/targets) and [Grafana](http://localhost:3300). For shared incident links, set `GRAFANA_EXTERNAL_URL=https://grafana.example.com` in the same file using your authenticated Grafana address. Recreate Alertmanager with `docker compose -p rpc-review up -d alertmanager`. The default localhost link works only on the machine running the stack.
-
-Docker Desktop reaches the Mac or Windows host through `host.docker.internal`. On native Linux, bind the app metrics server to a Docker-reachable interface and restrict access, since the host gateway cannot reach loopback. See the [plain Node example](examples/plain-node/README.md#scrape-with-prometheus).
-
-Leave `SLACK_WEBHOOK_URL` unset to run without notifications. To enable Slack, set it in an ignored `stack/.env` file and recreate Alertmanager with `docker compose up -d --force-recreate alertmanager`.
-
-To disable optional offer messages, set `offers: false` in JavaScript or Rust, `offers=False` in Python, or `DisableOffers: true` in Go. Incident alerts remain enabled.
-
-To see both dashboards with sample traffic and scripted incidents before touching your own code:
-
-```bash
-(cd ../js && npm ci && npm run build)
+```sh
+git clone https://github.com/SolidRPC/rpc-xray.git
+cd rpc-xray
+(cd js && npm ci && npm run build)
+cd stack
 RPC_XRAY_TARGETS=./targets.demo.yml docker compose --profile demo up -d
 ```
 
-The demo uses only local mock servers. Its separate target file scrapes `demo:9464` instead of an absent host app. Stop it with `docker compose --profile demo down` before returning to the default app target. Stopping the monitoring stack does not stop your application or its RPC requests.
+Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Prometheus](http://localhost:9090/targets). Allow two scrapes for rates and several minutes for [alerts](http://localhost:9090/alerts). Stop the demo with `docker compose --profile demo down` from `stack`.
 
-Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert.
+<a id="start-the-monitoring-stack"></a>
+<a id="add-it-with-a-coding-agent"></a>
 
-**Slack incident links**
+For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/dashboards.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/dashboards.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/dashboards.md#start-the-monitoring-stack).
 
-**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or two minutes after resolution. Grafana needs access to the original Prometheus history.
+<a id="configuration"></a>
+<details>
+<summary>JavaScript configuration</summary>
 
-**Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also tracks exporters previously observed under custom job names. Discovered targets warn individually. If all monitored targets disappear, one job warning lasts until a healthy replacement reports or the last observation ages out of the 24-hour window. Silence deliberately retired jobs during that window. For custom jobs that have never reported, extend the job matcher in the rule. A reachable idle exporter still exposes `rpc_xray_info`.
+The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
 
-The default link uses localhost and `GRAFANA_PORT`. For teammates, set `GRAFANA_EXTERNAL_URL` to your shared Grafana base URL, including any path prefix. Keep anonymous local Grafana private. Recreate Alertmanager after changing the URL. `ALERTMANAGER_EXTERNAL_URL` controls Alertmanager’s own links separately. For standalone Alertmanager, replace `http://localhost:3000` in `alerts/alertmanager.yml` with your Grafana base URL before loading the configuration.
+| Option | Default | Meaning |
+|---|---|---|
+| `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
+| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
+| `maxBodyBytes` | `1048576` | Largest response body that is inspected |
+| `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
+| `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
+| `offers` | `true` | Set to `false` to disable optional offer messages |
+| `logger` | `console.info` | Where the single offer line is written |
 
-For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Fleet rollups refresh every minute. Weekly charts use one sample per five-minute interval. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
+</details>
 
-Already running Prometheus? Take the files you need:
+<a id="read-the-dashboards"></a>
 
-| File | Use |
-|---|---|
-| [`alerts/rpc-xray.rules.yml`](alerts/rpc-xray.rules.yml) | Recording and alert rules for Prometheus |
-| [`alerts/rpc-xray.prometheusrule.yaml`](alerts/rpc-xray.prometheusrule.yaml) | The same rules for the Prometheus Operator |
-| [`alerts/alertmanager.yml`](alerts/alertmanager.yml) | Alertmanager route and Slack messages |
-| [`dashboards/rpc-xray.json`](dashboards/rpc-xray.json) | RPC Performance, the default Grafana dashboard |
-| [`dashboards/rpc-xray-errors.json`](dashboards/rpc-xray-errors.json) | Errors and Incidents |
+## Screenshots
 
-Import both dashboards and keep their UIDs so the links between them work. If you already use the combined dashboard, back up any local edits before replacing it with RPC Performance.
+**RPC Performance** shows traffic across three simulated endpoints. HTTP status counts describe responses. Total errors also includes failed calls inside HTTP 200.
 
-## What you will see in the first hour
+![rpc-xray traffic, status classes and request rates](assets/dashboard.png)
 
-- Your success rate on real traffic, next to where it should be.
-- Every failed request, split by kind: HTTP errors, rate limits, timeouts, and errors hidden inside HTTP 200 answers.
-- How old each provider's latest block is, and how far it lags behind your other providers.
-- A Slack message when an incident opens and another when the rule clears. [See a firing alert and its recovery](#a-503-incident-from-firing-to-recovery).
+**Errors and Incidents** shows which providers crossed an alert threshold. In this local replay, head age, lag and latency recover after crossing their limits.
+
+![Head age, lag and latency against their alert thresholds](assets/incident-thresholds.png)
+
+These Slack previews use Alertmanager messages captured in a separate local HTTP 503 test. The exporter stopped reporting, so the alert cleared without proof of recovery.
+
+![HTTP failure alert](assets/slack-incident.png)
+
+![Missing metrics warning](assets/slack-missing.png)
+
+![Alert clearance and recovery checks](assets/slack-resolved.png)
 
 ## Incidents
 
-An incident is something a person would have been paged for. Defaults, per chain and provider:
+Prometheus evaluates each network and provider separately.
 
 | Incident | Opens when |
 |---|---|
@@ -190,150 +78,28 @@ An incident is something a person would have been paged for. Defaults, per chain
 - Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
 - With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
-### A 503 incident, from firing to recovery
+A separate warning reports missing SDK metrics. See the [dashboard guide](docs/dashboards.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/dashboards.md#a-503-incident-from-firing-to-recovery).
 
-A local Node.js app called a simulated endpoint that began returning HTTP 503. The purple line shows the share of requests that failed over the preceding three minutes. The dashed line marks the 5% alert threshold. The rule fires after one minute above the threshold with more than 0.1 classified requests per second.
+## Who maintains this
 
-![Grafana shows the failure rate reaching 50%, then falling below the dashed 5% threshold shortly after 12:02 UTC.](assets/alert-threshold.png)
+[SolidRPC](https://solidrpc.io) builds and maintains rpc-xray under [Apache-2.0](LICENSE). The SDKs make outbound calls only to your configured RPC endpoints. They send no telemetry to SolidRPC. Prometheus scrapes your app. If you configure Slack, Alertmanager sends notifications to your webhook.
 
-**Slack notifications.** These previews use messages captured from Alertmanager during a separate local HTTP 503 test. The first names the failure category so you can distinguish it from errors inside HTTP 200.
+The optional SolidRPC trial offer has two delivery paths.
 
-![HTTP failure alert](assets/slack-incident.png)
+- **Slack.** The fleet must project at least 100 million requests per 30 days from the last seven days, have a recorded incident in those seven days and have offers enabled on at least one exporter. All conditions must hold for one hour. The supplied route repeats an unchanged firing alert every 30 days. A new firing or lost notification history can send another message sooner.
+- **Local log.** With one shared registry, the SDK logs at most once per process. Each registry checks every 10,000 calls after 24 hours. It requires the same projected volume for that registry and either at least 1% failed calls or a stale head observation. This check runs independently of Prometheus.
 
-During this test the exporter stopped reporting while RPC failures continued. Monitoring raised a separate warning. When the incident rule ran out of samples, the closing message asked the operator to verify recovery.
+Disable offers on every registry to stop both paths. Use `offers: false` in JavaScript and Rust, `offers=False` in Python or `DisableOffers: true` in Go. [Offer details](spec/README.md#offer)
 
-![Missing metrics warning](assets/slack-missing.png)
+## SDK guides and specification
 
-![Neutral alert clearance with the firing duration](assets/slack-resolved.png)
+| Language | Supported integration | Package | Complete example |
+|---|---|---|---|
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go/README.md), [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust/README.md), [Alloy](https://github.com/SolidRPC/rpc-xray/tree/main/examples/alloy/README.md) |
 
-To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rate3m` for the affected chain and provider. Set the unit to **Percent (0.0–1.0)** and add a threshold at `0.05`. [Prometheus alert rules](alerts/rpc-xray.rules.yml)
+<a id="development-and-release-testing"></a>
 
-## Read the dashboards
-
-Use the link at the top of either dashboard to switch views with the same network, provider and time range.
-
-### RPC Performance
-
-Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
-
-**Classification coverage** shows the share of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
-
-Success stays neutral when coverage is partial or unknown. A low provider error rate also stays neutral with incomplete coverage. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata.
-
-**Unmeasured** means the range lacks enough evidence for a rate. For example, the first scrape can already contain failures whose timing is unknown. Totals can include a newer scrape before the next chart interval.
-
-Range totals are estimates. When a new counter appears after an earlier successful scrape of the same target, the dashboard includes its first observed calls. For example, a first batch of 12 failures contributes 12 errors. Calls before monitoring started cannot reliably be assigned to the selected range. The same first-scrape check applies to decoded bytes and performance p95. Without a baseline, a flat positive failure or byte counter and a histogram with no measurable changes can show **Unmeasured**. Alert charts retain the exact rolling windows used by the rules. Keep the SDK’s `rpc_xray_info` series with matching `job` and `instance` labels so the queries can identify earlier scrapes. Short windows, restarts and gaps in collection can affect totals.
-
-**Decoded bytes** estimates the total over the selected range. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage. **Bodies sized** shows the share over the selected range. The network table shows it as **Sized** over five minutes.
-
-The **HTTP classes** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
-
-**Performance by network** shows calls per second, success, response bytes, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
-
-![HTTP 200, 429 and 503 responses on three networks in the local sample](assets/network-status-pie.png)
-
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Provider with highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **HTTP errors by provider** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
-
-![Provider summaries during a simulated incident, with archive reporting the highest error rate in the selected range](assets/provider-summaries.png)
-
-### Errors and Incidents
-
-**Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
-
-In both five-minute tables, **Error %** divides **Failed calls** by **Classified**. Grafana rounds the displayed counts to whole calls. The percentage uses the unrounded estimates, so dividing the displayed numbers can give a slightly different result.
-
-| Card | What it counts |
-|---|---|
-| Errors/s | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
-| Provider error rate | Provider failures divided by classified calls. |
-| Classified requests | Calls with a known outcome. This is the denominator for Provider error rate. |
-| Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
-| Caller errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
-| Unverified | Calls whose outcome could not be determined. Check response sizes, compression support and whether the app finishes reading each reply. |
-| Last chart sample | Time of the last sample in Provider failures over time, including zero. No samples means there is no plotted point. |
-| Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
-
-The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
-
-![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](assets/provider-failures.png)
-
-**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
-
-In this local simulation, all five alerts fired for one endpoint. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
-
-![Five firing incidents, head age and estimated lag in red, and the matching threshold charts](assets/incidents-firing.png)
-
-For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The SDKs add latency boundaries at 1.1, 1.25, 1.5, 1.75 and 2 seconds. This adds five series per active histogram. Upgrade all exporters contributing to the same histogram together. Use a time range after the rollout when comparing percentiles. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
-
-![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
-
-**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Coverage · 7d** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For gaps, check [Prometheus Rules](http://localhost:9090/rules) and `increase(prometheus_rule_evaluation_failures_total[1h])`. The bundled stack scrapes itself. An empty result means the query has no samples. Check [targets](http://localhost:9090/targets) or look for `prometheus_rule_evaluation_failures_total` directly in [Prometheus metrics](http://localhost:9090/metrics).
-
-Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
-
-## What it does to your requests
-
-A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers. The app still receives its original response. Byte totals measure decoded data the HTTP client reports as complete within the capture limit. The SDK does no independent compression integrity check.
-
-The JavaScript fetch wrapper keeps its original pass-through behavior:
-
-- The wrapped client returns exactly what the underlying client returns: the same promise, the same response, the same error.
-- Any failure inside rpc-xray is swallowed and never reaches your code.
-- Recording happens after your code has the response. Nothing is awaited on the request path.
-- URLs, headers, bodies, retries and timeouts are never changed.
-- Response bodies are read on a copy and only up to 1 MiB. Larger answers keep their HTTP code and can be unverified.
-- API keys never reach metrics or logs. The provider label contains only the host and any non-default port.
-- rpc-xray makes no network calls except to the endpoints you already use. Nothing is sent to SolidRPC.
-
-Python and Go wrap HTTP transports. They return the underlying response while observing bounded copies as your code reads its body. Rust provides an explicit reqwest response wrapper and an Alloy HTTP transport that observes the original status before decoding packets. These adapters do not add body reads, retries, or deadline changes. Read each SDK's body-consumption notes before using streaming clients. Metrics are available after consumption or closure. The shared [specification](spec/README.md) describes these language boundaries.
-
-By default, the JavaScript SDK detects each endpoint's chain with `eth_chainId` (up to three attempts) and probes `eth_blockNumber` immediately after discovery, then every 15 seconds, about 173,000 probe requests per 30-day month per endpoint. Change the probe interval with `probeIntervalSeconds`.
-
-For **zero additional RPC calls**, set `probeIntervalSeconds: 0` and supply an explicit `chain` to every wrapper. Disabling probes alone does not disable chain detection. Request counters and latency remain available. The wrapper measures head age from matching block-number and latest-block responses while observations remain fresh. The dashboard needs two measured providers on the same chain to show peer lag. Scraping `/metrics` itself never triggers RPC calls.
-
-## Configuration
-
-The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
-
-| Option | Default | Meaning |
-|---|---|---|
-| `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
-| `maxBodyBytes` | `1048576` | Largest response body that is inspected |
-| `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
-| `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
-| `offers` | `true` | Set to `false` to disable optional offer messages |
-| `logger` | `console.info` | Where the single offer line is written |
-
-## Development and release testing
-
-Maintainers can prepare and publish releases with the [manual npm release workflow](RELEASING.md). Its default mode validates and packages without publishing.
-
-Python, Go, and Rust are versioned independently. Their CI jobs validate packages and examples but do not publish or create release tags. Release preparation for these languages is documented in [RELEASING.md](RELEASING.md#python-go-and-rust).
-
-The allowlists, buckets, and error patterns live in `spec/contract.json`. After changing it, run `python3 scripts/generate-contract.py`. All four languages run `spec/vectors.json` in CI. Generated copies are checked for drift.
-
-### JavaScript package development
-
-These steps are for contributors and pre-release testing. Application integrations use the npm package and import `@solidrpc/rpc-xray`.
-
-To test changes before a release, build a local package from a checkout:
-
-```bash
-git clone https://github.com/SolidRPC/rpc-xray.git
-cd rpc-xray/js
-npm ci
-npm pack
-```
-
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.3.tgz`, including its license. Install that tarball in a test app using its actual path:
-
-```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.3.tgz
-```
-
-The application import stays `@solidrpc/rpc-xray`. The [plain Node example](examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.
-
-## License
-
-Apache-2.0
+Read the [shared specification](spec/README.md), [reply classification](spec/README.md#outcomes), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).

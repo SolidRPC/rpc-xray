@@ -6,17 +6,13 @@ A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM 
 
 Node.js 20 or newer. No runtime dependencies.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
-Version 0.2.3 rejects malformed UTF-8 during RPC inspection. Invalid bytes cannot match a request ID or advance the observed head. The caller still receives the original response.
-
-Version 0.2.2 introduced verified outcomes and measured response sizes. Earlier SDKs can count unread replies as successful and include declared sizes.
-
-A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope, or directly inside a result or error object, prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. Use unique string IDs or safe integers for consistent matching across languages.
+[Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) defines how the SDKs match IDs, validate results and classify errors.
 
 A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 response can still contain failed calls. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
 
@@ -26,7 +22,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 npm install @solidrpc/rpc-xray
 ```
 
-To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray#development-and-release-testing). They build a local npm tarball without changing the application's package import.
+To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#development-and-release-testing). They build a local npm tarball without changing the application's package import.
 
 For a runnable app without a framework, use the [complete plain Node.js example](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). It includes `/metrics`, a matching Prometheus config, a local mock test and graceful shutdown.
 
@@ -66,7 +62,7 @@ const provider = new JsonRpcProvider(request);
 await serveMetrics();
 ```
 
-`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. RPC X-Ray records the redirect status and leaves the final RPC outcome uncounted.
+`xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. rpc-xray records the redirect status and leaves the final RPC outcome uncounted.
 
 ## Plain fetch
 
@@ -140,7 +136,7 @@ With defaults, each discovered endpoint receives up to three chain-detection cal
 
 ## Add it with a coding agent
 
-Use the [integration prompt](https://github.com/SolidRPC/rpc-xray#add-it-with-a-coding-agent). It covers package availability, request overhead, registry ownership and scrape verification.
+Use the [integration prompt](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#add-it-with-a-coding-agent). It covers package availability, request overhead, registry ownership and scrape verification.
 
 ## License
 

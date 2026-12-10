@@ -1,6 +1,6 @@
 # Plain Node.js with Prometheus
 
-A complete `node:http` app using built-in `fetch`. It reads `eth_blockNumber` from one endpoint at most once per second, serves the latest result at `/`, and exports RPC X-Ray metrics at `/metrics` on the same port. Its only dependency is `@solidrpc/rpc-xray`. It needs no framework.
+A complete `node:http` app using built-in `fetch`. It reads `eth_blockNumber` from one endpoint at most once per second, serves the latest result at `/`, and exports rpc-xray metrics at `/metrics` on the same port. Its only dependency is `@solidrpc/rpc-xray`. It needs no framework.
 
 Use Node.js 20.6 or newer and Docker Compose for Prometheus. The app imports `@solidrpc/rpc-xray` by package name, just like an application using the published npm package.
 
@@ -31,7 +31,7 @@ curl http://localhost:9464/metrics
 
 Expect a JSON block result at `/` and a counter such as `rpc_xray_requests_total{chain="ethereum",...outcome="ok"} 1` at `/metrics` after the first response. Metrics contain the endpoint host, not its path or query string. Errors appear as `status: "error"` at `/` without exposing upstream messages or credentials.
 
-The wrapper uses `probeIntervalSeconds: 0` **and** an explicit `chain`. Together they disable all additional RPC calls from RPC X-Ray. Scraping `/metrics` does not send an RPC request. This app owns its one-second polling timer, skips a tick while a request is pending, applies a 4.5-second timeout, and does not retry. The app’s block-number responses update head freshness. Comparing lag needs a second provider on the same chain in the registry.
+The wrapper uses `probeIntervalSeconds: 0` **and** an explicit `chain`. Together they disable all additional RPC calls from rpc-xray. Scraping `/metrics` does not send an RPC request. This app owns its one-second polling timer, skips a tick while a request is pending, applies a 4.5-second timeout, and does not retry. The app’s block-number responses update head freshness. Comparing lag needs a second provider on the same chain in the registry.
 
 Press **Ctrl+C** to stop the app. Shutdown clears polling, aborts the pending request, closes telemetry timers, and closes the HTTP server.
 
@@ -43,7 +43,7 @@ After the first RPC response, check the HTTP status and measured response bytes 
 curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|response_bytes)_total[{]'
 ```
 
-With the [full monitoring stack](../../README.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+With the [full monitoring stack](../../docs/dashboards.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
 
 ## Scrape with Prometheus
 
@@ -107,3 +107,5 @@ npm test
 ```
 
 This exercises the package exports used by npm consumers. It leaves the example's registry dependency unchanged and does not publish anything. Create `.env` and use `npm start` as described above to run the app. CI uses the same packed-package route on Node 20, 22 and 24.
+
+See [Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) for the shared outcome rules.
