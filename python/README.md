@@ -2,7 +2,7 @@
 
 Prometheus metrics for HTTPX sync and async clients, requests, and web3.py's synchronous HTTPProvider. Python 3.10 or newer.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring
 

@@ -42,6 +42,6 @@ python3 alerts/tests/test_history_links.py
 git diff --check
 ```
 
-Review generated changes before committing. Describe the affected integrations, test results and upgrade steps in your pull request. See the [local packaging guide](docs/dashboards.md#development-and-release-testing) and [release instructions](RELEASING.md).
+Review generated changes before committing. Describe the affected integrations, test results and upgrade steps in your pull request. See the [local packaging guide](docs/guide.md#development-and-release-testing) and [release instructions](RELEASING.md).
 
 Regenerate both hero files with `python3 assets/build_hero.py --chrome /path/to/chrome`. Without `--chrome` the script writes only the SVG.

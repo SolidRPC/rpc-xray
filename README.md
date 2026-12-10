@@ -4,9 +4,9 @@
 
 Wrap your existing HTTP client and expose `/metrics`. rpc-xray records traffic, latency, HTTP status codes and JSON-RPC outcomes, including errors inside HTTP 200. JavaScript, Python, Go and Rust share the same Prometheus metrics, Grafana dashboards and incident rules.
 
-## 60-second quickstart
+## Try the demo
 
-Try both dashboards with simulated RPC traffic. You need Git, Node.js 20 or later, npm and Docker Compose. The first image download can take longer. No RPC key or Slack webhook is needed.
+Try both dashboards with simulated RPC traffic. You need Git, Node.js 20 or later, npm and Docker Compose. No RPC key or Slack webhook is needed.
 
 ```sh
 git clone https://github.com/SolidRPC/rpc-xray.git
@@ -21,7 +21,7 @@ Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Pr
 <a id="start-the-monitoring-stack"></a>
 <a id="add-it-with-a-coding-agent"></a>
 
-For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/dashboards.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/dashboards.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/dashboards.md#start-the-monitoring-stack).
+For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/guide.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/guide.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/guide.md#start-the-monitoring-stack).
 
 <a id="configuration"></a>
 <details>
@@ -78,7 +78,7 @@ Prometheus evaluates each network and provider separately.
 - Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
 - With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
-A separate warning reports missing SDK metrics. See the [dashboard guide](docs/dashboards.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/dashboards.md#a-503-incident-from-firing-to-recovery).
+A separate warning reports missing SDK metrics. See the [dashboard guide](docs/guide.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/guide.md#a-503-incident-from-firing-to-recovery).
 
 ## Who maintains this
 
@@ -95,10 +95,10 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go/README.md), [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust/README.md), [Alloy](https://github.com/SolidRPC/rpc-xray/tree/main/examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 <a id="development-and-release-testing"></a>
 

@@ -1,17 +1,12 @@
 # Integration and dashboard guide
 
-[Quickstart](../README.md) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
+[Try the demo](../README.md#try-the-demo) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
 
 ## Language SDKs
 
 All four SDKs use the same metric names, labels, histogram buckets, and error classifications. They share the dashboards and alert rules.
 
-| Language | Supported integration | Package | Complete example |
-|---|---|---|---|
-| [JavaScript / TypeScript](../js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node/README.md) |
-| [Python](../python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python/README.md) |
-| [Go](../go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go/README.md), [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum/README.md) |
-| [Rust](../rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust/README.md), [Alloy](https://github.com/SolidRPC/rpc-xray/tree/main/examples/alloy/README.md) |
+See the [SDKs, packages and examples](../README.md#sdk-guides-and-specification).
 
 For a registry install, use the [current examples](https://github.com/SolidRPC/rpc-xray/tree/main/examples). Source tags can predate the example lockfile update. Check `rpc_xray_info` on your app’s `/metrics` endpoint for the installed version. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
 
@@ -167,20 +162,7 @@ Import both dashboards and keep their UIDs so the links between them work. If yo
 
 ## Incidents
 
-An incident is something a person would have been paged for. Defaults, per chain and provider:
-
-| Incident | Opens when |
-|---|---|
-| Stale | No new block for 3 minutes |
-| Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
-| Failing requests | More than 5% of classified requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
-| JSON-RPC errors | More than 5% of classified requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
-| Slow | p95 latency above 1 second for 3 minutes |
-
-- Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
-- A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
-- Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
-- With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
+See the [incident thresholds and traffic requirements](../README.md#incidents).
 
 ### A 503 incident, from firing to recovery
 
