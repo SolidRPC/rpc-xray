@@ -41,6 +41,9 @@ _DUPLICATE = object()
 
 def _object(pairs):
     obj = dict(pairs)
+    identifier = obj.get("id")
+    if isinstance(identifier, str) and any("\ud800" <= c <= "\udfff" for c in identifier):
+        obj["id"] = False
     if len(obj) != len(pairs):
         obj[_DUPLICATE] = True
         obj["id"] = False

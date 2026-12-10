@@ -824,5 +824,29 @@
         "outcome": "rpc_error"
       }
     ]
+  },
+  {
+    "name": "lone surrogate ID echo",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":\"\\ud800\",\"method\":\"eth_blockNumber\",\"params\":[]}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":\"\\ud800\",\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "paired surrogate ID echo",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":\"\\ud83d\\ude00\",\"method\":\"eth_blockNumber\",\"params\":[]}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":\"\\ud83d\\ude00\",\"result\":\"0x10\"}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "ok"
+      }
+    ]
   }
 ]

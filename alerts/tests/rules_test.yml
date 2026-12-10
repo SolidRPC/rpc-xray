@@ -191,15 +191,31 @@ tests:
       - series: 'up{job="unrelated",instance="other"}'
         values: '0x4'
     promql_expr_test:
-      - expr: 'sum by (instance) (ALERTS{alertname="RpcXrayMetricsMissing",alertstate="firing"})'
+      - expr: 'sum by (job, instance) (ALERTS{alertname="RpcXrayMetricsMissing",alertstate="firing"})'
         eval_time: 90s
         exp_samples:
-          - labels: '{instance="failed"}'
+          - labels: '{job="rpc-xray",instance="failed"}'
             value: 1
-          - labels: '{instance="removed"}'
+          - labels: '{job="custom"}'
             value: 1
-          - labels: '{instance="empty"}'
+          - labels: '{job="rpc-xray-plain-go",instance="empty"}'
             value: 1
       - expr: 'ALERTS{alertname="RpcXrayMetricsMissing"}'
         eval_time: 2m
         exp_samples: []
+
+  - name: healthy replacement pod keeps the job reporting
+    interval: 30s
+    input_series:
+      - series: 'up{job="rpc-xray",instance="10.0.0.1:9464"}'
+        values: '1 stale _ _ _'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="10.0.0.1:9464"}'
+        values: '1 stale _ _ _'
+      - series: 'up{job="rpc-xray",instance="10.0.0.2:9464"}'
+        values: '_ 1x3'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="10.0.0.2:9464"}'
+        values: '_ 1x3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RpcXrayMetricsMissing
+        exp_alerts: []

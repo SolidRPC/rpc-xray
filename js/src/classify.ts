@@ -74,6 +74,8 @@ export function parseWire(body: string): unknown {
       field = key;
       if (keys.has(key)) item.id = false;
       keys.add(key);
+      if (key === "id" && typeof item.id === "string" && /[\uD800-\uDFFF]/u.test(item.id))
+        item.id = false;
       if (key === "id" && typeof item.id === "number") {
         number.lastIndex = separator.lastIndex;
         const raw = number.exec(body)?.[0];

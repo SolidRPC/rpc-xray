@@ -34,7 +34,7 @@ receivers:
       - api_url_file: /tmp/slack_url
         send_resolved: true
         color: '{{ if eq .Status "firing" }}warning{{ else }}#808080{{ end }}'
-        title: '{{ if eq .Status "firing" }}{{ .CommonAnnotations.summary }}{{ else }}Monitoring alert cleared for {{ .CommonLabels.job }} / {{ .CommonLabels.instance }}{{ end }}'
+        title: '{{ if eq .Status "firing" }}{{ .CommonAnnotations.summary }}{{ else }}Monitoring alert cleared for {{ .CommonLabels.job }}{{ with .CommonLabels.instance }} / {{ . }}{{ end }}{{ end }}'
         text: '{{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Check the target and recent RPC samples to confirm coverage.{{ end }}'
         footer: rpc-xray
   - name: rpc-xray-offer
