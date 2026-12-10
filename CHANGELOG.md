@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 The Python, Go and Rust HTTP adapters now schedule head probes by default. This changes request volume. All four SDKs use a 15-second interval and cap it at 60 seconds. [Configuration and opt-out](spec/README.md#head-probe). Grafana identifies missing head observations. Peer lag requires two observed providers. A gap longer than 120 seconds resets the stale timer.
 

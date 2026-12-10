@@ -25,7 +25,7 @@ Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 6
 | Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
 | Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
 
-For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery. Their published 0.2.3 adapters are passive.
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
 
 With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
 

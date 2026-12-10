@@ -18,7 +18,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 
 ## Install
 
-These examples use 0.3.0. If npm does not have this version yet, use the local package instructions below. Both versions use a 15-second default interval. Version 0.3.0 skips redundant probes.
+Version 0.3.0 checks the head every 15 seconds by default and skips redundant probes.
 
 ```bash
 npm install @solidrpc/rpc-xray@0.3.0
