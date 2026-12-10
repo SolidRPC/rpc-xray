@@ -6,7 +6,7 @@ A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM 
 
 Node.js 20 or newer. No runtime dependencies.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 ## Monitoring
 
@@ -24,7 +24,7 @@ These examples use 0.3.0. If npm does not have this version yet, use the local p
 npm install @solidrpc/rpc-xray@0.3.0
 ```
 
-To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#development-and-release-testing). They build a local npm tarball without changing the application's package import.
+To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#development-and-release-testing). They build a local npm tarball without changing the application's package import.
 
 For a runnable app without a framework, use the [complete plain Node.js example](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). It includes `/metrics`, a matching Prometheus config, a local mock test and graceful shutdown.
 
@@ -140,7 +140,7 @@ Options other than `chain` apply to the entire registry, so configure them consi
 
 ## Add it with a coding agent
 
-Use the [integration prompt](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#add-it-with-a-coding-agent). It covers package availability, request overhead, registry ownership and scrape verification.
+Use the [integration prompt](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#add-it-with-a-coding-agent). It covers package availability, request overhead, registry ownership and scrape verification.
 
 ## License
 
