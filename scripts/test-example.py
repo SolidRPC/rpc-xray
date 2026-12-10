@@ -110,6 +110,9 @@ try:
         wait_for(lambda: 'outcome="caller_error"' in get(port, "/metrics")[1])
         wait_for(lambda: json.loads(get(port, "/")[1])["status"] == "ok")
         headers, metrics = get(port, "/metrics")
+        expected = os.environ.get("RPC_XRAY_EXPECT_VERSION")
+        if expected:
+            assert re.search(r'^rpc_xray_info[{][^}]*version="' + re.escape(expected) + r'"[^}]*[}] 1(?:\.0)?$', metrics, re.M), f"Expected SDK {expected}"
         assert headers["Content-Type"].startswith("text/plain; version=0.0.4")
         assert re.search(r'^rpc_xray_http_responses_total[{][^}]*status_code="200"[^}]*[}] [1-9]', metrics, re.M)
         assert re.search(r"^rpc_xray_response_bytes_total[{][^}]*[}] [1-9]", metrics, re.M)

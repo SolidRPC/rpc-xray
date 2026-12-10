@@ -47,6 +47,10 @@ test("plain Node serves metrics without extra RPCs and shuts down polling", asyn
     metrics,
     /^rpc_xray_http_responses_total[{][^}]*status_code="200"[^}]*[}] 1/m,
   );
+  if (process.env.RPC_XRAY_EXPECT_VERSION) {
+    const installed = /^rpc_xray_info\{[^}]*version="([^"]+)"/m.exec(metrics)?.[1];
+    assert.equal(installed, process.env.RPC_XRAY_EXPECT_VERSION);
+  }
   assert.match(metrics, /^rpc_xray_response_bytes_total[{][^}]*[}] [1-9]/m);
   assert.doesNotMatch(
     metrics,

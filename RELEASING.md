@@ -91,4 +91,6 @@ Update the relevant package version, lockfile, SDK docs, and examples together. 
 
 ### Update examples after publication
 
+Keep the package tag immutable. Link the release notes to the exact post-publication examples commit after the published workflow passes. For example, [0.2.3 examples](https://github.com/SolidRPC/rpc-xray/tree/5a48c498d16c1dde3d762975e4613d47b0c8dac8/examples) include the registry checksums that became available after tagging. The published workflow checks the version exported by every running example against the SDK version in the checkout.
+
 Once the registries serve the release, update the public pins and lockfiles for the example apps. For Go, run `GOWORK=off go get github.com/SolidRPC/rpc-xray/go@vX.Y.Z` in both `examples/plain-go` and `examples/go-ethereum`. Verify the examples against the published packages with the **Published SDK examples** workflow.

@@ -40,6 +40,8 @@ export function parseWire(body: string): unknown {
   const items = Array.isArray(payload) ? payload : [payload];
   const level = batch ? 2 : 1;
   const keys = new Set<string>();
+  const nestedKeys = new Set<string>();
+  let field = "";
   let depth = 0,
     index = 0;
   const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"|[{}\[\],]/g;
@@ -48,17 +50,32 @@ export function parseWire(body: string): unknown {
   for (let match; (match = tokens.exec(body));) {
     const token = match[0];
     if (token === "{" || token === "[") {
-      if (++depth === level) keys.clear();
+      if (++depth === level) {
+        keys.clear();
+        field = "";
+      }
+      if (depth === level + 1) nestedKeys.clear();
     } else if (token === "}" || token === "]") depth--;
     else if (token === ",") {
       if (batch && depth === 1) index++;
-    } else if (depth === level) {
+    } else if (
+      depth === level ||
+      (depth === level + 1 && (field === "result" || field === "error"))
+    ) {
       const item = items[index];
       separator.lastIndex = tokens.lastIndex;
       if (!isRecord(item) || !separator.test(body)) continue;
       const key = JSON.parse(token) as string;
+      if (depth !== level) {
+        if (nestedKeys.has(key)) item.id = false;
+        nestedKeys.add(key);
+        continue;
+      }
+      field = key;
       if (keys.has(key)) item.id = false;
       keys.add(key);
+      if (key === "id" && typeof item.id === "string" && /[\uD800-\uDFFF]/u.test(item.id))
+        item.id = false;
       if (key === "id" && typeof item.id === "number") {
         number.lastIndex = separator.lastIndex;
         const raw = number.exec(body)?.[0];

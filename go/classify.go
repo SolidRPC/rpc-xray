@@ -84,7 +84,7 @@ func idKey(value any) string {
 	return sign + significand + "e" + exponent.String()
 }
 
-func decodeEnvelope(decoder *json.Decoder) (any, bool) {
+func decodeEnvelope(decoder *json.Decoder, body []byte) (any, bool) {
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, false
@@ -101,31 +101,77 @@ func decodeEnvelope(decoder *json.Decoder) (any, bool) {
 		}
 		return nil, err == nil
 	}
+	object, duplicate, err := decodeObject(decoder, body, true)
+	if err != nil {
+		return nil, false
+	}
+	if duplicate {
+		object["id"] = false
+	}
+	return object, true
+}
+
+func decodeObject(decoder *json.Decoder, body []byte, envelope bool) (map[string]any, bool, error) {
 	object := make(map[string]any)
 	duplicate := false
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
-			return nil, false
+			return nil, false, err
 		}
-		name, ok := key.(string)
-		if !ok {
-			return nil, false
-		}
+		name := key.(string)
 		if _, exists := object[name]; exists {
 			duplicate = true
 		}
+		start := decoder.InputOffset()
+		if envelope && (name == "result" || name == "error") && bytes.HasPrefix(bytes.TrimLeft(body[start:], " \t\n\r:"), []byte("{")) {
+			if _, err := decoder.Token(); err != nil {
+				return nil, false, err
+			}
+			value, repeated, err := decodeObject(decoder, body, false)
+			if err != nil {
+				return nil, false, err
+			}
+			duplicate = duplicate || repeated
+			object[name] = value
+			continue
+		}
 		var value any
-		if decoder.Decode(&value) != nil {
-			return nil, false
+		if err := decoder.Decode(&value); err != nil {
+			return nil, false, err
+		}
+		if envelope && name == "id" && !validIDUnicode(body[start:decoder.InputOffset()]) {
+			value = false
 		}
 		object[name] = value
 	}
-	if duplicate {
-		object["id"] = false
+	_, err := decoder.Token()
+	return object, duplicate, err
+}
+
+func validIDUnicode(raw []byte) bool {
+	pendingHigh := false
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' || i+1 >= len(raw) || raw[i+1] != 'u' {
+			if pendingHigh {
+				return false
+			}
+			if raw[i] == '\\' {
+				i++
+			}
+			continue
+		}
+		if i+6 > len(raw) {
+			return false
+		}
+		unit, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+		if err != nil || pendingHigh != (unit >= 0xdc00 && unit <= 0xdfff) {
+			return false
+		}
+		pendingHigh = unit >= 0xd800 && unit <= 0xdbff
+		i += 5
 	}
-	_, err = decoder.Token()
-	return object, err == nil
+	return !pendingHigh
 }
 
 func decodeJSON(body []byte) (any, bool) {
@@ -136,14 +182,14 @@ func decodeJSON(body []byte) (any, bool) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	if body[0] != '[' {
-		return decodeEnvelope(decoder)
+		return decodeEnvelope(decoder, body)
 	}
 	if _, err := decoder.Token(); err != nil {
 		return nil, false
 	}
 	var items []any
 	for decoder.More() {
-		item, ok := decodeEnvelope(decoder)
+		item, ok := decodeEnvelope(decoder, body)
 		if !ok {
 			return nil, false
 		}

@@ -14,6 +14,17 @@ def title_link(config):
     return re.search(r"(?m)^ +title_link: '(.+)'$", config.read_text())[1]
 
 
+stack = (root / "stack/alertmanager.yml").read_text()
+standalone = (root / "alerts/alertmanager.yml").read_text()
+def incident_fields(config):
+    receiver = config.split("  - name: rpc-xray-slack", 1)[1].split("  - name:", 1)[0]
+    fields = [re.search(rf"(?m)^ +{name}: '(.+)'$", receiver)[1] for name in ("color", "title")]
+    fields.append(" ".join(receiver.split("text: >-", 1)[1].split("footer:", 1)[0].split()))
+    return fields
+
+
+fields = incident_fields(stack)
+assert fields == incident_fields(standalone)
 link = title_link(root / "stack/alertmanager.yml")
 assert link.replace(
     '{{ template "xray.grafana" . }}', "http://localhost:3000"
@@ -25,10 +36,11 @@ with tempfile.TemporaryDirectory() as directory:
         '{{ define "xray.grafana" }}https://monitor.example/grafana{{ end }}'
     )
     for status, end in [("firing", "now"), ("resolved", "1735690920000")]:
-        labels = {"chain": "base", "provider": "rpc.example:8545"}
+        labels = {"alertname": "RpcXrayHttpErrors", "chain": "base", "provider": "rpc.example:8545"}
         data = {
             "status": status,
             "commonLabels": labels,
+            "commonAnnotations": {"summary": "HTTP errors", "description": "Check traffic", "incident": "Failing requests"},
             "alerts": [
                 {
                     "startsAt": "2025-01-01T00:10:00Z",
@@ -52,11 +64,19 @@ with tempfile.TemporaryDirectory() as directory:
                 "render",
                 "--template.glob=/test/base.tmpl",
                 "--template.data=/test/data.json",
-                "--template.text=" + link,
+                "--template.text=" + "\n".join([link, *fields]),
             ],
             text=True,
         ).strip()
-        url = urlsplit(rendered)
+        target, color, title, text = rendered.splitlines()
+        if status == "resolved":
+            assert color == "#808080"
+            assert title == "Alert cleared · Failing requests on base, rpc.example:8545"
+            assert "Fired for 10m0s" in text and "Missing traffic or metrics" in text
+        else:
+            assert color == "danger" and title == "RPC incident: HTTP errors"
+            assert text == "Check traffic"
+        url = urlsplit(target)
         assert url.scheme == "https" and url.netloc == "monitor.example", rendered
         assert (
             url.path == f"/grafana/d/{dashboard['uid']}/errors-and-incidents"

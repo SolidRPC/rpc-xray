@@ -100,7 +100,7 @@ tests:
               provider: a.example
             exp_annotations:
               incident: "Failing requests"
-              summary: "ethereum: 10% of classified requests to a.example failed"
+              summary: "ethereum: 10% of classified requests to a.example hit HTTP errors, rate limits, timeouts or connection failures"
               description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
       - eval_time: 6m
         alertname: RpcXrayRpcErrors
@@ -143,7 +143,11 @@ tests:
       - series: 'rpc_xray_requests_total{chain="bsc", provider="a.example", method="eth_call", outcome="ok"}'
         values: "0+100x20"
       - series: 'rpc_xray_request_duration_seconds_bucket{chain="bsc", provider="a.example", method="eth_call", le="1"}'
-        values: "0+80x20"
+        values: "0x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{chain="bsc", provider="a.example", method="eth_call", le="1.25"}'
+        values: "0x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{chain="bsc", provider="a.example", method="eth_call", le="1.5"}'
+        values: "0+100x20"
       - series: 'rpc_xray_request_duration_seconds_bucket{chain="bsc", provider="a.example", method="eth_call", le="2.5"}'
         values: "0+100x20"
       - series: 'rpc_xray_request_duration_seconds_bucket{chain="bsc", provider="a.example", method="eth_call", le="+Inf"}'
@@ -162,5 +166,56 @@ tests:
               provider: a.example
             exp_annotations:
               incident: "Slow answers"
-              summary: "bsc: estimated p95 latency on a.example is 2.125s"
+              summary: "bsc: estimated p95 latency on a.example is 1.488s"
               description: "Estimated p95 latency has stayed above 1 second for 3 minutes. Check the latency chart and request volume."
+
+  - name: warn on failed scrapes, removed targets and missing SDK metrics while idle exporters stay healthy
+    interval: 30s
+    input_series:
+      - series: 'up{job="rpc-xray",instance="failed"}'
+        values: '1 0 0 0 1'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="failed"}'
+        values: '1 stale _ _ 1'
+      - series: 'up{job="custom",instance="removed"}'
+        values: '1 stale _ _ 1'
+      - series: 'rpc_xray_info{job="custom",instance="removed"}'
+        values: '1 stale _ _ 1'
+      - series: 'up{job="rpc-xray-plain-go",instance="empty"}'
+        values: '1x4'
+      - series: 'rpc_xray_info{job="rpc-xray-plain-go",instance="empty"}'
+        values: '_ _ _ _ 1'
+      - series: 'up{job="rpc-xray",instance="idle"}'
+        values: '1x4'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="idle"}'
+        values: '1x4'
+      - series: 'up{job="unrelated",instance="other"}'
+        values: '0x4'
+    promql_expr_test:
+      - expr: 'sum by (job, instance) (ALERTS{alertname="RpcXrayMetricsMissing",alertstate="firing"})'
+        eval_time: 90s
+        exp_samples:
+          - labels: '{job="rpc-xray",instance="failed"}'
+            value: 1
+          - labels: '{job="custom"}'
+            value: 1
+          - labels: '{job="rpc-xray-plain-go",instance="empty"}'
+            value: 1
+      - expr: 'ALERTS{alertname="RpcXrayMetricsMissing"}'
+        eval_time: 2m
+        exp_samples: []
+
+  - name: healthy replacement pod keeps the job reporting
+    interval: 30s
+    input_series:
+      - series: 'up{job="rpc-xray",instance="10.0.0.1:9464"}'
+        values: '1 stale _ _ _'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="10.0.0.1:9464"}'
+        values: '1 stale _ _ _'
+      - series: 'up{job="rpc-xray",instance="10.0.0.2:9464"}'
+        values: '_ 1x3'
+      - series: 'rpc_xray_info{job="rpc-xray",instance="10.0.0.2:9464"}'
+        values: '_ 1x3'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RpcXrayMetricsMissing
+        exp_alerts: []

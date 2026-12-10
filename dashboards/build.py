@@ -1691,9 +1691,17 @@ def history_state(expr, label):
 
 
 history_firing = f'label_replace(max by (alertname) ({live_alerts}), "incident", "$1", "alertname", "(?:RpcXray)?(.+)")'
+range_end = "${__to:date:seconds}"
+end_alerts = f'ALERTS{{alertstate="firing", rpc_xray="incident", {SEL}}} @ {range_end}'
+last_interval = "scalar(clamp_min(vector($__interval_ms / 1000), 15))"
+new_at_end = (
+    f'(({end_alerts} and ({range_end} - timestamp({end_alerts}) < 90)) unless {live_alerts}) '
+    f'and on () (vector(time()) > {range_end} - {last_interval})'
+)
+end_marker = f'label_replace(max by (alertname) ({new_at_end}), "incident", "Firing at range end · $1", "alertname", "(?:RpcXray)?(.+)")'
 timeline = " or on () ".join(
     [
-        history_firing,
+        f"({history_firing} or {end_marker})",
         history_state(f"0 * {monitored}", "Quiet"),
         history_state(f"2 + 0 * {signal}", "Awaiting rules"),
         history_state("vector(3)", "No samples"),
@@ -1705,7 +1713,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Select a chain and provider to isolate its history. Quiet requires both request samples and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+        "description": "Each row shows when a rule fired on any selected provider. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Quiet requires both request samples and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {

@@ -6,6 +6,10 @@ route:
   repeat_interval: 4h
   routes:
     - matchers:
+        - rpc_xray="monitoring"
+      receiver: rpc-xray-monitoring
+      group_by: [alertname, job, instance]
+    - matchers:
         - rpc_xray="offer"
       receiver: rpc-xray-offer
       group_wait: 30s
@@ -16,12 +20,20 @@ receivers:
     slack_configs:
       - api_url_file: /etc/alertmanager/slack_url
         send_resolved: true
-        color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
-        title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Resolved: {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
+        color: '{{ if eq .Status "firing" }}danger{{ else }}#808080{{ end }}'
+        title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Alert cleared · {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
         title_link: 'http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel=13&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}{{ with index .Alerts 0 }}&from={{ (.StartsAt.Add -600000000000).UnixMilli }}&to={{ if eq $.Status "resolved" }}{{ (.EndsAt.Add 120000000000).UnixMilli }}{{ else }}now{{ end }}{{ end }}'
         text: >-
           {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Fired for
-          {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}.{{ end }}
+          {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}. Check recent successful calls and scrape health before assuming recovery. Missing traffic or metrics can also clear this alert.{{ end }}
+        footer: rpc-xray
+  - name: rpc-xray-monitoring
+    slack_configs:
+      - api_url_file: /etc/alertmanager/slack_url
+        send_resolved: true
+        color: '{{ if eq .Status "firing" }}warning{{ else }}#808080{{ end }}'
+        title: '{{ if eq .Status "firing" }}{{ .CommonAnnotations.summary }}{{ else }}Monitoring alert cleared for {{ .CommonLabels.job }}{{ with .CommonLabels.instance }} / {{ . }}{{ end }}{{ end }}'
+        text: '{{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Check the target and recent RPC samples to confirm coverage.{{ end }}'
         footer: rpc-xray
   - name: rpc-xray-offer
     slack_configs:

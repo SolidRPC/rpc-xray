@@ -59,11 +59,7 @@ impl Xray {
 }
 
 pub(crate) fn inspect_body(response: &reqwest::Response, cap: usize) -> bool {
-    response
-        .headers()
-        .get(reqwest::header::CONTENT_ENCODING)
-        .is_none_or(|v| v == "identity")
-        && response.content_length().is_none_or(|n| n <= cap as u64)
+    decoded(response.headers()) && response.content_length().is_none_or(|n| n <= cap as u64)
 }
 
 fn failure_kind(error: &reqwest::Error) -> &'static str {
@@ -130,5 +126,33 @@ impl Response {
 impl Drop for Response {
     fn drop(&mut self) {
         self.finish(None, None);
+    }
+}
+
+fn decoded(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get_all(reqwest::header::CONTENT_ENCODING)
+        .iter()
+        .all(|value| {
+            value.to_str().is_ok_and(|text| {
+                text.split(',')
+                    .all(|coding| coding.trim().eq_ignore_ascii_case("identity"))
+            })
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::{HeaderMap, CONTENT_ENCODING};
+
+    #[test]
+    fn checks_every_encoding_field() {
+        let mut headers = HeaderMap::new();
+        assert!(decoded(&headers));
+        headers.append(CONTENT_ENCODING, "Identity, identity".parse().unwrap());
+        assert!(decoded(&headers));
+        headers.append(CONTENT_ENCODING, "gzip".parse().unwrap());
+        assert!(!decoded(&headers));
     }
 }

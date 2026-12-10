@@ -422,3 +422,32 @@ func TestMalformedUTF8CannotMatchReplacementID(t *testing.T) {
 		t.Fatal("valid replacement character must still match")
 	}
 }
+
+func TestEscapedSurrogateIDs(t *testing.T) {
+	for _, tc := range []struct{ sent, received, want string }{
+		{"�", `\ud800`, "rpc_error"},
+		{`\udfff`, "�", "rpc_error"},
+		{`\ud800`, `\ud801`, "rpc_error"},
+		{`\ud800`, `\ud800`, "rpc_error"},
+		{"�", `\ufffd`, "ok"},
+		{"🚀", `\ud83d\ude80`, "ok"},
+		{`\\ud800`, `\\ud800`, "ok"},
+	} {
+		req := `{"method":"eth_blockNumber","id":"` + tc.sent + `"}`
+		res := `{"jsonrpc":"2.0","id":"` + tc.received + `","result":"0x10"}`
+		for _, batch := range []bool{false, true} {
+			if batch {
+				req = "[" + req + "]"
+				res = "[" + res + "]"
+			}
+			request := parseRequest([]byte(req))
+			got := classify(request, 200, []byte(res), "")
+			if len(got) != 1 || got[0].Outcome != tc.want {
+				t.Errorf("%s %s: %v", req, res, got)
+			}
+			if _, ok := headFrom(request, []byte(res)); ok != (tc.want == "ok") {
+				t.Errorf("unexpected head for %s %s", req, res)
+			}
+		}
+	}
+}

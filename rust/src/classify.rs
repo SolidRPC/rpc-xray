@@ -173,7 +173,9 @@ fn wire_id(raw: &serde_json::value::RawValue) -> Value {
     }
 }
 
-struct Envelope;
+struct Envelope {
+    nested: bool,
+}
 
 impl<'de> serde::de::Visitor<'de> for Envelope {
     type Value = Value;
@@ -186,12 +188,25 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
         let mut object = serde_json::Map::new();
         let mut duplicate = false;
         while let Some(key) = fields.next_key::<String>()? {
-            let value = if key == "id" {
+            let value = if !self.nested && key == "id" {
                 wire_id(fields.next_value::<&serde_json::value::RawValue>()?)
+            } else if !self.nested && matches!(key.as_str(), "result" | "error") {
+                use serde::Deserializer;
+                let raw = fields.next_value::<&serde_json::value::RawValue>()?.get();
+                let mut decoder = serde_json::Deserializer::from_str(raw);
+                let parsed = if raw.starts_with('{') {
+                    decoder.deserialize_map(Envelope { nested: true })
+                } else {
+                    serde_json::from_str(raw)
+                };
+                parsed.map_err(serde::de::Error::custom)?
             } else {
                 fields.next_value()?
             };
             duplicate |= object.insert(key, value).is_some();
+        }
+        if duplicate && self.nested {
+            return Err(serde::de::Error::custom("ambiguous response fields"));
         }
         if duplicate {
             object.insert("id".into(), Value::Bool(false));
@@ -203,7 +218,7 @@ impl<'de> serde::de::Visitor<'de> for Envelope {
 fn envelope(body: &[u8]) -> Option<Value> {
     use serde::Deserializer;
     let mut decoder = serde_json::Deserializer::from_slice(body);
-    let value = decoder.deserialize_map(Envelope).ok()?;
+    let value = decoder.deserialize_map(Envelope { nested: false }).ok()?;
     decoder.end().ok()?;
     Some(value)
 }
@@ -307,6 +322,20 @@ pub(crate) fn head_from(request: &Request, body: &[u8]) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ambiguous_nested_fields() {
+        let request =
+            parse_request(br#"{"id":1,"method":"eth_getBlockByNumber","params":["latest",false]}"#)
+                .unwrap();
+        for body in [
+            br#"{"jsonrpc":"2.0","id":1,"result":{"number":"0x1","numb\u0065r":"0x64"}}"#.as_slice(),
+            br#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"code":-32602,"message":"invalid params"}}"#.as_slice(),
+        ] {
+            assert_eq!(classify(&request, 200, Some(body), None)[0].outcome, "rpc_error");
+            assert_eq!(head_from(&request, body), None);
+        }
+    }
+
     #[test]
     fn passive_latest_block_batch() {
         let request = parse_request(br#"[{"method":"eth_getBlockByNumber","params":["latest",false],"id":1},{"method":"eth_getBlockByNumber","params":["safe",false],"id":2},{"method":"eth_getBlockByNumber","params":["latest",false],"id":3}]"#).unwrap();
