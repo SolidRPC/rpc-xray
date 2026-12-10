@@ -327,7 +327,7 @@ impl Xray {
         let mut text = String::new();
         for (name, (kind, lines)) in families {
             text.push_str(&format!(
-                "# HELP {name} RPC X-Ray {name}.\n# TYPE {name} {kind}\n"
+                "# HELP {name} rpc-xray {name}.\n# TYPE {name} {kind}\n"
             ));
             for line in lines {
                 text.push_str(&line);

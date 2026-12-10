@@ -412,7 +412,7 @@ class Xray:
                     seen.add(name)
                     lines.extend(
                         [
-                            f"# HELP {name} RPC X-Ray {name.removeprefix('rpc_xray_')}.",
+                            f"# HELP {name} rpc-xray {name.removeprefix('rpc_xray_')}.",
                             f"# TYPE {name} {kind}",
                         ]
                     )
