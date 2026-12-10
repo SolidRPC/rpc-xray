@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- JavaScript snapshots probe credentials at dispatch. JavaScript discovery and head probes reject redirects. Rust probes also reject redirects and use a separate reqwest client. See the [Rust setup](rust/README.md#metrics-and-optional-probes) for custom network settings.
+- Python clients sharing a registry, endpoint and network keep one polling schedule as requests alternate between clients.
+- Across all four SDKs, a return to a previously observed height leaves the last-advance timestamp unchanged. The displayed head and peer lag still reflect the latest observation.
+- JavaScript requests beyond the 32-endpoint limit retain the supplied network under `provider="other"`.
+
 ## 0.3.0
 
 [Examples with published 0.3.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/4e3b80335f52a535dfc7d5d14afb270fb51a3658/examples)

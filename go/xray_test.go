@@ -367,8 +367,8 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 	base := labels{chain: "ethereum", provider: "rpc.example"}
 	now := time.Now()
 	past := now.Add(-time.Minute)
-	x.heads[base] = headState{block: 100, advanced: past, seen: past}
-	x.heads[labels{chain: "ethereum", provider: "peer.example"}] = headState{block: 101, advanced: now, seen: now}
+	x.heads[base] = headState{block: 100, highest: 100, advanced: past, seen: past}
+	x.heads[labels{chain: "ethereum", provider: "peer.example"}] = headState{block: 101, highest: 101, advanced: now, seen: now}
 	for _, head := range []uint64{95, 95} {
 		x.observeHead(base, head)
 		state := x.heads[base]
@@ -377,7 +377,15 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 		}
 	}
 	x.observeHead(base, 96)
-	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+	if x.heads[base].advanced != past || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+		t.Fatalf("rebound below previous high: %s", x.Metrics())
+	}
+	x.observeHead(base, 100)
+	if x.heads[base].advanced != past {
+		t.Fatal("returning to the previous high reset head age")
+	}
+	x.observeHead(base, 101)
+	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "0" {
 		t.Fatalf("recovery metrics: %s", x.Metrics())
 	}
 }

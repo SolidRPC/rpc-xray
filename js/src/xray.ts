@@ -54,9 +54,10 @@ interface Endpoint {
   chain: string | undefined;
   pending: Pending[];
   head: number | undefined;
+  highestHead?: number;
   observedAt?: number;
   lastAdvance: number | undefined;
-  headers: unknown;
+  headers: Headers | undefined;
   fetchImpl: FetchLike;
   attempts: number;
   timer: ReturnType<typeof setInterval> | undefined;
@@ -137,7 +138,6 @@ export class Xray {
   private sequence = 0;
   private readonly endpoints = new Map<string, Endpoint>();
   private readonly startedAt = Date.now();
-  private overflow: Endpoint | undefined;
   private options: Required<Omit<XrayOptions, "valuePerRequest" | "revenuePerHour" | "logger">> &
     Pick<XrayOptions, "valuePerRequest" | "revenuePerHour" | "logger"> = {
     maxBodyBytes: 1024 * 1024,
@@ -201,6 +201,7 @@ export class Xray {
           options?.body == null &&
           (options?.method ?? request.method).toUpperCase() === "POST"
         ) {
+          const headers = new Headers(options?.headers ?? request.headers);
           context = readCapped(request.clone(), this.options.maxBodyBytes)
             .then(
               (body) =>
@@ -208,7 +209,7 @@ export class Xray {
                 this.begin(
                   fetchImpl,
                   request,
-                  { ...options, headers: options?.headers ?? request.headers, body: body.text },
+                  { ...options, headers, body: body.text },
                   chain,
                   sequence,
                 ),
@@ -353,13 +354,13 @@ export class Xray {
     if (existing) {
       if (sequence > existing.sequence) {
         existing.sequence = sequence;
-        existing.headers = headers;
+        existing.headers = new Headers(headers as HeadersInit | undefined);
         existing.fetchImpl = fetchImpl;
       }
       return existing;
     }
     if (this.endpoints.size >= MAX_ENDPOINTS) {
-      this.overflow ??= {
+      return {
         sequence,
         url: "",
         provider: "other",
@@ -373,7 +374,6 @@ export class Xray {
         timer: undefined,
         busy: false,
       };
-      return this.overflow;
     }
     const endpoint: Endpoint = {
       sequence,
@@ -383,7 +383,7 @@ export class Xray {
       pending: [],
       head: undefined,
       lastAdvance: undefined,
-      headers,
+      headers: new Headers(headers as HeadersInit | undefined),
       fetchImpl,
       attempts: 0,
       timer: undefined,
@@ -420,7 +420,7 @@ export class Xray {
   }
 
   private async call(endpoint: Endpoint, method: string): Promise<unknown> {
-    const headers = new Headers((endpoint.headers ?? undefined) as HeadersInit | undefined);
+    const headers = new Headers(endpoint.headers);
     new Headers(headers).forEach((_, name) => {
       if (
         PROBE_DROPPED_HEADERS.has(name) ||
@@ -434,6 +434,7 @@ export class Xray {
       method: "POST",
       headers,
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }),
+      redirect: "error",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error("probe failed");
@@ -507,13 +508,16 @@ export class Xray {
   }
 
   private observeHead(endpoint: Endpoint, head: number): void {
+    if (!endpoint.url) return;
     const now = Date.now();
     if (
-      endpoint.head === undefined ||
+      endpoint.highestHead === undefined ||
       now - (endpoint.observedAt ?? 0) > 120_000 ||
-      head > endpoint.head
-    )
+      head > endpoint.highestHead
+    ) {
+      endpoint.highestHead = head;
       endpoint.lastAdvance = now;
+    }
     endpoint.head = head;
     endpoint.observedAt = now;
     if (endpoint.lastAdvance !== undefined && now - endpoint.lastAdvance > STALE_SECONDS * 1000)

@@ -65,7 +65,15 @@ struct Histogram {
     sum: f64,
     buckets: Vec<u64>,
 }
+struct HeadState {
+    block: u64,
+    highest: u64,
+    advanced: f64,
+    seen: f64,
+}
 struct State {
+    #[cfg(feature = "reqwest")]
+    probe_client: Option<reqwest::Client>,
     #[cfg(feature = "reqwest")]
     workers: BTreeMap<(String, String), probes::Worker>,
     #[cfg(feature = "reqwest")]
@@ -75,7 +83,7 @@ struct State {
     endpoints: BTreeMap<(String, String), Labels>,
     counters: BTreeMap<(String, Labels), f64>,
     histograms: BTreeMap<Labels, Histogram>,
-    heads: BTreeMap<Labels, (u64, f64, f64)>,
+    heads: BTreeMap<Labels, HeadState>,
     started: Instant,
     total: u64,
     failed: u64,
@@ -85,6 +93,8 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "reqwest")]
+            probe_client: None,
             #[cfg(feature = "reqwest")]
             workers: BTreeMap::new(),
             #[cfg(feature = "reqwest")]
@@ -124,15 +134,23 @@ impl State {
         }
         let now = epoch();
         match self.heads.get_mut(base) {
-            Some(state) if now - state.2 <= HEAD_FRESH_SECONDS && head <= state.0 => {
-                if now - state.1 > STALE_SECONDS {
+            Some(state) if now - state.seen <= HEAD_FRESH_SECONDS && head <= state.highest => {
+                if now - state.advanced > STALE_SECONDS {
                     self.stale_seen = true;
                 }
-                state.0 = head;
-                state.2 = now;
+                state.block = head;
+                state.seen = now;
             }
             _ => {
-                self.heads.insert(base.clone(), (head, now, now));
+                self.heads.insert(
+                    base.clone(),
+                    HeadState {
+                        block: head,
+                        highest: head,
+                        advanced: now,
+                        seen: now,
+                    },
+                );
             }
         }
     }
@@ -290,35 +308,35 @@ impl Xray {
         let fresh: Vec<_> = state
             .heads
             .iter()
-            .filter(|(_, (_, _, seen))| now - seen <= HEAD_FRESH_SECONDS)
+            .filter(|(_, h)| now - h.seen <= HEAD_FRESH_SECONDS)
             .collect();
         let mut best: BTreeMap<&str, u64> = BTreeMap::new();
-        for (base, (head, _, _)) in &fresh {
+        for (base, h) in &fresh {
             let value = best.entry(&base[0].1).or_default();
-            *value = (*value).max(*head);
+            *value = (*value).max(h.block);
         }
-        for (base, (head, advanced, _)) in fresh {
-            sample(&mut families, "rpc_xray_head_block", "gauge", base, head);
+        for (base, h) in fresh {
+            sample(&mut families, "rpc_xray_head_block", "gauge", base, h.block);
             sample(
                 &mut families,
                 "rpc_xray_head_last_advance_timestamp_seconds",
                 "gauge",
                 base,
-                advanced,
+                h.advanced,
             );
             sample(
                 &mut families,
                 "rpc_xray_head_age_seconds",
                 "gauge",
                 base,
-                (now - advanced).max(0.0),
+                (now - h.advanced).max(0.0),
             );
             sample(
                 &mut families,
                 "rpc_xray_head_lag_blocks",
                 "gauge",
                 base,
-                best[base[0].1.as_str()] - head,
+                best[base[0].1.as_str()] - h.block,
             );
         }
         for (name, value) in [
@@ -645,6 +663,40 @@ mod metric_tests {
     }
 
     #[test]
+    fn head_age_survives_returns_to_the_previous_high() {
+        let xray = Xray::default();
+        let probe = |n| xray.record_probe("https://rpc.example", "ethereum", Some(n));
+        probe(101);
+        xray.state
+            .lock()
+            .unwrap()
+            .heads
+            .values_mut()
+            .next()
+            .unwrap()
+            .advanced = 1.0;
+        for height in [100, 101, 100, 101] {
+            probe(height);
+            let state = xray.state.lock().unwrap();
+            let head = state.heads.values().next().unwrap();
+            assert_eq!(head.block, height);
+            assert_eq!(head.advanced, 1.0);
+        }
+        probe(102);
+        assert!(
+            xray.state
+                .lock()
+                .unwrap()
+                .heads
+                .values()
+                .next()
+                .unwrap()
+                .advanced
+                > 1.0
+        );
+    }
+
+    #[test]
     fn passive_head_expires_when_app_stops_polling() {
         let xray = Xray::default();
         finish(
@@ -655,8 +707,8 @@ mod metric_tests {
             r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         for state in xray.state.lock().unwrap().heads.values_mut() {
-            state.1 -= 600.0;
-            state.2 -= 600.0;
+            state.advanced -= 600.0;
+            state.seen -= 600.0;
         }
         assert!(!xray.metrics().contains("rpc_xray_head_age_seconds"));
         finish(

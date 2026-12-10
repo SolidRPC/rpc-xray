@@ -27,6 +27,10 @@ impl Drop for Server {
     }
 }
 async fn server(status: u16, body: String, delay: Duration) -> Server {
+    serve(status, body, delay, String::new()).await
+}
+
+async fn serve(status: u16, body: String, delay: Duration, extra_headers: String) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!(
         "http://{}/private?key=fixture-secret",
@@ -60,7 +64,7 @@ async fn server(status: u16, body: String, delay: Duration) -> Server {
             }
             counter.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(delay).await;
-            let response=format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nContent-Type: application/json\r\nX-Fixture: unchanged\r\nConnection: close\r\n\r\n{body}",body.len());
+            let response=format!("HTTP/1.1 {status} Test\r\n{extra_headers}Content-Length: {}\r\nContent-Type: application/json\r\nX-Fixture: unchanged\r\nConnection: close\r\n\r\n{body}",body.len());
             let _ = stream.write_all(response.as_bytes()).await;
         }
     });
@@ -284,5 +288,49 @@ fn resumes_after_runtime_replacement_and_recent_head_expires() {
             .await
             .unwrap();
         });
+    }
+}
+
+#[tokio::test]
+async fn only_application_requests_follow_redirects() {
+    let destination = server(200, OK.into(), Duration::ZERO).await;
+    let origin = serve(
+        307,
+        String::new(),
+        Duration::ZERO,
+        format!("Location: {}\r\n", destination.url),
+    )
+    .await;
+    let options = Options {
+        probe_interval_seconds: 1,
+        ..Options::default()
+    };
+    for xray in [
+        Xray::new(options.clone()),
+        Xray::with_probe_client_builder(
+            options,
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10)),
+        )
+        .unwrap(),
+    ] {
+        let before = destination.calls.load(Ordering::SeqCst);
+        let client = reqwest::Client::new();
+        let request = client
+            .post(&origin.url)
+            .body(REQUEST.replace("eth_blockNumber", "eth_call"))
+            .build()
+            .unwrap();
+        let reply = xray.execute(&client, request, "base").await.unwrap();
+        assert_eq!(reply.bytes().await.unwrap(), OK);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !xray.metrics().contains("result=\"error\"} 1") {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        xray.close();
+        assert_eq!(destination.calls.load(Ordering::SeqCst), before + 1);
+        assert!(!xray.metrics().contains("rpc_xray_head_block{"));
     }
 }

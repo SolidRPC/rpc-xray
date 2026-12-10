@@ -19,7 +19,6 @@ const BODY: &str = r#"{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params
 type Key = (String, String);
 
 pub(crate) struct Worker {
-    client: Client,
     headers: HeaderMap,
     task: AbortHandle,
 }
@@ -30,7 +29,19 @@ impl Drop for Worker {
 }
 
 impl Xray {
-    pub(crate) fn track(&self, client: &Client, request: &Request, chain: &str) {
+    pub fn with_probe_client_builder(
+        options: crate::Options,
+        builder: reqwest::ClientBuilder,
+    ) -> Result<Self, reqwest::Error> {
+        let client = builder
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        let xray = Self::new(options);
+        xray.state.lock().unwrap().probe_client = Some(client);
+        Ok(xray)
+    }
+
+    pub(crate) fn track(&self, request: &Request, chain: &str) {
         let seconds = self.options.probe_interval_seconds.min(60);
         if seconds == 0 {
             return;
@@ -48,37 +59,43 @@ impl Xray {
             .get_mut(&key)
             .filter(|w| !w.task.is_finished())
         {
-            worker.client = client.clone();
             worker.headers = headers;
             return;
         }
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
+        let client = match &state.probe_client {
+            Some(client) => client.clone(),
+            None => {
+                let Ok(client) = Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                else {
+                    return;
+                };
+                state.probe_client = Some(client.clone());
+                client
+            }
+        };
         let task = runtime
             .spawn(poll(
                 std::sync::Arc::downgrade(&self.state),
+                client,
                 key.clone(),
                 Duration::from_secs(seconds),
             ))
             .abort_handle();
-        state.workers.insert(
-            key,
-            Worker {
-                client: client.clone(),
-                headers,
-                task,
-            },
-        );
+        state.workers.insert(key, Worker { headers, task });
     }
 }
 
-async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
+async fn poll(state: Weak<Mutex<State>>, client: Client, key: Key, period: Duration) {
     let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         timer.tick().await;
-        let (client, headers) = {
+        let headers = {
             let Some(shared) = state.upgrade() else {
                 return;
             };
@@ -92,9 +109,9 @@ async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
             {
                 continue;
             }
-            (worker.client.clone(), worker.headers.clone())
+            worker.headers.clone()
         };
-        let head = read(client, &key.0, headers).await;
+        let head = read(&client, &key.0, headers).await;
         let Some(shared) = state.upgrade() else {
             return;
         };
@@ -125,7 +142,7 @@ fn probe_headers(source: &HeaderMap) -> HeaderMap {
     headers
 }
 
-async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> {
+async fn read(client: &Client, url: &str, mut headers: HeaderMap) -> Option<u64> {
     for name in [
         CONTENT_LENGTH,
         CONTENT_ENCODING,

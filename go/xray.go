@@ -47,6 +47,7 @@ type histogram struct {
 }
 type headState struct {
 	block    uint64
+	highest  uint64
 	advanced time.Time
 	seen     time.Time
 }
@@ -88,8 +89,8 @@ func (x *Xray) observeHead(base labels, head uint64) {
 	}
 	now := time.Now()
 	previous, exists := x.heads[base]
-	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.block {
-		x.heads[base] = headState{head, now, now}
+	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.highest {
+		x.heads[base] = headState{block: head, highest: head, advanced: now, seen: now}
 		return
 	}
 	if now.Sub(previous.advanced).Seconds() > staleSeconds {
