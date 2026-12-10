@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+[Examples with published 0.3.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/4e3b80335f52a535dfc7d5d14afb270fb51a3658/examples)
+
 The Python, Go and Rust HTTP adapters now schedule head probes by default. This changes request volume. All four SDKs use a 15-second interval and cap it at 60 seconds. [Configuration and opt-out](spec/README.md#head-probe). Grafana identifies missing head observations. Peer lag requires two observed providers. A gap longer than 120 seconds resets the stale timer.
 
 **Upgrade all SDKs that feed the same latency histogram together.** Mixed bucket sets can give incorrect p95 values. Each histogram gains five series at 1.1, 1.25, 1.5, 1.75 and 2 seconds. Refresh the Prometheus rules, Alertmanager configuration and both Grafana dashboards together.
