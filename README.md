@@ -16,12 +16,12 @@ All four SDKs use the same metric names, labels, histogram buckets, and error cl
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go/README.md), [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust/README.md), [Alloy](https://github.com/SolidRPC/rpc-xray/tree/main/examples/alloy/README.md) |
 
-Choose your language and run its example. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
+For a registry install, use the [current examples](https://github.com/SolidRPC/rpc-xray/tree/main/examples). Source tags can predate the example lockfile update. Check `rpc_xray_info` on your app’s `/metrics` endpoint for the installed version. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
 
 The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
 
@@ -146,7 +146,9 @@ Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident 
 
 **Slack incident links**
 
-Slack incident notifications include a recovery message with the duration. Click the message title to see **Incident history** for that network and provider. The link starts ten minutes before the alert and ends at the current time while firing or two minutes after resolution. Grafana needs access to the original Prometheus history.
+**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or two minutes after resolution. Grafana needs access to the original Prometheus history.
+
+**Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also remembers exporters observed under any job name for 24 hours, including removed targets. For custom jobs that have never reported, extend the job matcher in the rule. Silence deliberately retired instances during that window. A reachable idle exporter still exposes `rpc_xray_info`.
 
 The default link uses localhost and `GRAFANA_PORT`. For teammates, set `GRAFANA_EXTERNAL_URL` to your shared Grafana base URL, including any path prefix. Keep anonymous local Grafana private. Recreate Alertmanager after changing the URL. `ALERTMANAGER_EXTERNAL_URL` controls Alertmanager’s own links separately. For standalone Alertmanager, replace `http://localhost:3000` in `alerts/alertmanager.yml` with your Grafana base URL before loading the configuration.
 
@@ -169,7 +171,7 @@ Import both dashboards and keep their UIDs so the links between them work. If yo
 - Your success rate on real traffic, next to where it should be.
 - Every failed request, split by kind: HTTP errors, rate limits, timeouts, and errors hidden inside HTTP 200 answers.
 - How old each provider's latest block is, and how far it lags behind your other providers.
-- A Slack message when an incident opens and another when it ends. [See a firing alert and its recovery](#a-503-incident-from-firing-to-recovery).
+- A Slack message when an incident opens and another when the rule clears. [See a firing alert and its recovery](#a-503-incident-from-firing-to-recovery).
 
 ## Incidents
 
@@ -194,13 +196,15 @@ A local Node.js app called a simulated endpoint that began returning HTTP 503. T
 
 ![Grafana shows the failure rate reaching 50%, then falling below the dashed 5% threshold shortly after 12:02 UTC.](assets/alert-threshold.png)
 
-**Firing in Slack.** At 11:58 UTC, the failure rate was 44.97%. Alertmanager sent this message to the test channel.
+**Slack notifications.** These previews use messages captured from Alertmanager during a separate local HTTP 503 test. The first names the failure category so you can distinguish it from errors inside HTTP 200.
 
-![Slack firing notification reporting that 44.97% of requests to the test endpoint failed.](assets/slack-incident.png)
+![HTTP failure alert](assets/slack-incident.png)
 
-**Resolved in Slack.** After the endpoint recovered and enough successful requests entered the three-minute window, the rule cleared at 12:02:30 UTC. The screenshot shows the earlier wording. The current template says **Fired for** and excludes the pending period.
+During this test the exporter stopped reporting while RPC failures continued. Monitoring raised a separate warning. When the incident rule ran out of samples, the closing message asked the operator to verify recovery.
 
-![Slack recovery notification for the same endpoint showing an incident duration of 4 minutes 30 seconds.](assets/slack-resolved.png)
+![Missing metrics warning](assets/slack-missing.png)
+
+![Neutral alert clearance with the firing duration](assets/slack-resolved.png)
 
 To graph this rule in your own Grafana, plot `rpc_xray:transport_error_ratio:rate3m` for the affected chain and provider. Set the unit to **Percent (0.0–1.0)** and add a threshold at `0.05`. [Prometheus alert rules](alerts/rpc-xray.rules.yml)
 
@@ -259,7 +263,7 @@ In this local simulation, all five alerts fired for one endpoint. Head age and e
 
 ![Five firing incidents, head age and estimated lag in red, and the matching threshold charts](assets/incidents-firing.png)
 
-For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
+For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The SDKs add latency boundaries at 1.1, 1.25, 1.5, 1.75 and 2 seconds. This adds five series per active histogram. Upgrade all exporters contributing to the same histogram together. Use a time range after the rollout when comparing percentiles. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](assets/incident-thresholds.png)
 

@@ -208,7 +208,10 @@ def test_probe_metrics_concurrency_and_limits():
         and s.labels["provider"] == "rpc.example"
     )
     assert lag.value == 10
-    assert len([s for s in values if s.name.endswith("duration_seconds_bucket")]) == 10
+    bounds = json.loads((ROOT / "spec/contract.json").read_text())["buckets"]
+    assert {s.labels["le"] for s in values if s.name.endswith("duration_seconds_bucket")} == {
+        *map(str, bounds), "+Inf"
+    }
     for i in range(40):
         xray.start(f"https://rpc{i}.example", "ethereum", REQUEST).finish(200, OK)
     assert len(xray._endpoints) == 32

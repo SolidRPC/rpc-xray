@@ -532,3 +532,30 @@ test("invalid UTF-8 cannot match a replacement character or advance the head", a
     telemetry.close();
   }
 });
+
+test("probes follow credential rotation and removal on the same endpoint", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 1 });
+  const seen: string[] = [];
+  const wrapped = instance.wrap(
+    async (input, init) => {
+      const request = new Request(input as RequestInfo, init as RequestInit);
+      const { method, id } = (await request.json()) as { method: string; id: number };
+      if (method === "eth_blockNumber")
+        seen.push(request.headers.get("authorization") ?? "anonymous");
+      return Response.json({ jsonrpc: "2.0", id, result: "0x10" });
+    },
+    { chain: "ethereum" },
+  );
+  try {
+    const url = "https://example.test";
+    await wrapped(url, { ...rpc("eth_call"), headers: { authorization: "first" } });
+    await until(() => seen.join(","), /first/);
+    const next = new Request(url, { ...rpc("eth_call"), headers: { authorization: "second" } });
+    await wrapped(next, { body: rpc("eth_call").body! });
+    await until(() => seen.join(","), /second/);
+    await wrapped(url, rpc("eth_call"));
+    await until(() => seen.join(","), /anonymous/);
+  } finally {
+    instance.close();
+  }
+});

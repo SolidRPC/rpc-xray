@@ -92,6 +92,22 @@ spec:
               sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})
             )
   
+    - name: rpc-xray.monitoring
+      rules:
+        - alert: RpcXrayMetricsMissing
+          expr: |
+            (
+              max by (job, instance) (up{job=~"rpc-xray(-.*)?"} * 0 + 1)
+              or max by (job, instance) (present_over_time(rpc_xray_info{job!="",instance!=""}[24h]))
+            )
+            unless on (job, instance) (rpc_xray_info == 1 and on (job, instance) up == 1)
+          for: 1m
+          labels:
+            severity: warning
+            rpc_xray: monitoring
+          annotations:
+            summary: "RPC metrics missing for {{ $labels.job }} / {{ $labels.instance }}"
+            description: "Check the Prometheus target, /metrics and rpc_xray_info. Provider health is unknown while observations are missing."
     - name: rpc-xray.incidents
       rules:
         - alert: RpcXrayStale
@@ -123,7 +139,7 @@ spec:
             rpc_xray: incident
           annotations:
             incident: "Failing requests"
-            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified requests to {{ $labels.provider }} failed"
+            summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified requests to {{ $labels.provider }} hit HTTP errors, rate limits, timeouts or connection failures"
             description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
   
         - alert: RpcXrayRpcErrors

@@ -800,5 +800,29 @@
         "outcome": "ok"
       }
     ]
+  },
+  {
+    "name": "ambiguous block number",
+    "request": "{\"method\":\"eth_getBlockByNumber\",\"id\":1,\"params\":[\"latest\",false]}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"number\":\"0x1\",\"numb\\u0065r\":\"0x64\"}}",
+    "expected": [
+      {
+        "method": "eth_getBlockByNumber",
+        "outcome": "rpc_error"
+      }
+    ]
+  },
+  {
+    "name": "ambiguous error code",
+    "request": "{\"method\":\"eth_blockNumber\",\"id\":1,\"params\":[]}",
+    "status": 200,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "rpc_error"
+      }
+    ]
   }
 ]

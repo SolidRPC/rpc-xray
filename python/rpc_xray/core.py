@@ -36,10 +36,18 @@ def _invalid_constant(_):
     raise ValueError("Invalid JSON constant")
 
 
+_DUPLICATE = object()
+
+
 def _object(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
+        obj[_DUPLICATE] = True
         obj["id"] = False
+    for field in ("result", "error"):
+        value = obj.get(field)
+        if isinstance(value, dict) and _DUPLICATE in value:
+            obj["id"] = False
     return obj
 
 

@@ -67,6 +67,8 @@ for panel in panels.values():
 def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
+        "$__interval_ms": "15000",
+        "${__to:date:seconds}": "600",
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
         "$__rate_interval_ms": "60000",
@@ -1048,5 +1050,21 @@ tests.extend(
             [check("Bodies sized", [])],
         ),
     ]
+)
+late_alert = {
+    "series": 'ALERTS{alertname="RpcXrayLagging",alertstate="firing",rpc_xray="incident",chain="ethereum",provider="west.test"}',
+    "values": "_x20 1",
+}
+at_end = check("Incident history", [('{alertname="RpcXrayLagging",incident="Lagging"}', 1)])
+last_tick = check("Incident history", [('{alertname="RpcXrayLagging",incident="Firing at range end · Lagging"}', 1)])
+last_tick["eval_time"] = "9m55s"
+earlier_tick = check("Incident history", [('{incident="No samples"}', 3)])
+earlier_tick["eval_time"] = "9m30s"
+tests.append(
+    test(
+        "a new alert appears at the right edge without changing earlier history",
+        [late_alert],
+        [earlier_tick, last_tick, at_end],
+    )
 )
 print(json.dumps({"tests": tests}))

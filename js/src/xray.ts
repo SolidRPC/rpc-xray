@@ -46,6 +46,7 @@ interface Pending {
 }
 
 interface Endpoint {
+  sequence: number;
   url: string;
   provider: string;
   chain: string | undefined;
@@ -131,6 +132,7 @@ async function readCapped(
 
 export class Xray {
   private readonly registry = new Registry();
+  private sequence = 0;
   private readonly endpoints = new Map<string, Endpoint>();
   private readonly startedAt = Date.now();
   private overflow: Endpoint | undefined;
@@ -172,6 +174,7 @@ export class Xray {
     const chain = options?.chain;
     const wrapped = (input: unknown, init?: unknown): Promise<Response> => {
       const started = nowMs();
+      const sequence = ++this.sequence;
       let context: Context | undefined | Promise<Context | undefined>;
       let abortSource: Request | RequestInit | undefined;
       try {
@@ -193,11 +196,12 @@ export class Xray {
                   request,
                   { ...options, headers: options?.headers ?? request.headers, body: body.text },
                   chain,
+                  sequence,
                 ),
             )
             .catch(() => undefined);
         } else {
-          context = this.begin(fetchImpl, input, init, chain);
+          context = this.begin(fetchImpl, input, init, chain, sequence);
         }
       } catch {
         context = undefined;
@@ -298,9 +302,10 @@ export class Xray {
     input: unknown,
     init: unknown,
     chain: string | undefined,
+    sequence = ++this.sequence,
   ): Context | undefined {
     const options = (init ?? {}) as { method?: string; body?: unknown; headers?: unknown };
-    const request = input as { url?: unknown; method?: unknown };
+    const request = input as { url?: unknown; method?: unknown; headers?: unknown };
     const isRequest = typeof input === "object" && input !== null && !(input instanceof URL);
     const method = options.method ?? (isRequest ? request.method : undefined);
     if (typeof method !== "string" || method.toUpperCase() !== "POST") return undefined;
@@ -310,7 +315,16 @@ export class Xray {
     if (!parsed) return undefined;
     const raw = isRequest ? request.url : input;
     const url = new URL(String(raw));
-    return { endpoint: this.endpoint(url, fetchImpl, options.headers, chain), request: parsed };
+    return {
+      endpoint: this.endpoint(
+        url,
+        fetchImpl,
+        options.headers ?? (isRequest ? request.headers : undefined),
+        chain,
+        sequence,
+      ),
+      request: parsed,
+    };
   }
 
   private endpoint(
@@ -318,12 +332,21 @@ export class Xray {
     fetchImpl: FetchLike,
     headers: unknown,
     chain: string | undefined,
+    sequence: number,
   ): Endpoint {
     const key = JSON.stringify([url.href, chain]);
     const existing = this.endpoints.get(key);
-    if (existing) return existing;
+    if (existing) {
+      if (sequence > existing.sequence) {
+        existing.sequence = sequence;
+        existing.headers = headers;
+        existing.fetchImpl = fetchImpl;
+      }
+      return existing;
+    }
     if (this.endpoints.size >= MAX_ENDPOINTS) {
       this.overflow ??= {
+        sequence,
         url: "",
         provider: "other",
         chain: chain ?? "unknown",
@@ -339,6 +362,7 @@ export class Xray {
       return this.overflow;
     }
     const endpoint: Endpoint = {
+      sequence,
       url: url.href,
       provider: url.host.toLowerCase(),
       chain,
@@ -447,12 +471,6 @@ export class Xray {
         result: "error",
       });
     }
-    if (
-      endpoint.lastAdvance !== undefined &&
-      Date.now() - endpoint.lastAdvance > STALE_SECONDS * 1000
-    ) {
-      this.staleSeen = true;
-    }
   }
 
   private observeHead(endpoint: Endpoint, head: number): void {
@@ -484,7 +502,7 @@ export class Xray {
     text: string | undefined,
     started: number,
   ): void {
-    if (status < 400 && this.options.probeIntervalSeconds === 0) {
+    if (status < 400) {
       const head = passiveHead(context.request, text);
       if (head !== undefined) this.observeHead(context.endpoint, head);
     }
@@ -630,7 +648,8 @@ export class Xray {
     const latest = new Map<string, Endpoint>();
     for (const endpoint of this.endpoints.values()) {
       if (endpoint.chain === undefined || endpoint.observedAt === undefined) continue;
-      if (this.options.probeIntervalSeconds === 0 && now - endpoint.observedAt > 120_000) continue;
+      if (now - endpoint.observedAt > Math.max(120_000, this.options.probeIntervalSeconds * 3000))
+        continue;
       const key = JSON.stringify([endpoint.chain, endpoint.provider]);
       if ((latest.get(key)?.observedAt ?? 0) <= endpoint.observedAt) latest.set(key, endpoint);
     }
