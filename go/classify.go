@@ -9,22 +9,19 @@ import (
 	"unicode/utf8"
 )
 
-var contract = func() struct {
-	Methods        []string
-	Chains         map[string]string
-	Buckets        []float64
-	CallerCodes    []float64
-	RatePatterns   []string
-	CallerPatterns []string
-} {
-	var value struct {
-		Methods        []string
-		Chains         map[string]string
-		Buckets        []float64
-		CallerCodes    []float64
-		RatePatterns   []string
-		CallerPatterns []string
-	}
+type sdkContract struct {
+	Methods                    []string
+	Chains                     map[string]string
+	Buckets                    []float64
+	CallerCodes                []float64
+	RatePatterns               []string
+	CallerPatterns             []string
+	ProbeDroppedHeaders        []string
+	ProbeDroppedHeaderPrefixes []string
+}
+
+var contract = func() sdkContract {
+	var value sdkContract
 	if err := json.Unmarshal([]byte(contractJSON), &value); err != nil {
 		panic(err)
 	}

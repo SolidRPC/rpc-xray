@@ -116,6 +116,6 @@ Each SDK also writes at most one log line per registry (once per process with on
 
 ## Shared sources and conformance
 
-`contract.json` is the source for chain names, method names, histogram buckets, caller codes, and error patterns. `scripts/generate-contract.py` writes the language copies. Run it after contract edits and commit the results together. CI checks that generated files match.
+`contract.json` is the source for chain names, method names, histogram buckets, caller codes, error patterns and the headers excluded from probes. Use lowercase names in `probeDroppedHeaders` and lowercase prefixes in `probeDroppedHeaderPrefixes`. Each adapter handles HTTP body framing separately. `scripts/generate-contract.py` writes the language copies. Run it after contract edits and commit the results together. CI checks that generated files match.
 
 `vectors.json` is run by all four SDKs. Each implementation also tests transport behavior, bounded capture, and metric output. Real-client tests cover web3.py and HTTPX sync/async compressed responses, Go client timeouts, and Alloy HTTP status precedence. Python CI tests the minimum HTTPX version and the latest compatible release, including the installed wheel's compression tests. The complete HTTP, go-ethereum, and Alloy examples use only local mock RPCs in CI. They verify `/metrics`, errors and recovery, pacing, credential omission, and shutdown.

@@ -1,5 +1,5 @@
 use crate::{
-    classify::{head_from, parse_request},
+    classify::{head_from, parse_request, CONTRACT},
     State, Xray,
 };
 use reqwest::{
@@ -109,27 +109,14 @@ fn probe_headers(source: &HeaderMap) -> HeaderMap {
     let mut headers = HeaderMap::new();
     for (key, value) in source {
         let name = key.as_str();
-        if matches!(
-            name,
-            "traceparent"
-                | "tracestate"
-                | "baggage"
-                | "x-request-id"
-                | "request-id"
-                | "x-correlation-id"
-                | "correlation-id"
-                | "b3"
-                | "x-amzn-trace-id"
-                | "x-cloud-trace-context"
-                | "uber-trace-id"
-                | "sentry-trace"
-                | "grpc-trace-bin"
-                | "x-ot-span-context"
-                | "idempotency-key"
-                | "x-trace-id"
-                | "x-span-id"
-        ) || name.starts_with("x-b3-")
-            || name.starts_with("x-datadog-")
+        if CONTRACT
+            .probe_dropped_headers
+            .iter()
+            .any(|header| header == name)
+            || CONTRACT
+                .probe_dropped_header_prefixes
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
         {
             continue;
         }

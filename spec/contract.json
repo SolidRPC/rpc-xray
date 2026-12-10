@@ -139,5 +139,28 @@
     "invalid params",
     "method not found",
     "does not exist/is not available"
+  ],
+  "probeDroppedHeaders": [
+    "b3",
+    "baggage",
+    "correlation-id",
+    "grpc-trace-bin",
+    "idempotency-key",
+    "request-id",
+    "sentry-trace",
+    "traceparent",
+    "tracestate",
+    "uber-trace-id",
+    "x-amzn-trace-id",
+    "x-cloud-trace-context",
+    "x-correlation-id",
+    "x-ot-span-context",
+    "x-request-id",
+    "x-span-id",
+    "x-trace-id"
+  ],
+  "probeDroppedHeaderPrefixes": [
+    "x-b3-",
+    "x-datadog-"
   ]
 }

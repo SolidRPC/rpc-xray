@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,13 +45,8 @@ func (x *Xray) track(r *http.Request, chain string, base http.RoundTripper) {
 	headers := r.Header.Clone()
 	for name := range headers {
 		lower := strings.ToLower(name)
-		switch lower {
-		case "traceparent", "tracestate", "baggage", "x-request-id", "request-id", "x-correlation-id", "correlation-id", "b3", "x-amzn-trace-id", "x-cloud-trace-context", "uber-trace-id", "sentry-trace", "grpc-trace-bin", "x-ot-span-context", "idempotency-key", "x-trace-id", "x-span-id":
+		if slices.Contains(contract.ProbeDroppedHeaders, lower) || slices.ContainsFunc(contract.ProbeDroppedHeaderPrefixes, func(prefix string) bool { return strings.HasPrefix(lower, prefix) }) {
 			delete(headers, name)
-		default:
-			if strings.HasPrefix(lower, "x-b3-") || strings.HasPrefix(lower, "x-datadog-") {
-				delete(headers, name)
-			}
 		}
 	}
 	x.probes[key] = probeTarget{base, headers}

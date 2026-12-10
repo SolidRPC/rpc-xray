@@ -1,3 +1,4 @@
+import { PROBE_DROPPED_HEADERS, PROBE_DROPPED_HEADER_PREFIXES } from "./contract.js";
 import { chainLabel } from "./chains.js";
 import {
   classifyFailure,
@@ -422,27 +423,8 @@ export class Xray {
     const headers = new Headers((endpoint.headers ?? undefined) as HeadersInit | undefined);
     new Headers(headers).forEach((_, name) => {
       if (
-        [
-          "traceparent",
-          "tracestate",
-          "baggage",
-          "x-request-id",
-          "request-id",
-          "x-correlation-id",
-          "correlation-id",
-          "b3",
-          "x-amzn-trace-id",
-          "x-cloud-trace-context",
-          "uber-trace-id",
-          "sentry-trace",
-          "grpc-trace-bin",
-          "x-ot-span-context",
-          "idempotency-key",
-          "x-trace-id",
-          "x-span-id",
-        ].includes(name) ||
-        name.startsWith("x-b3-") ||
-        name.startsWith("x-datadog-")
+        PROBE_DROPPED_HEADERS.has(name) ||
+        PROBE_DROPPED_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix))
       )
         headers.delete(name);
     });

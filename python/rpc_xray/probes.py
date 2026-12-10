@@ -2,39 +2,28 @@ import asyncio
 import threading
 import time
 
+from ._contract import PROBE_DROPPED_HEADERS, PROBE_DROPPED_HEADER_PREFIXES
 from .core import head_from, parse_request
 
 BODY = b'{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
 REQUEST = parse_request(BODY)
+DROP_HEADERS = frozenset(PROBE_DROPPED_HEADERS).union(
+    (
+        "content-length",
+        "content-encoding",
+        "transfer-encoding",
+        "accept-encoding",
+        "content-type",
+    )
+)
+DROP_PREFIXES = tuple(PROBE_DROPPED_HEADER_PREFIXES)
 
 
 def headers_for(headers):
     result = dict(headers)
     for name in list(result):
-        if name.lower().startswith(("x-b3-", "x-datadog-")) or name.lower() in (
-            "traceparent",
-            "tracestate",
-            "baggage",
-            "x-request-id",
-            "request-id",
-            "x-correlation-id",
-            "correlation-id",
-            "b3",
-            "x-amzn-trace-id",
-            "x-cloud-trace-context",
-            "uber-trace-id",
-            "sentry-trace",
-            "grpc-trace-bin",
-            "x-ot-span-context",
-            "idempotency-key",
-            "x-trace-id",
-            "x-span-id",
-            "content-length",
-            "content-encoding",
-            "transfer-encoding",
-            "accept-encoding",
-            "content-type",
-        ):
+        lower = name.lower()
+        if lower in DROP_HEADERS or lower.startswith(DROP_PREFIXES):
             del result[name]
     result.update({"Content-Type": "application/json", "Accept-Encoding": "identity"})
     return result

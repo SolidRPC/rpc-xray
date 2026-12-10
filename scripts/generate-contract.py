@@ -10,6 +10,8 @@ names = {
     "callerCodes": "CALLER_CODES",
     "ratePatterns": "RATE_PATTERNS",
     "callerPatterns": "CALLER_PATTERNS",
+    "probeDroppedHeaders": "PROBE_DROPPED_HEADERS",
+    "probeDroppedHeaderPrefixes": "PROBE_DROPPED_HEADER_PREFIXES",
 }
 (ROOT / "python/rpc_xray/_contract.py").write_text(
     "\n".join(f"{names[key]} = {value!r}" for key, value in contract.items()) + "\n"
@@ -29,7 +31,7 @@ for target in ("go/testdata/vectors.json", "rust/src/vectors.json"):
 js = []
 for key, value in contract.items():
     encoded = json.dumps(value, indent=2)
-    if key in {"methods", "callerCodes"}:
+    if key in {"methods", "callerCodes", "probeDroppedHeaders"}:
         encoded = "new Set(" + encoded + ")"
     annotation = ": Record<string, string>" if key == "chains" else ""
     js.append(f"export const {names[key]}{annotation} = {encoded};")

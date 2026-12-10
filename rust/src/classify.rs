@@ -11,6 +11,10 @@ pub(crate) struct Contract {
     pub caller_codes: Vec<f64>,
     pub rate_patterns: Vec<String>,
     pub caller_patterns: Vec<String>,
+    #[cfg(feature = "reqwest")]
+    pub probe_dropped_headers: Vec<String>,
+    #[cfg(feature = "reqwest")]
+    pub probe_dropped_header_prefixes: Vec<String>,
 }
 
 pub(crate) static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
