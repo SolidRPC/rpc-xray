@@ -504,3 +504,48 @@ async def test_async_probe_rejects_mismatched_reply():
         assert 'result="error"} 1' in xray.metrics()
         assert "rpc_xray_head_block{" not in xray.metrics()
         xray.close()
+
+
+@pytest.mark.asyncio
+async def test_recent_head_skips_only_its_endpoint_then_resumes():
+    seen = []
+
+    async def respond(request):
+        assert request.headers["x-vendor-key"] == "secret"
+        if request.headers.get("traceparent"):
+            assert request.headers["x-request-id"] == "id"
+        else:
+            assert "x-request-id" not in request.headers
+            seen.append(request.url.path)
+        return httpx.Response(200, content=OK)
+
+    xray = Xray(probe_interval_seconds=1)
+    transport = AsyncTransport(
+        xray, chain="ethereum", transport=httpx.MockTransport(respond)
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        for path in ("/active", "/other"):
+            await client.post(
+                "https://rpc.example" + path,
+                content=REQUEST
+                if path == "/active"
+                else REQUEST.replace(b"eth_blockNumber", b"eth_call"),
+                headers={
+                    "Traceparent": "trace",
+                    "X-Request-ID": "id",
+                    "X-Vendor-Key": "secret",
+                },
+            )
+        for _ in range(80):
+            xray.start("https://rpc.example/active", "ethereum", REQUEST).finish(
+                200, OK
+            )
+            if seen:
+                break
+            await asyncio.sleep(0.05)
+        assert seen == ["/other"]
+        for _ in range(80):
+            if "/active" in seen:
+                break
+            await asyncio.sleep(0.05)
+        assert "/active" in seen

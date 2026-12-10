@@ -603,3 +603,43 @@ test("default, capped and disabled probe schedules", async (t) => {
     x.close();
   }
 });
+
+test("recent heads suppress only matching probes and credentials survive filtering", async () => {
+  const x = new Xray({ probeIntervalSeconds: 1 });
+  const seen: string[] = [];
+  const wrapped = x.wrap(
+    async (input, init) => {
+      const r = new Request(input as RequestInfo, init as RequestInit);
+      const { id } = (await r.json()) as { id: number };
+      if (id === 1) {
+        seen.push(
+          [
+            new URL(r.url).pathname,
+            r.headers.get("x-vendor-key"),
+            r.headers.get("traceparent"),
+            r.headers.get("x-request-id"),
+          ].join("|"),
+        );
+      }
+      return Response.json({ jsonrpc: "2.0", id, result: "0x10" });
+    },
+    { chain: "ethereum" },
+  );
+  const headers = { "X-Vendor-Key": "secret", Traceparent: "trace", "X-Request-Id": "id" };
+  try {
+    const active = () =>
+      wrapped("https://rpc.example/active", { ...rpc("eth_blockNumber", 2), headers });
+    await active();
+    await wrapped("https://rpc.example/other", { ...rpc("eth_call", 2), headers });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    seen.length = 0;
+    for (let i = 0; i < 25; i++) {
+      await active();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(seen, ["/other|secret||"]);
+    await until(() => seen.join(","), /active\|secret\|\|/);
+  } finally {
+    x.close();
+  }
+});

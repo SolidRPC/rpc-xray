@@ -14,7 +14,7 @@ The SDK guides and examples use the public registries. Every example has `/metri
 
 ### Head monitoring
 
-The 0.3.0 HTTP adapters send `eth_blockNumber` every **15 seconds** per distinct endpoint URL and network in each registry. That adds about **5,760 calls per day per endpoint**. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
 Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
 
@@ -70,7 +70,8 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
    or timeouts. Explain any required call-site changes, including Rust's
    explicit reqwest response wrapper. Keep credentials out of code and logs.
 4. Explain the probe budget for the installed version. In 0.3.0 all HTTP
-   adapters probe each endpoint every 15 seconds by default. Allow 1 to 60
+   adapters check every 15 seconds by default and skip probes after a valid
+   app head read on that URL and network within the interval. Allow 1 to 60
    seconds. For zero additional calls, supply the network and disable probes
    with probeIntervalSeconds: 0 in JavaScript, probe_interval_seconds=0 in
    Python, DisableProbes: true in Go or probe_interval_seconds: 0 in Rust.
@@ -278,7 +279,7 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 
 Python and Go wrap HTTP transports. They return the underlying response while observing bounded copies as your code reads its body. Rust provides an explicit reqwest response wrapper and an Alloy HTTP transport that observes the original status before decoding packets. These adapters do not add body reads, retries, or deadline changes. Read each SDK's body-consumption notes before using streaming clients. Metrics are available after consumption or closure. The shared [specification](../spec/README.md) describes these language boundaries.
 
-JavaScript calls `eth_chainId` only when you omit `chain` (up to three attempts). It probes immediately and then every 15 seconds by default, about 173,000 calls per endpoint per 30 days.
+JavaScript calls `eth_chainId` only when you omit `chain` (up to three attempts). It checks immediately and then every 15 seconds by default. Without recent application head reads, that costs about 173,000 calls per endpoint per 30 days.
 
 For **zero additional RPC calls**, set `probeIntervalSeconds: 0` and supply an explicit `chain` to every wrapper. Disabling probes alone does not disable chain detection. Request counters and latency remain available. The wrapper measures head age from matching block-number and latest-block responses while observations remain fresh. The dashboard needs two measured providers on the same chain to show peer lag. Scraping `/metrics` itself never triggers RPC calls.
 

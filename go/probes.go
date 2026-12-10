@@ -30,7 +30,7 @@ func (x *Xray) track(r *http.Request, chain string, base http.RoundTripper) {
 		return
 	}
 	url := r.URL.String()
-	key := chain + "\x00" + url
+	key := endpointKey(url, chain)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.closed {
@@ -41,7 +41,19 @@ func (x *Xray) track(r *http.Request, chain string, base http.RoundTripper) {
 		x.ctx, x.stop = context.WithCancel(context.Background())
 	}
 	_, exists := x.probes[key]
-	x.probes[key] = probeTarget{base, r.Header.Clone()}
+	headers := r.Header.Clone()
+	for name := range headers {
+		lower := strings.ToLower(name)
+		switch lower {
+		case "traceparent", "tracestate", "baggage", "x-request-id", "request-id", "x-correlation-id", "correlation-id", "b3", "x-amzn-trace-id", "x-cloud-trace-context", "uber-trace-id", "sentry-trace", "grpc-trace-bin", "x-ot-span-context", "idempotency-key", "x-trace-id", "x-span-id":
+			delete(headers, name)
+		default:
+			if strings.HasPrefix(lower, "x-b3-") || strings.HasPrefix(lower, "x-datadog-") {
+				delete(headers, name)
+			}
+		}
+	}
+	x.probes[key] = probeTarget{base, headers}
 	if !exists {
 		go x.poll(x.ctx, key, url, chain)
 	}
@@ -58,9 +70,13 @@ func (x *Xray) poll(ctx context.Context, key, url, chain string) {
 		}
 		x.mu.Lock()
 		target, ok := x.probes[key]
+		recent := time.Since(x.passive[key]) < time.Duration(x.options.ProbeIntervalSeconds)*time.Second
 		x.mu.Unlock()
 		if !ok {
 			return
+		}
+		if recent {
+			continue
 		}
 		head := target.read(ctx, url)
 		if ctx.Err() == nil {

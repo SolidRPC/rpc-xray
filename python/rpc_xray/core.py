@@ -42,7 +42,9 @@ _DUPLICATE = object()
 def _object(pairs):
     obj = dict(pairs)
     identifier = obj.get("id")
-    if isinstance(identifier, str) and any("\ud800" <= c <= "\udfff" for c in identifier):
+    if isinstance(identifier, str) and any(
+        "\ud800" <= c <= "\udfff" for c in identifier
+    ):
         obj["id"] = False
     if len(obj) != len(pairs):
         obj[_DUPLICATE] = True
@@ -217,7 +219,8 @@ def _labels(labels):
 
 
 class Observation:
-    def __init__(self, xray, base, request):
+    def __init__(self, xray, base, request, key):
+        self.key = key
         self.xray, self.base, self.request = xray, base, request
         self.started = time.monotonic()
         self.done = False
@@ -260,6 +263,8 @@ class Observation:
                     head = head_from(self.request, body)
                     if head is not None:
                         self.xray._observe_head(self.base, head)
+                        if self.key in self.xray._endpoints:
+                            self.xray._passive[self.key] = time.monotonic()
                 self.xray._total += len(entries)
                 self.xray._failed += sum(e["outcome"] in FAILURES for e in entries)
                 if self.xray._total % 10_000 < len(entries):
@@ -315,6 +320,7 @@ class Xray:
         self._pollers = {}
         self._closed = False
         self._lock = threading.RLock()
+        self._passive = {}
         self._endpoints, self._counters, self._histograms, self._heads = {}, {}, {}, {}
         self._started = time.monotonic()
         self._total = self._failed = 0
@@ -330,7 +336,11 @@ class Xray:
             return
         now = time.time()
         previous = self._heads.get(base)
-        if previous is None or now - previous[2] > HEAD_FRESH_SECONDS or head > previous[0]:
+        if (
+            previous is None
+            or now - previous[2] > HEAD_FRESH_SECONDS
+            or head > previous[0]
+        ):
             self._heads[base] = (head, now, now)
             return
         if now - previous[1] > STALE_SECONDS:
@@ -394,7 +404,9 @@ class Xray:
             if request is None:
                 return None
             with self._lock:
-                return Observation(self, self._endpoint(str(url), chain), request)
+                return Observation(
+                    self, self._endpoint(str(url), chain), request, (str(url), chain)
+                )
         except Exception:
             return None
 

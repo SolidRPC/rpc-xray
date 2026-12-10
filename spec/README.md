@@ -79,7 +79,7 @@ Batches: each request entry takes the outcome of the response entry with the sam
 
 ## Head probe
 
-The 0.3.0 HTTP adapters send `eth_blockNumber` every **15 seconds** per distinct endpoint URL and network in each registry. That adds about **5,760 calls per day per endpoint**. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
 Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
 
@@ -94,7 +94,11 @@ For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId`
 
 With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
 
-JavaScript probes immediately. The other HTTP adapters start after the first interval following an instrumented request. They reuse the client transport, endpoint and most recent request credentials. Use passive mode for signatures or credentials that cannot be replayed. Keep registries scoped to one credential context. Stop background polling with `close()` in JavaScript, Python and Rust or `Close()` in Go. Async HTTPX polling requires asyncio. Close Python transports when finished. Manual observation APIs have no transport and never schedule probes. Rust automatic polling requires the reqwest feature and a Tokio runtime.
+Each valid application read refreshes the interval even if the height stays the same. A failed or mismatched reply does not refresh it. Checks resume sending probes on the first scheduled tick without a recent read. A probe that already started can finish.
+
+Probes preserve authorization, cookies and custom API keys. The adapters remove common request IDs, correlation IDs, tracing headers and `Idempotency-Key` from the copied headers. Application requests keep their original headers. Client defaults or middleware can add headers again. Use passive mode for custom per-request headers that must never be reused.
+
+JavaScript checks immediately, so its first probe may start before the application reply arrives. The other HTTP adapters start after the first interval following an instrumented request. They reuse the client transport, endpoint and most recent request credentials. Use passive mode for signatures or credentials that cannot be replayed. Keep registries scoped to one credential context. Stop background polling with `close()` in JavaScript, Python and Rust or `Close()` in Go. Async HTTPX polling requires asyncio. Close Python transports when finished. Manual observation APIs have no transport and never schedule probes. Rust automatic polling requires the reqwest feature and a Tokio runtime.
 
 All four SDKs can read the head from application traffic. JavaScript also does this while scheduled probes are enabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
 

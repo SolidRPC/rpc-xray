@@ -70,6 +70,8 @@ struct State {
     workers: BTreeMap<(String, String), probes::Worker>,
     #[cfg(feature = "reqwest")]
     closed: bool,
+    #[cfg(feature = "reqwest")]
+    passive: BTreeMap<(String, String), Instant>,
     endpoints: BTreeMap<(String, String), Labels>,
     counters: BTreeMap<(String, Labels), f64>,
     histograms: BTreeMap<Labels, Histogram>,
@@ -87,6 +89,8 @@ impl Default for State {
             workers: BTreeMap::new(),
             #[cfg(feature = "reqwest")]
             closed: false,
+            #[cfg(feature = "reqwest")]
+            passive: BTreeMap::new(),
             endpoints: BTreeMap::new(),
             counters: BTreeMap::new(),
             histograms: BTreeMap::new(),
@@ -220,6 +224,8 @@ impl Xray {
         let request = parse_request(body)?;
         let base = self.state.lock().ok()?.endpoint(url, chain)?;
         Some(Observation {
+            #[cfg(feature = "reqwest")]
+            key: (url.to_owned(), chain.to_owned()),
             xray: self.clone(),
             request,
             base,
@@ -362,6 +368,8 @@ impl Xray {
 }
 
 pub struct Observation {
+    #[cfg(feature = "reqwest")]
+    key: (String, String),
     xray: Xray,
     request: Request,
     base: Labels,
@@ -435,6 +443,10 @@ impl Observation {
         if failure.is_none() && status < 400 {
             if let Some(head) = body.and_then(|body| head_from(&self.request, body)) {
                 state.observe_head(&self.base, head);
+                #[cfg(feature = "reqwest")]
+                if state.endpoints.contains_key(&self.key) {
+                    state.passive.insert(self.key.clone(), Instant::now());
+                }
             }
         }
         state.total += entries.len() as u64;

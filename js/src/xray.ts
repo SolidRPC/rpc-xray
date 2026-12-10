@@ -46,6 +46,7 @@ interface Pending {
 }
 
 interface Endpoint {
+  passiveAt?: number;
   sequence: number;
   url: string;
   provider: string;
@@ -419,6 +420,32 @@ export class Xray {
 
   private async call(endpoint: Endpoint, method: string): Promise<unknown> {
     const headers = new Headers((endpoint.headers ?? undefined) as HeadersInit | undefined);
+    new Headers(headers).forEach((_, name) => {
+      if (
+        [
+          "traceparent",
+          "tracestate",
+          "baggage",
+          "x-request-id",
+          "request-id",
+          "x-correlation-id",
+          "correlation-id",
+          "b3",
+          "x-amzn-trace-id",
+          "x-cloud-trace-context",
+          "uber-trace-id",
+          "sentry-trace",
+          "grpc-trace-bin",
+          "x-ot-span-context",
+          "idempotency-key",
+          "x-trace-id",
+          "x-span-id",
+        ].includes(name) ||
+        name.startsWith("x-b3-") ||
+        name.startsWith("x-datadog-")
+      )
+        headers.delete(name);
+    });
     headers.set("content-type", "application/json");
     headers.delete("content-length");
     const response = await endpoint.fetchImpl(endpoint.url, {
@@ -452,7 +479,12 @@ export class Xray {
     endpoint.busy = true;
     try {
       if (endpoint.chain === undefined) await this.detect(endpoint);
-      if (this.options.probeIntervalSeconds > 0) await this.probe(endpoint);
+      const period = this.options.probeIntervalSeconds * 1000;
+      if (
+        period > 0 &&
+        (endpoint.passiveAt === undefined || nowMs() - endpoint.passiveAt >= period)
+      )
+        await this.probe(endpoint);
     } finally {
       endpoint.busy = false;
     }
@@ -528,7 +560,10 @@ export class Xray {
   ): void {
     if (status < 400) {
       const head = passiveHead(context.request, text);
-      if (head !== undefined) this.observeHead(context.endpoint, head);
+      if (head !== undefined) {
+        context.endpoint.passiveAt = nowMs();
+        this.observeHead(context.endpoint, head);
+      }
     }
     this.finish(context, classifyResponse(context.request, status, text), started, status);
   }

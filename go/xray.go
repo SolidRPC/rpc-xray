@@ -57,6 +57,7 @@ type Xray struct {
 	probes     map[string]probeTarget
 	mu         sync.Mutex
 	options    Options
+	passive    map[string]time.Time
 	endpoints  map[string]labels
 	counters   map[counterKey]float64
 	histograms map[labels]*histogram
@@ -78,7 +79,7 @@ func New(options Options) *Xray {
 	if options.MaxBodyBytes <= 0 {
 		options.MaxBodyBytes = 1024 * 1024
 	}
-	return &Xray{options: options, endpoints: map[string]labels{}, counters: map[counterKey]float64{}, histograms: map[labels]*histogram{}, heads: map[labels]headState{}, started: time.Now()}
+	return &Xray{options: options, passive: map[string]time.Time{}, endpoints: map[string]labels{}, counters: map[counterKey]float64{}, histograms: map[labels]*histogram{}, heads: map[labels]headState{}, started: time.Now()}
 }
 
 func (x *Xray) observeHead(base labels, head uint64) {
@@ -127,11 +128,18 @@ func (x *Xray) emit(line string) {
 	log.Print(line)
 }
 
+func endpointKey(rawURL, chain string) string {
+	if chain == "" {
+		chain = "unknown"
+	}
+	return chain + "\x00" + rawURL
+}
+
 func (x *Xray) endpoint(rawURL, chain string) (labels, bool) {
 	if chain == "" {
 		chain = "unknown"
 	}
-	key := chain + "\x00" + rawURL
+	key := endpointKey(rawURL, chain)
 	if base, ok := x.endpoints[key]; ok {
 		return base, true
 	}
@@ -162,6 +170,7 @@ func (x *Xray) inc(name string, base labels, value float64) {
 }
 
 type Observation struct {
+	key     string
 	x       *Xray
 	base    labels
 	request *request
@@ -189,7 +198,7 @@ func (x *Xray) Start(rawURL, chain string, body []byte) (observation *Observatio
 	if !ok {
 		return nil
 	}
-	return &Observation{x: x, base: base, request: r, started: time.Now()}
+	return &Observation{key: endpointKey(rawURL, chain), x: x, base: base, request: r, started: time.Now()}
 }
 
 func (o *Observation) Finish(status int, body []byte, failure string) {
@@ -245,6 +254,9 @@ func (o *Observation) finish(status int, body []byte, failure string, complete b
 		if failure == "" && status < 400 {
 			if head, ok := headFrom(o.request, body); ok {
 				x.observeHead(o.base, head)
+				if _, tracked := x.endpoints[o.key]; tracked {
+					x.passive[o.key] = time.Now()
+				}
 			}
 		}
 		x.total += uint64(len(entries))

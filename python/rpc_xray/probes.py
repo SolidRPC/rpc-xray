@@ -11,7 +11,24 @@ REQUEST = parse_request(BODY)
 def headers_for(headers):
     result = dict(headers)
     for name in list(result):
-        if name.lower() in (
+        if name.lower().startswith(("x-b3-", "x-datadog-")) or name.lower() in (
+            "traceparent",
+            "tracestate",
+            "baggage",
+            "x-request-id",
+            "request-id",
+            "x-correlation-id",
+            "correlation-id",
+            "b3",
+            "x-amzn-trace-id",
+            "x-cloud-trace-context",
+            "uber-trace-id",
+            "sentry-trace",
+            "grpc-trace-bin",
+            "x-ot-span-context",
+            "idempotency-key",
+            "x-trace-id",
+            "x-span-id",
             "content-length",
             "content-encoding",
             "transfer-encoding",
@@ -46,9 +63,20 @@ class Poller:
         if not self.stop.is_set():
             self.xray.record_probe(*self.key, head)
 
+    def recent(self):
+        with self.xray._lock:
+            last = self.xray._passive.get(self.key)
+            return (
+                last is not None
+                and time.monotonic() - last < self.xray.probe_interval_seconds
+            )
+
     def run(self):
         delay = self.xray.probe_interval_seconds
         while not self.stop.wait(delay):
+            if self.recent():
+                delay = self.xray.probe_interval_seconds
+                continue
             started = time.monotonic()
             try:
                 body = self.send()
@@ -63,6 +91,9 @@ class Poller:
         delay = self.xray.probe_interval_seconds
         while not self.stop.is_set():
             await asyncio.sleep(delay)
+            if self.recent():
+                delay = self.xray.probe_interval_seconds
+                continue
             started = time.monotonic()
             try:
                 body = await asyncio.wait_for(self.send(), 5)

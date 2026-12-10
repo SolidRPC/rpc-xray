@@ -18,7 +18,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 
 ## Install
 
-These examples use 0.3.0. If npm does not have this version yet, use the local package instructions below. Both 0.2.3 and 0.3.0 probe every 15 seconds by default.
+These examples use 0.3.0. If npm does not have this version yet, use the local package instructions below. Both versions use a 15-second default interval. Version 0.3.0 skips redundant probes.
 
 ```bash
 npm install @solidrpc/rpc-xray@0.3.0
@@ -30,9 +30,9 @@ For a runnable app without a framework, use the [complete plain Node.js example]
 
 ## First-request cost
 
-Head probes run immediately and every 15 seconds by default. Set `probeIntervalSeconds` to 1 through 60 seconds, or zero to disable. Larger values are capped at 60. Supply `chain` as well for zero extra calls.
+The first probe can run immediately. At each check, rpc-xray skips the probe if the app read a valid head from the same URL and network within the last interval. Set `probeIntervalSeconds` to 1 through 60 seconds, or zero to disable. Larger values are capped at 60. Supply `chain` as well for zero extra calls.
 
-For a new endpoint, one application call has the following cost when discovery succeeds on the first attempt.
+For a new endpoint, one application call has the following cost when discovery succeeds on the first attempt and the app supplies no head.
 
 | Fetch wrapper options                            |                First RPC requests | Background requests        |
 | ------------------------------------------------ | --------------------------------: | -------------------------- |

@@ -249,3 +249,40 @@ async fn scheduled_probe_and_shutdown() {
     tokio::time::sleep(Duration::from_millis(1100)).await;
     assert_eq!(server.calls.load(Ordering::SeqCst), 2);
 }
+
+#[test]
+fn resumes_after_runtime_replacement_and_recent_head_expires() {
+    let host = tokio::runtime::Runtime::new().unwrap();
+    let s = host.block_on(server(200, OK.into(), Duration::ZERO));
+    let x = Xray::new(Options {
+        probe_interval_seconds: 1,
+        ..Options::default()
+    });
+    for _ in 0..2 {
+        let before = s.calls.load(Ordering::SeqCst);
+        tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let client = reqwest::Client::new();
+            let request = client.post(&s.url).body(REQUEST).build().unwrap();
+            x.execute(&client, request, "ethereum")
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap();
+            for _ in 0..12 {
+                x.start(&s.url, "ethereum", REQUEST.as_bytes())
+                    .unwrap()
+                    .finish(200, Some(OK.as_bytes()), None);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            assert_eq!(s.calls.load(Ordering::SeqCst), before + 1);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while s.calls.load(Ordering::SeqCst) < before + 2 {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .unwrap();
+        });
+    }
+}

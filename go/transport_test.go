@@ -317,3 +317,51 @@ func TestScheduledHeadProbe(t *testing.T) {
 	case <-time.After(1100 * time.Millisecond):
 	}
 }
+
+func TestPassiveHeadOnlySkipsMatchingProbe(t *testing.T) {
+	x := New(Options{ProbeIntervalSeconds: 1})
+	defer x.Close()
+	seen := make(chan string, 16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Traceparent") != "" || r.Header.Get("X-Request-ID") != "" || r.Header.Get("X-Vendor-Key") != "secret" {
+			t.Error("wrong probe headers")
+		}
+		seen <- r.URL.Path
+	}))
+	defer server.Close()
+	for _, path := range []string{"/active", "/other"} {
+		req, _ := http.NewRequest("POST", server.URL+path, nil)
+		req.Header.Set("Traceparent", "trace")
+		req.Header.Set("X-Request-ID", "id")
+		req.Header.Set("X-Vendor-Key", "secret")
+		x.track(req, "eth", http.DefaultTransport)
+		if req.Header.Get("Traceparent") != "trace" {
+			t.Fatal("application headers changed")
+		}
+	}
+	deadline := time.After(4 * time.Second)
+	for {
+		x.Start(server.URL+"/active", "eth", []byte(probeBody)).Finish(200, []byte("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x1\"}"), "")
+		select {
+		case path := <-seen:
+			if path != "/other" {
+				t.Fatal("probed active endpoint")
+			}
+			goto resume
+		case <-deadline:
+			t.Fatal("other endpoint suppressed")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+resume:
+	for {
+		select {
+		case path := <-seen:
+			if path == "/active" {
+				return
+			}
+		case <-deadline:
+			t.Fatal("probe did not resume")
+		}
+	}
+}

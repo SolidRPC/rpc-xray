@@ -42,8 +42,12 @@ impl Xray {
         if state.closed || !state.endpoints.contains_key(&key) {
             return;
         }
-        let headers = request.headers().clone();
-        if let Some(worker) = state.workers.get_mut(&key) {
+        let headers = probe_headers(request.headers());
+        if let Some(worker) = state
+            .workers
+            .get_mut(&key)
+            .filter(|w| !w.task.is_finished())
+        {
             worker.client = client.clone();
             worker.headers = headers;
             return;
@@ -82,6 +86,12 @@ async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
             let Some(worker) = s.workers.get(&key) else {
                 return;
             };
+            if s.passive
+                .get(&key)
+                .is_some_and(|last| last.elapsed() < period)
+            {
+                continue;
+            }
             (worker.client.clone(), worker.headers.clone())
         };
         let head = read(client, &key.0, headers).await;
@@ -93,6 +103,39 @@ async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
             s.record_probe(&key.0, &key.1, head);
         }
     }
+}
+
+fn probe_headers(source: &HeaderMap) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for (key, value) in source {
+        let name = key.as_str();
+        if matches!(
+            name,
+            "traceparent"
+                | "tracestate"
+                | "baggage"
+                | "x-request-id"
+                | "request-id"
+                | "x-correlation-id"
+                | "correlation-id"
+                | "b3"
+                | "x-amzn-trace-id"
+                | "x-cloud-trace-context"
+                | "uber-trace-id"
+                | "sentry-trace"
+                | "grpc-trace-bin"
+                | "x-ot-span-context"
+                | "idempotency-key"
+                | "x-trace-id"
+                | "x-span-id"
+        ) || name.starts_with("x-b3-")
+            || name.starts_with("x-datadog-")
+        {
+            continue;
+        }
+        headers.append(key, value.clone());
+    }
+    headers
 }
 
 async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> {
@@ -126,4 +169,25 @@ async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> 
         data.extend_from_slice(&chunk);
     }
     head_from(&parse_request(BODY.as_bytes())?, &data)
+}
+
+#[test]
+fn filters_request_ids_without_changing_application_headers() {
+    let mut h = HeaderMap::new();
+    for name in [
+        "authorization",
+        "x-vendor-key",
+        "cookie",
+        "traceparent",
+        "x-request-id",
+        "x-b3-spanid",
+    ] {
+        h.insert(name, "value".parse().unwrap());
+    }
+    let filtered = probe_headers(&h);
+    assert_eq!(h.len(), 6);
+    assert_eq!(filtered.len(), 3);
+    for name in ["authorization", "x-vendor-key", "cookie"] {
+        assert_eq!(filtered[name], "value");
+    }
 }
