@@ -39,6 +39,8 @@ tests:
     input_series:
       - series: 'rpc_xray_head_block{chain="base", provider="a.example"}'
         values: "1000+15x40"
+      - series: 'rpc_xray_head_block{chain="base", provider="b.example"}'
+        values: "940+15x40"
       - series: 'rpc_xray_head_lag_blocks{chain="base", provider="b.example"}'
         values: "60x12 75x8 59 75x10 60"
     promql_expr_test:
@@ -219,3 +221,35 @@ tests:
       - eval_time: 2m
         alertname: RpcXrayMetricsMissing
         exp_alerts: []
+
+  - name: a lone passive head cannot measure lag and expired observations cannot imply progress
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_head_block{chain="base",provider="a"}'
+        values: '100+10x6 stale _x4'
+      - series: 'rpc_xray_head_lag_blocks{chain="base",provider="a"}'
+        values: '0x6 stale _x4'
+    promql_expr_test:
+      - expr: rpc_xray:head_lag_seconds
+        eval_time: 3m
+        exp_samples: []
+      - expr: rpc_xray:chain_blocks_per_second
+        eval_time: 4m
+        exp_samples: []
+
+  - name: one minute head samples allow stale detection and disappear without false recovery data
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{chain="base",provider="steady"}'
+        values: '0 0 60 60 120 120 180 180 240 240 300'
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{chain="base",provider="frozen"}'
+        values: '0x8 stale _'
+    promql_expr_test:
+      - expr: 'count by (provider) (ALERTS{alertname="RpcXrayStale",alertstate="firing"})'
+        eval_time: 4m
+        exp_samples:
+          - labels: '{provider="frozen"}'
+            value: 1
+      - expr: 'ALERTS{alertname="RpcXrayStale"}'
+        eval_time: 5m
+        exp_samples: []

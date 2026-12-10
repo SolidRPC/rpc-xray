@@ -12,7 +12,22 @@ For a registry install, use the [current examples](https://github.com/SolidRPC/r
 
 The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
 
-Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript detects chains and probes heads itself, described below.
+### Head monitoring
+
+The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+
+Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+
+| SDK | Example interval | Disable scheduled probes |
+|---|---|---|
+| JavaScript | `probeIntervalSeconds: 30` | `probeIntervalSeconds: 0` |
+| Python | `probe_interval_seconds=30` | `probe_interval_seconds=0` |
+| Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
+| Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
+
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
+
+With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
 
 ## Install
 
@@ -36,7 +51,7 @@ const client = createPublicClient({
 await serveMetrics({ host: "127.0.0.1", port: 9464 });
 ```
 
-Here `url` is your existing endpoint. The explicit chain label and disabled probes keep instrumentation from adding RPC calls. With default options, a successful first call to a new endpoint normally makes three RPC requests in total (the application call, one chain-ID lookup and one head probe). The SDK then probes every 15 seconds. Disabling probes alone still permits the chain lookup. [Request overhead](#what-it-does-to-your-requests)
+Here `url` is your existing endpoint. Supplying the chain skips discovery. Explicitly disabling probes also works with the published 0.2.3 package. [Request overhead](#what-it-does-to-your-requests)
 
 Start with the [complete plain Node.js example](../examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](../js/README.md) cover ethers and existing HTTP servers.
 
@@ -54,12 +69,15 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
 3. Use the supported HTTP adapter without changing URLs, headers, retries,
    or timeouts. Explain any required call-site changes, including Rust's
    explicit reqwest response wrapper. Keep credentials out of code and logs.
-4. Respect the application's request budget. In JavaScript, to add zero RPC calls, set
-   probeIntervalSeconds: 0 AND supply the correct chain for every endpoint.
-   Use existing latest-head reads for freshness. Otherwise document
-   the eth_chainId detection calls and eth_blockNumber probe overhead.
-   Python, Go, and Rust add no RPC calls and require explicit chain labels.
-   They measure head freshness from the app’s own eth_blockNumber and latest-block answers.
+4. Explain the probe budget for the installed version. In 0.3.0 all HTTP
+   adapters check every 15 seconds by default and skip probes after a valid
+   app head read on that URL and network within the interval. Allow 1 to 60
+   seconds. For zero additional calls, supply the network and disable probes
+   with probeIntervalSeconds: 0 in JavaScript, probe_interval_seconds=0 in
+   Python, DisableProbes: true in Go or probe_interval_seconds: 0 in Rust.
+   Explain missing head coverage if the app never reads the latest block.
+   Python, Go and Rust 0.2.3 already use passive measurements.
+
 5. Expose GET /metrics once per process using the same registry that wraps
    the client. In JavaScript, use serveMetrics for the shared registry or
    export your Xray instance's metrics(). Python and Rust export
@@ -231,7 +249,7 @@ The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx o
 
 ![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](../assets/provider-failures.png)
 
-**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Quiet** means incident rules evaluated with no firing incidents, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
+**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Missing heads** means at least one selected app and provider lacks recent block data. **Quiet** means the rules evaluated without an open incident and the reporting targets have heads. A single measured provider still cannot establish peer lag, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
 
 In this local simulation, all five alerts fired for one endpoint. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
 
@@ -261,18 +279,18 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 
 Python and Go wrap HTTP transports. They return the underlying response while observing bounded copies as your code reads its body. Rust provides an explicit reqwest response wrapper and an Alloy HTTP transport that observes the original status before decoding packets. These adapters do not add body reads, retries, or deadline changes. Read each SDK's body-consumption notes before using streaming clients. Metrics are available after consumption or closure. The shared [specification](../spec/README.md) describes these language boundaries.
 
-By default, the JavaScript SDK detects each endpoint's chain with `eth_chainId` (up to three attempts) and probes `eth_blockNumber` immediately after discovery, then every 15 seconds, about 173,000 probe requests per 30-day month per endpoint. Change the probe interval with `probeIntervalSeconds`.
+JavaScript calls `eth_chainId` only when you omit `chain` (up to three attempts). It checks immediately and then every 15 seconds by default. Without recent application head reads, that costs about 173,000 calls per endpoint per 30 days.
 
 For **zero additional RPC calls**, set `probeIntervalSeconds: 0` and supply an explicit `chain` to every wrapper. Disabling probes alone does not disable chain detection. Request counters and latency remain available. The wrapper measures head age from matching block-number and latest-block responses while observations remain fresh. The dashboard needs two measured providers on the same chain to show peer lag. Scraping `/metrics` itself never triggers RPC calls.
 
 ## Configuration
 
-The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
+The following options apply to JavaScript. See the SDK guides for other languages.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
+| `probeIntervalSeconds` | `15` | Seconds between head probes, capped at 60. Set `0` to disable. |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
@@ -300,10 +318,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.3.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.3.0.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.3.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.3.0.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](../examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

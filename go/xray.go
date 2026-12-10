@@ -1,6 +1,7 @@
 package rpcxray
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -12,7 +13,7 @@ import (
 	"time"
 )
 
-const Version = "0.2.3"
+const Version = "0.3.0"
 const ContentType = "text/plain; version=0.0.4; charset=utf-8"
 
 const (
@@ -26,11 +27,13 @@ const (
 var failures = map[string]bool{"http_error": true, "rate_limited": true, "rpc_error": true, "timeout": true, "network": true}
 
 type Options struct {
-	MaxBodyBytes    int
-	ValuePerRequest *float64
-	RevenuePerHour  *float64
-	DisableOffers   bool
-	Logger          func(string)
+	ProbeIntervalSeconds int
+	DisableProbes        bool
+	MaxBodyBytes         int
+	ValuePerRequest      *float64
+	RevenuePerHour       *float64
+	DisableOffers        bool
+	Logger               func(string)
 }
 type labels struct{ chain, provider, method, outcome, statusCode string }
 type counterKey struct {
@@ -48,8 +51,13 @@ type headState struct {
 	seen     time.Time
 }
 type Xray struct {
+	ctx        context.Context
+	stop       context.CancelFunc
+	closed     bool
+	probes     map[string]probeTarget
 	mu         sync.Mutex
 	options    Options
+	passive    map[string]time.Time
 	endpoints  map[string]labels
 	counters   map[counterKey]float64
 	histograms map[labels]*histogram
@@ -62,10 +70,16 @@ type Xray struct {
 }
 
 func New(options Options) *Xray {
+	if options.ProbeIntervalSeconds <= 0 {
+		options.ProbeIntervalSeconds = 15
+	}
+	if options.ProbeIntervalSeconds > 60 {
+		options.ProbeIntervalSeconds = 60
+	}
 	if options.MaxBodyBytes <= 0 {
 		options.MaxBodyBytes = 1024 * 1024
 	}
-	return &Xray{options: options, endpoints: map[string]labels{}, counters: map[counterKey]float64{}, histograms: map[labels]*histogram{}, heads: map[labels]headState{}, started: time.Now()}
+	return &Xray{options: options, passive: map[string]time.Time{}, endpoints: map[string]labels{}, counters: map[counterKey]float64{}, histograms: map[labels]*histogram{}, heads: map[labels]headState{}, started: time.Now()}
 }
 
 func (x *Xray) observeHead(base labels, head uint64) {
@@ -74,7 +88,7 @@ func (x *Xray) observeHead(base labels, head uint64) {
 	}
 	now := time.Now()
 	previous, exists := x.heads[base]
-	if !exists || head > previous.block {
+	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.block {
 		x.heads[base] = headState{head, now, now}
 		return
 	}
@@ -114,11 +128,18 @@ func (x *Xray) emit(line string) {
 	log.Print(line)
 }
 
+func endpointKey(rawURL, chain string) string {
+	if chain == "" {
+		chain = "unknown"
+	}
+	return chain + "\x00" + rawURL
+}
+
 func (x *Xray) endpoint(rawURL, chain string) (labels, bool) {
 	if chain == "" {
 		chain = "unknown"
 	}
-	key := chain + "\x00" + rawURL
+	key := endpointKey(rawURL, chain)
 	if base, ok := x.endpoints[key]; ok {
 		return base, true
 	}
@@ -149,6 +170,7 @@ func (x *Xray) inc(name string, base labels, value float64) {
 }
 
 type Observation struct {
+	key     string
 	x       *Xray
 	base    labels
 	request *request
@@ -176,7 +198,7 @@ func (x *Xray) Start(rawURL, chain string, body []byte) (observation *Observatio
 	if !ok {
 		return nil
 	}
-	return &Observation{x: x, base: base, request: r, started: time.Now()}
+	return &Observation{key: endpointKey(rawURL, chain), x: x, base: base, request: r, started: time.Now()}
 }
 
 func (o *Observation) Finish(status int, body []byte, failure string) {
@@ -232,6 +254,9 @@ func (o *Observation) finish(status int, body []byte, failure string, complete b
 		if failure == "" && status < 400 {
 			if head, ok := headFrom(o.request, body); ok {
 				x.observeHead(o.base, head)
+				if _, tracked := x.endpoints[o.key]; tracked {
+					x.passive[o.key] = time.Now()
+				}
 			}
 		}
 		x.total += uint64(len(entries))

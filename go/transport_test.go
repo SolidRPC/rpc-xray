@@ -52,7 +52,7 @@ func TestCancellationFailureClassification(t *testing.T) {
 				if mode == "legacy_cancel" {
 					original = errors.New("net/http: request canceled")
 				}
-				x := New(Options{})
+				x := New(Options{DisableProbes: true})
 				transport := &Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
 					if phase == "headers" {
 						return nil, original
@@ -82,7 +82,7 @@ func TestCancellationFailureClassification(t *testing.T) {
 
 func TestHTTPClientLegacyTimeout(t *testing.T) {
 	original := errors.New("net/http: request canceled")
-	x := New(Options{})
+	x := New(Options{DisableProbes: true})
 	client := &http.Client{Timeout: 20 * time.Millisecond, Transport: &Transport{Xray: x, Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		select {
 		case <-r.Cancel:
@@ -109,7 +109,7 @@ func TestHTTPClientTimeoutDuringResponseBody(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	x := New(Options{})
+	x := New(Options{DisableProbes: true})
 	client := &http.Client{Timeout: 30 * time.Millisecond, Transport: &Transport{Xray: x}}
 	defer client.CloseIdleConnections()
 	response, err := client.Post(server.URL, "application/json", strings.NewReader(requestBody))
@@ -143,7 +143,7 @@ func TestCloseBeforeEOF(t *testing.T) {
 		{"incomplete known length", fault, int64(len(fault) + 6), "unverified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			x := New(Options{})
+			x := New(Options{DisableProbes: true})
 			body := io.MultiReader(strings.NewReader(tc.consumed), unexpectedRead{t})
 			transport := Transport{Xray: x, Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: 200, ContentLength: tc.length, Body: io.NopCloser(body)}, nil
@@ -183,7 +183,7 @@ func (r unexpectedRead) Read([]byte) (int, error) {
 func TestChunkedBatchDecoderClose(t *testing.T) {
 	const request = `[{"id":1,"method":"eth_blockNumber"},{"id":2,"method":"eth_call"}]`
 	const response = `[{"id":2,"error":{"code":-32603}},{"jsonrpc":"2.0","id":1,"result":"0x10"}]`
-	x := New(Options{})
+	x := New(Options{DisableProbes: true})
 	transport := &Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		chunks := io.MultiReader(strings.NewReader(response), unexpectedRead{t})
 		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(chunks)}, nil
@@ -209,7 +209,7 @@ func TestChunkedBatchDecoderClose(t *testing.T) {
 }
 
 func TestUnsizedHTTPError(t *testing.T) {
-	x := New(Options{})
+	x := New(Options{DisableProbes: true})
 	transport := Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 429, ContentLength: -1, Body: io.NopCloser(strings.NewReader("busy"))}, nil
 	})}
@@ -227,7 +227,7 @@ func TestUnsizedHTTPError(t *testing.T) {
 
 func TestEarlyCloseDoesNotMeasureJSONPrefix(t *testing.T) {
 	for _, partial := range []bool{true, false} {
-		x := New(Options{})
+		x := New(Options{DisableProbes: true})
 		prefix := `{"id":1,"error":{"code":-32603,"message":"internal"}}`
 		body := &bodyCapture{inner: io.NopCloser(strings.NewReader(prefix + strings.Repeat(" ", 512))), observation: x.Start("https://rpc.example", "base", []byte(`{"id":1,"method":"eth_call"}`)), status: 200, cap: 1024, remaining: -1}
 		var reader io.Reader = body
@@ -252,7 +252,7 @@ func TestTruncatedHTTPErrorKeepsStatusWithoutSize(t *testing.T) {
 		_, _ = io.WriteString(w, "short")
 	}))
 	defer server.Close()
-	x := New(Options{})
+	x := New(Options{DisableProbes: true})
 	client := http.Client{Transport: &Transport{Xray: x, Chain: "ethereum"}}
 	response, err := client.Post(server.URL, "application/json", strings.NewReader(requestBody))
 	if err != nil {
@@ -266,5 +266,102 @@ func TestTruncatedHTTPErrorKeepsStatusWithoutSize(t *testing.T) {
 	m := x.Metrics()
 	if !strings.Contains(m, `status_code="503"} 1`) || !strings.Contains(m, `outcome="http_error"} 1`) || strings.Contains(m, "rpc_xray_sized_responses_total{") || strings.Contains(m, "rpc_xray_response_bytes_total{") {
 		t.Fatal(m)
+	}
+}
+
+func TestScheduledHeadProbe(t *testing.T) {
+	x := New(Options{ProbeIntervalSeconds: 1})
+	defer x.Close()
+	if New(Options{}).options.ProbeIntervalSeconds != 15 || New(Options{ProbeIntervalSeconds: 120}).options.ProbeIntervalSeconds != 60 {
+		t.Fatal("interval")
+	}
+	seen := make(chan string, 5)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if string(b) == probeBody {
+			seen <- r.Header.Get("Authorization")
+		}
+		io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":"0x10"}`)
+	}))
+	defer server.Close()
+	client := http.Client{Transport: &Transport{Xray: x, Chain: "ethereum"}}
+	for _, token := range []string{"old", "new"} {
+		req, _ := http.NewRequest("POST", server.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"eth_call"}`))
+		req.Header.Set("Authorization", token)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, res.Body)
+		res.Body.Close()
+	}
+	select {
+	case token := <-seen:
+		if token != "new" {
+			t.Fatal("stale credentials")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("missing probe")
+	}
+	deadline := time.Now().Add(time.Second)
+	for !strings.Contains(x.Metrics(), "rpc_xray_head_block{") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	x.Close()
+	if !strings.Contains(x.Metrics(), `result="ok"} 1`) {
+		t.Fatal(x.Metrics())
+	}
+	select {
+	case <-seen:
+		t.Fatal("probe after close")
+	case <-time.After(1100 * time.Millisecond):
+	}
+}
+
+func TestPassiveHeadOnlySkipsMatchingProbe(t *testing.T) {
+	x := New(Options{ProbeIntervalSeconds: 1})
+	defer x.Close()
+	seen := make(chan string, 16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Traceparent") != "" || r.Header.Get("X-Request-ID") != "" || r.Header.Get("X-Vendor-Key") != "secret" {
+			t.Error("wrong probe headers")
+		}
+		seen <- r.URL.Path
+	}))
+	defer server.Close()
+	for _, path := range []string{"/active", "/other"} {
+		req, _ := http.NewRequest("POST", server.URL+path, nil)
+		req.Header.Set("Traceparent", "trace")
+		req.Header.Set("X-Request-ID", "id")
+		req.Header.Set("X-Vendor-Key", "secret")
+		x.track(req, "eth", http.DefaultTransport)
+		if req.Header.Get("Traceparent") != "trace" {
+			t.Fatal("application headers changed")
+		}
+	}
+	deadline := time.After(4 * time.Second)
+	for {
+		x.Start(server.URL+"/active", "eth", []byte(probeBody)).Finish(200, []byte("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x1\"}"), "")
+		select {
+		case path := <-seen:
+			if path != "/other" {
+				t.Fatal("probed active endpoint")
+			}
+			goto resume
+		case <-deadline:
+			t.Fatal("other endpoint suppressed")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+resume:
+	for {
+		select {
+		case path := <-seen:
+			if path == "/active" {
+				return
+			}
+		case <-deadline:
+			t.Fatal("probe did not resume")
+		}
 	}
 }

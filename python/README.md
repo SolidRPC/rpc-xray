@@ -163,11 +163,13 @@ If HTTPX lacks a decoder for a response encoding, the adapter preserves the byte
 
 The [shared specification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) defines all names, labels, histogram buckets, and error classifications. A batch counts each RPC call and one HTTP duration. Provider labels contain only the host and any non-default port, never credentials, paths, or query strings. Custom method names fold into `other`. Endpoints and metric series are bounded.
 
-The SDK adds no RPC calls. It does not detect chains or schedule probes. Supply `chain` explicitly or get `unknown`. Optional `value_per_request` and `revenue_per_hour` constructor values enable the corresponding USD gauges.
+Supply `chain` explicitly or get `unknown`. Optional `value_per_request` and `revenue_per_hour` constructor values enable the corresponding USD gauges.
 
-Head freshness comes from traffic you already send. A successful `eth_blockNumber` response or a block object returned by `eth_getBlockByNumber("latest", false)` or its full-transaction variant updates the head, head age, last-advance and lag gauges for that chain and provider. A batch entry counts too. No extra request is made. Head gauges are exported while observations stay fresh, up to 120 seconds after the last one, so an app that stops polling does not raise a false stale-head incident. With one observed provider, lag is zero. A second fresh provider on the same chain makes comparison possible.
+The HTTP adapter checks each endpoint and network every 15 seconds. After each interval it sends `eth_blockNumber` only if the app has supplied no valid head during that interval. Set `probe_interval_seconds=30` for 30 seconds. Intervals above 60 seconds are capped. Set `probe_interval_seconds=0` for passive measurement, including when credentials require per-request signatures. Async HTTPX polling uses the running asyncio loop. Close the transport before closing that loop. Stop polling with `close()` on the registry. See [head monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#head-probe).
 
-If your application never reads the latest head, run a separate head probe through an unwrapped client and record it with `telemetry.record_probe(url, chain, head)`, or `head=None` for failure. Probe results are also counted in `rpc_xray_probe_requests_total`. Without any head observations those gauges are absent, not zero. Scraping metrics never sends a request.
+Application traffic can also measure freshness. A successful `eth_blockNumber` response or a block object returned by `eth_getBlockByNumber("latest", false)` or its full-transaction variant updates the head, head age, last-advance and lag gauges for that chain and provider. A batch entry counts too. Reading an application response adds no calls. Head gauges are exported while observations stay fresh, up to 120 seconds after the last one, so an app that stops polling does not raise a false stale-head incident. With one observed provider the raw lag gauge is zero, but Grafana marks peer lag unavailable. A second fresh provider on the same chain makes comparison possible.
+
+If scheduled probes are off and your application never reads the latest head, run a separate head probe through an unwrapped client and record it with `telemetry.record_probe(url, chain, head)`, or `head=None` for failure. Probe results are also counted in `rpc_xray_probe_requests_total`. Without any head observations those gauges are absent, not zero. Scraping metrics never sends a request.
 
 ## Test and package
 
@@ -177,7 +179,7 @@ To test an unreleased version, build and install the distributable wheel from th
 python3 -m venv .venv
 .venv/bin/python -m pip install build
 .venv/bin/python -m build python
-.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.2.3-py3-none-any.whl[requests]' 'web3>=7,<9'
+.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.3.0-py3-none-any.whl[requests]' 'web3>=7,<9'
 ```
 
 For an HTTPX-only app, install the same wheel without `[requests]` or `web3`. Existing applications can install the wheel into their own environment and retain their supported web3.py version. The wheel installs the package, not an editable checkout. Building it does not publish anything.

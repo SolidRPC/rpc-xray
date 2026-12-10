@@ -1100,13 +1100,22 @@ add(
     7,
 )
 
+heads = f"rpc_xray_head_block{{{SEL}}}"
+missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider) {heads})"
+partial = f"({monitored} and on() count({missing_heads}))"
 head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Latest observed block height and oldest last advance per chain and provider. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
+    "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
     head_keys,
     [
+        (
+            "Head data",
+            f"(0 * count by(chain,provider)({missing_heads})) or (1 + 0 * count by(chain,provider)({heads}))",
+            "short",
+            0,
+        ),
         (
             "Latest block",
             f"max by (chain,provider)(rpc_xray_head_block{{{SEL}}})",
@@ -1132,6 +1141,15 @@ table(
     7,
     "Head age",
 )
+head_format = panels[-1]["fieldConfig"]["overrides"][0]["properties"]
+head_format.append({"id": "custom.cellOptions", "value": {"type": "color-text"}})
+head_format.append({
+    "id": "mappings",
+    "value": [{"type": "value", "options": {
+        "0": {"text": "Missing", "color": AMBER},
+        "1": {"text": "Measured", "color": GREEN},
+    }}],
+})
 
 
 distribution(
@@ -1574,17 +1592,17 @@ ranking(
 
 row(27, "Incidents", 56)
 
-incident_status = f"(2 + 0 * count({live_alerts})) or (1 + 0 * count({pending})) or (0 * {monitored}) or (3 + 0 * {signal})"
+incident_status = f"(2 + 0 * count({live_alerts})) or (1 + 0 * count({pending})) or (4 + 0 * {partial}) or (0 * {monitored}) or (3 + 0 * {signal})"
 kpi(
     42,
-    "Incident status",
+    "Status",
     incident_status,
     "short",
     0,
     57,
     4,
     NEUTRAL,
-    "Firing takes precedence over pending. Quiet requires both selected request telemetry and an incident rule evaluation.",
+    "Firing takes precedence over pending. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
     0,
     "No samples",
 )
@@ -1595,12 +1613,13 @@ status_tile(
         1: ("Pending", AMBER),
         2: ("Firing", RED),
         3: ("Awaiting rules", NEUTRAL),
+        4: ("Missing heads", AMBER),
     },
 )
 
 kpi(
     9,
-    "Firing incidents",
+    "Firing",
     f"count({live_alerts}) or (0 * {monitored})",
     "short",
     4,
@@ -1611,12 +1630,12 @@ kpi(
     0,
 )
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Firing incidents", [(NEUTRAL, None), (GREEN, 0), (RED, 1)])
+    threshold_override("Firing", [(NEUTRAL, None), (GREEN, 0), (RED, 1)])
 ]
 
 kpi(
     10,
-    "Pending incidents",
+    "Pending",
     f"count({pending}) or (0 * {monitored})",
     "short",
     8,
@@ -1628,7 +1647,7 @@ kpi(
 )
 
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Pending incidents", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
+    threshold_override("Pending", [(NEUTRAL, None), (GREEN, 0), (AMBER, 1)])
 ]
 
 kpi(
@@ -1673,7 +1692,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
 
 kpi(
     12,
-    "Head lag (blocks)",
+    "Block lag",
     f"max({peer_lag})",
     "short",
     20,
@@ -1702,6 +1721,7 @@ end_marker = f'label_replace(max by (alertname) ({new_at_end}), "incident", "Fir
 timeline = " or on () ".join(
     [
         f"({history_firing} or {end_marker})",
+        history_state(f"4 + 0 * {partial}", "Missing heads"),
         history_state(f"0 * {monitored}", "Quiet"),
         history_state(f"2 + 0 * {signal}", "Awaiting rules"),
         history_state("vector(3)", "No samples"),
@@ -1713,7 +1733,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Quiet requires both request samples and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+        "description": "Each row shows when a rule fired on any selected provider. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {
@@ -1723,6 +1743,7 @@ add(
                         "type": "value",
                         "options": {
                             "0": {"text": "Quiet", "color": "dark-green"},
+                            "4": {"text": "Missing heads", "color": AMBER},
                             "1": {"text": "Firing", "color": RED},
                             "2": {"text": "Awaiting rules", "color": AMBER},
                             "3": {"text": "No samples", "color": "panel-bg"},

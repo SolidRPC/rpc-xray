@@ -1,3 +1,4 @@
+import { PROBE_DROPPED_HEADERS, PROBE_DROPPED_HEADER_PREFIXES } from "./contract.js";
 import { chainLabel } from "./chains.js";
 import {
   classifyFailure,
@@ -10,7 +11,7 @@ import {
 } from "./classify.js";
 import { Registry, type GaugeSample } from "./registry.js";
 
-export const VERSION = "0.2.3";
+export const VERSION = "0.3.0";
 
 const MAX_ENDPOINTS = 32;
 const MAX_PENDING = 2000;
@@ -46,6 +47,7 @@ interface Pending {
 }
 
 interface Endpoint {
+  passiveAt?: number;
   sequence: number;
   url: string;
   provider: string;
@@ -153,9 +155,21 @@ export class Xray {
 
   configure(options?: XrayOptions): void {
     if (!options) return;
+    if (options.probeIntervalSeconds !== undefined) {
+      const seconds = options.probeIntervalSeconds;
+      if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Invalid probe interval");
+      const interval = Math.min(60, Math.ceil(seconds));
+      if (interval !== this.options.probeIntervalSeconds) {
+        this.options.probeIntervalSeconds = interval;
+        for (const endpoint of this.endpoints.values()) {
+          if (endpoint.timer) clearInterval(endpoint.timer);
+          endpoint.timer = undefined;
+          this.schedule(endpoint);
+        }
+      }
+    }
     for (const key of [
       "maxBodyBytes",
-      "probeIntervalSeconds",
       "valuePerRequest",
       "revenuePerHour",
       "offers",
@@ -382,10 +396,11 @@ export class Xray {
 
   private schedule(endpoint: Endpoint): void {
     const interval = this.options.probeIntervalSeconds;
+    if (interval <= 0 && endpoint.chain !== undefined) return;
     const run = () => {
       void this.tick(endpoint).catch(() => undefined);
     };
-    unref(setTimeout(run, 0));
+
     const period = interval > 0 ? interval * 1000 : 5000;
     endpoint.timer = setInterval(() => {
       if (interval <= 0 && endpoint.chain !== undefined) {
@@ -396,10 +411,23 @@ export class Xray {
       run();
     }, period);
     unref(endpoint.timer);
+    const timer = endpoint.timer;
+    unref(
+      setTimeout(() => {
+        if (endpoint.timer === timer) run();
+      }, 0),
+    );
   }
 
   private async call(endpoint: Endpoint, method: string): Promise<unknown> {
     const headers = new Headers((endpoint.headers ?? undefined) as HeadersInit | undefined);
+    new Headers(headers).forEach((_, name) => {
+      if (
+        PROBE_DROPPED_HEADERS.has(name) ||
+        PROBE_DROPPED_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix))
+      )
+        headers.delete(name);
+    });
     headers.set("content-type", "application/json");
     headers.delete("content-length");
     const response = await endpoint.fetchImpl(endpoint.url, {
@@ -433,7 +461,12 @@ export class Xray {
     endpoint.busy = true;
     try {
       if (endpoint.chain === undefined) await this.detect(endpoint);
-      if (this.options.probeIntervalSeconds > 0) await this.probe(endpoint);
+      const period = this.options.probeIntervalSeconds * 1000;
+      if (
+        period > 0 &&
+        (endpoint.passiveAt === undefined || nowMs() - endpoint.passiveAt >= period)
+      )
+        await this.probe(endpoint);
     } finally {
       endpoint.busy = false;
     }
@@ -475,7 +508,12 @@ export class Xray {
 
   private observeHead(endpoint: Endpoint, head: number): void {
     const now = Date.now();
-    if (endpoint.head === undefined || head > endpoint.head) endpoint.lastAdvance = now;
+    if (
+      endpoint.head === undefined ||
+      now - (endpoint.observedAt ?? 0) > 120_000 ||
+      head > endpoint.head
+    )
+      endpoint.lastAdvance = now;
     endpoint.head = head;
     endpoint.observedAt = now;
     if (endpoint.lastAdvance !== undefined && now - endpoint.lastAdvance > STALE_SECONDS * 1000)
@@ -504,7 +542,10 @@ export class Xray {
   ): void {
     if (status < 400) {
       const head = passiveHead(context.request, text);
-      if (head !== undefined) this.observeHead(context.endpoint, head);
+      if (head !== undefined) {
+        context.endpoint.passiveAt = nowMs();
+        this.observeHead(context.endpoint, head);
+      }
     }
     this.finish(context, classifyResponse(context.request, status, text), started, status);
   }
@@ -648,8 +689,7 @@ export class Xray {
     const latest = new Map<string, Endpoint>();
     for (const endpoint of this.endpoints.values()) {
       if (endpoint.chain === undefined || endpoint.observedAt === undefined) continue;
-      if (now - endpoint.observedAt > Math.max(120_000, this.options.probeIntervalSeconds * 3000))
-        continue;
+      if (now - endpoint.observedAt > 120_000) continue;
       const key = JSON.stringify([endpoint.chain, endpoint.provider]);
       if ((latest.get(key)?.observedAt ?? 0) <= endpoint.observedAt) latest.set(key, endpoint);
     }

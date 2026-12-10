@@ -129,6 +129,33 @@ for (const vector of vectors) {
   });
 }
 
+for (const chain of ["ethereum", undefined]) {
+  test("passive traffic with " + (chain ?? "automatic discovery"), async () => {
+    const telemetry = new Xray({ probeIntervalSeconds: 0 });
+    const methods: string[] = [];
+    const send = telemetry.wrap(
+      async (_url: string, init?: RequestInit) => {
+        const { id, method } = JSON.parse(String(init?.body));
+        methods.push(method);
+        return Response.json({ jsonrpc: "2.0", id, result: "0x1" });
+      },
+      chain ? { chain } : undefined,
+    );
+    try {
+      await send("http://rpc.example", rpc("eth_getBalance"));
+      const text = await until(
+        () => telemetry.metrics(),
+        /rpc_xray_requests_total\{chain="ethereum",[^}]*outcome="ok"\} 1/,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(methods, chain ? ["eth_getBalance"] : ["eth_getBalance", "eth_chainId"]);
+      assert.doesNotMatch(text, /rpc_xray_probe_requests_total\{/);
+    } finally {
+      telemetry.close();
+    }
+  });
+}
+
 test("explicit networks stay separate when wrappers share a URL", async () => {
   const instance = new Xray({ probeIntervalSeconds: 0 });
   try {
@@ -272,7 +299,7 @@ test("slow requests add to the slow seconds counter", async () => {
   instance.close();
 });
 
-test("the head probe reports head, age and lag", async () => {
+test("the configured head probe reports head, age and lag", async () => {
   const instance = new Xray({ probeIntervalSeconds: 1 });
   const wrapped = instance.wrap(fetch);
   await (await wrapped(mock.url, rpc("eth_gasPrice"))).text();
@@ -557,5 +584,62 @@ test("probes follow credential rotation and removal on the same endpoint", async
     await until(() => seen.join(","), /anonymous/);
   } finally {
     instance.close();
+  }
+});
+
+test("default, capped and disabled probe schedules", async (t) => {
+  const timers = t.mock.method(globalThis, "setInterval");
+  const x = new Xray();
+  try {
+    await x.wrap(fetch, { chain: "ethereum" })(mock.url, rpc("eth_call"));
+    await until(() => x.metrics(), /rpc_xray_probe_requests_total\{[^}]*result="ok"/);
+    assert.ok(timers.mock.calls.some((call) => call.arguments[1] === 15000));
+    x.configure({ probeIntervalSeconds: 120 });
+    assert.ok(timers.mock.calls.some((call) => call.arguments[1] === 60000));
+    const before = timers.mock.callCount();
+    x.configure({ probeIntervalSeconds: 0 });
+    assert.equal(timers.mock.callCount(), before);
+  } finally {
+    x.close();
+  }
+});
+
+test("recent heads suppress only matching probes and credentials survive filtering", async () => {
+  const x = new Xray({ probeIntervalSeconds: 1 });
+  const seen: string[] = [];
+  const wrapped = x.wrap(
+    async (input, init) => {
+      const r = new Request(input as RequestInfo, init as RequestInit);
+      const { id } = (await r.json()) as { id: number };
+      if (id === 1) {
+        seen.push(
+          [
+            new URL(r.url).pathname,
+            r.headers.get("x-vendor-key"),
+            r.headers.get("traceparent"),
+            r.headers.get("x-request-id"),
+          ].join("|"),
+        );
+      }
+      return Response.json({ jsonrpc: "2.0", id, result: "0x10" });
+    },
+    { chain: "ethereum" },
+  );
+  const headers = { "X-Vendor-Key": "secret", Traceparent: "trace", "X-Request-Id": "id" };
+  try {
+    const active = () =>
+      wrapped("https://rpc.example/active", { ...rpc("eth_blockNumber", 2), headers });
+    await active();
+    await wrapped("https://rpc.example/other", { ...rpc("eth_call", 2), headers });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    seen.length = 0;
+    for (let i = 0; i < 25; i++) {
+      await active();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.deepEqual(seen, ["/other|secret||"]);
+    await until(() => seen.join(","), /active\|secret\|\|/);
+  } finally {
+    x.close();
   }
 });

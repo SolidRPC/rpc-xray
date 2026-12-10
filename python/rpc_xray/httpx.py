@@ -3,6 +3,7 @@ import asyncio
 import httpx
 
 from .core import Xray
+from . import probes
 
 
 class _Capture:
@@ -218,6 +219,46 @@ def _attach(xray, observation, response, async_mode=False):
     return response
 
 
+def _probe_request(url, headers):
+    return httpx.Request(
+        "POST",
+        url,
+        headers=headers,
+        content=probes.BODY,
+        extensions={"timeout": httpx.Timeout(5).as_dict()},
+    )
+
+
+def _probe(inner, url, headers):
+    response = inner.handle_request(_probe_request(url, headers))
+    try:
+        if not response.is_success:
+            return None
+        data = bytearray()
+        for chunk in response.iter_bytes():
+            if len(data) + len(chunk) > 65536:
+                return None
+            data.extend(chunk)
+        return bytes(data)
+    finally:
+        response.close()
+
+
+async def _async_probe(inner, url, headers):
+    response = await inner.handle_async_request(_probe_request(url, headers))
+    try:
+        if not response.is_success:
+            return None
+        data = bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(data) + len(chunk) > 65536:
+                return None
+            data.extend(chunk)
+        return bytes(data)
+    finally:
+        await response.aclose()
+
+
 class Transport(httpx.BaseTransport):
     def __init__(self, xray: Xray, *, chain="unknown", transport=None):
         self.xray, self.chain = xray, chain
@@ -225,6 +266,12 @@ class Transport(httpx.BaseTransport):
 
     def handle_request(self, request):
         observation = _begin(self.xray, self.chain, request)
+        if observation and self.xray.probe_interval_seconds:
+            try:
+                url, headers = request.url, probes.headers_for(request.headers)
+                probes.track(self, url, lambda: _probe(self.inner, url, headers), False)
+            except Exception:
+                pass
         try:
             response = self.inner.handle_request(request)
         except Exception as error:
@@ -240,6 +287,7 @@ class Transport(httpx.BaseTransport):
         return _attach(self.xray, observation, response)
 
     def close(self):
+        probes.stop(self.xray, self)
         self.inner.close()
 
 
@@ -250,6 +298,14 @@ class AsyncTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request):
         observation = _begin(self.xray, self.chain, request)
+        if observation and self.xray.probe_interval_seconds:
+            try:
+                url, headers = request.url, probes.headers_for(request.headers)
+                probes.track(
+                    self, url, lambda: _async_probe(self.inner, url, headers), True
+                )
+            except Exception:
+                pass
         try:
             response = await self.inner.handle_async_request(request)
         except BaseException as error:
@@ -267,4 +323,5 @@ class AsyncTransport(httpx.AsyncBaseTransport):
         return _attach(self.xray, observation, response, True)
 
     async def aclose(self):
+        probes.stop(self.xray, self)
         await self.inner.aclose()

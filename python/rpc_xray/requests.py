@@ -3,6 +3,7 @@ from requests.adapters import BaseAdapter
 from urllib3.exceptions import DecodeError, TimeoutError as UrllibTimeout
 
 from .httpx import _Capture
+from . import probes
 
 
 def _failure(error):
@@ -103,6 +104,28 @@ class RequestsAdapter(BaseAdapter):
                 observation = self.xray.start(request.url, self.chain, request.body)
         except Exception:
             pass
+        if observation and self.xray.probe_interval_seconds:
+            try:
+                url, headers = request.url, probes.headers_for(request.headers)
+                settings = {
+                    k: kwargs[k] for k in ("verify", "cert", "proxies") if k in kwargs
+                }
+
+                def send_probe():
+                    req = requests.Request(
+                        "POST", url, headers=headers, data=probes.BODY
+                    ).prepare()
+                    with self.inner.send(
+                        req, stream=True, timeout=5, **settings
+                    ) as reply:
+                        if 200 <= reply.status_code < 300:
+                            data = reply.raw.read(65537, decode_content=True)
+                            return data if len(data) <= 65536 else None
+                    return None
+
+                probes.track(self, url, send_probe)
+            except Exception:
+                pass
         try:
             response = self.inner.send(request, **kwargs)
         except Exception as error:
@@ -138,6 +161,7 @@ class RequestsAdapter(BaseAdapter):
         return response
 
     def close(self):
+        probes.stop(self.xray, self)
         self.inner.close()
 
 

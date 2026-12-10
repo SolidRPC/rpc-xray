@@ -23,16 +23,33 @@ Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Pr
 
 For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/guide.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/guide.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/guide.md#start-the-monitoring-stack).
 
+### Head monitoring
+
+The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+
+Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+
+| SDK | Example interval | Disable scheduled probes |
+|---|---|---|
+| JavaScript | `probeIntervalSeconds: 30` | `probeIntervalSeconds: 0` |
+| Python | `probe_interval_seconds=30` | `probe_interval_seconds=0` |
+| Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
+| Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
+
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
+
+With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
+
 <a id="configuration"></a>
 <details>
 <summary>JavaScript configuration</summary>
 
-The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
+The following options apply to JavaScript. See the SDK guides for other languages.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
+| `probeIntervalSeconds` | `15` | Seconds between head probes, capped at 60. Set `0` to disable. |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
@@ -76,7 +93,7 @@ Prometheus evaluates each network and provider separately.
 - Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
 - A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
 - Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
-- With one endpoint, lag is zero and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
+- With one endpoint, peer lag is unavailable and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
 A separate warning reports missing SDK metrics. See the [dashboard guide](docs/guide.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/guide.md#a-503-incident-from-firing-to-recovery).
 
@@ -95,10 +112,10 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.2.3 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.2.3) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.2.3 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.2.3/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.2.3](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.2.3) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.2.3 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.2.3) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.3.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.3.0) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.3.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.3.0/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.3.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.3.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.3.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.3.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 <a id="development-and-release-testing"></a>
 

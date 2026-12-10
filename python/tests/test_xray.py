@@ -209,9 +209,9 @@ def test_probe_metrics_concurrency_and_limits():
     )
     assert lag.value == 10
     bounds = json.loads((ROOT / "spec/contract.json").read_text())["buckets"]
-    assert {s.labels["le"] for s in values if s.name.endswith("duration_seconds_bucket")} == {
-        *map(str, bounds), "+Inf"
-    }
+    assert {
+        s.labels["le"] for s in values if s.name.endswith("duration_seconds_bucket")
+    } == {*map(str, bounds), "+Inf"}
     for i in range(40):
         xray.start(f"https://rpc{i}.example", "ethereum", REQUEST).finish(200, OK)
     assert len(xray._endpoints) == 32
@@ -382,8 +382,8 @@ def test_passive_head_expires_when_app_stops_polling():
     xray._heads[base] = (head, advanced - 600, seen - 600)
     assert gauge(xray, "rpc_xray_head_age_seconds") is None
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
-    assert gauge(xray, "rpc_xray_head_age_seconds") >= 600
-    assert xray._stale_seen
+    assert gauge(xray, "rpc_xray_head_age_seconds") < 5
+    assert not xray._stale_seen
 
 
 def test_offer_enabled_by_default_and_logged_once():
@@ -450,3 +450,102 @@ def test_http_status_is_per_exchange():
         if s.name == "rpc_xray_http_responses_total"
     }
     assert codes == {"200": 1, "418": 1, "429": 1, "503": 1}
+
+
+def test_scheduled_probe_refresh_and_shutdown():
+    assert Xray().probe_interval_seconds == 15
+    assert Xray(probe_interval_seconds=120).probe_interval_seconds == 60
+    calls = []
+
+    def respond(request):
+        calls.append(
+            (json.loads(request.content)["method"], request.headers["authorization"])
+        )
+        return httpx.Response(200, content=OK)
+
+    xray = Xray(probe_interval_seconds=1)
+    transport = Transport(
+        xray, chain="ethereum", transport=httpx.MockTransport(respond)
+    )
+    with httpx.Client(transport=transport) as client:
+        for token in ("old", "new"):
+            client.post(
+                "https://rpc.example",
+                content=REQUEST.replace(b"eth_blockNumber", b"eth_call"),
+                headers={"authorization": token},
+            )
+        limit = time.monotonic() + 4
+        while "rpc_xray_head_block{" not in xray.metrics() and time.monotonic() < limit:
+            time.sleep(0.02)
+        assert 'result="ok"} 1' in xray.metrics()
+    time.sleep(1.1)
+    assert calls == [
+        ("eth_call", "old"),
+        ("eth_call", "new"),
+        ("eth_blockNumber", "new"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_async_probe_rejects_mismatched_reply():
+    async def respond(request):
+        return httpx.Response(200, content=OK.replace(b'"id":1', b'"id":2'))
+
+    xray = Xray(probe_interval_seconds=1)
+    transport = AsyncTransport(
+        xray, chain="ethereum", transport=httpx.MockTransport(respond)
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.post("https://rpc.example", content=REQUEST)
+        for _ in range(200):
+            if 'result="error"} 1' in xray.metrics():
+                break
+            await asyncio.sleep(0.02)
+        assert 'result="error"} 1' in xray.metrics()
+        assert "rpc_xray_head_block{" not in xray.metrics()
+        xray.close()
+
+
+@pytest.mark.asyncio
+async def test_recent_head_skips_only_its_endpoint_then_resumes():
+    seen = []
+
+    async def respond(request):
+        assert request.headers["x-vendor-key"] == "secret"
+        if request.headers.get("traceparent"):
+            assert request.headers["x-request-id"] == "id"
+        else:
+            assert "x-request-id" not in request.headers
+            seen.append(request.url.path)
+        return httpx.Response(200, content=OK)
+
+    xray = Xray(probe_interval_seconds=1)
+    transport = AsyncTransport(
+        xray, chain="ethereum", transport=httpx.MockTransport(respond)
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        for path in ("/active", "/other"):
+            await client.post(
+                "https://rpc.example" + path,
+                content=REQUEST
+                if path == "/active"
+                else REQUEST.replace(b"eth_blockNumber", b"eth_call"),
+                headers={
+                    "Traceparent": "trace",
+                    "X-Request-ID": "id",
+                    "X-Vendor-Key": "secret",
+                },
+            )
+        for _ in range(80):
+            xray.start("https://rpc.example/active", "ethereum", REQUEST).finish(
+                200, OK
+            )
+            if seen:
+                break
+            await asyncio.sleep(0.05)
+        assert seen == ["/other"]
+        for _ in range(80):
+            if "/active" in seen:
+                break
+            await asyncio.sleep(0.05)
+        assert "/active" in seen

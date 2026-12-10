@@ -21,7 +21,9 @@ set +a
 ./target/debug/rpc-xray-example
 ```
 
-The app listens on `127.0.0.1:9464` by default. It makes no chain discovery or head probe calls. Polls do not overlap and requests time out after 4.5 seconds. There are no application retries. Metrics scrapes add zero RPC requests. Head gauges come from the app's own `eth_blockNumber` answers, so stale-head and lag incidents work with no extra calls.
+The app listens on `127.0.0.1:9464` by default. The pinned 0.2.3 SDK makes no chain discovery or head probe calls. Polls do not overlap and requests time out after 4.5 seconds. There are no application retries. Metrics scrapes add zero RPC requests. Head gauges come from the app's own `eth_blockNumber` answers, so stale-head and lag incidents work with no extra calls.
+
+When testing the 0.3.0 source, the adapter checks every 15 seconds. It skips the probe while the app keeps reading valid heads from that endpoint and network. The one-second limit applies to application polling. See [probe settings](../../spec/README.md#head-probe) to opt out when integrating.
 
 ```bash
 curl http://127.0.0.1:9464/

@@ -79,13 +79,32 @@ Batches: each request entry takes the outcome of the response entry with the sam
 
 ## Head probe
 
-JavaScript polls each endpoint with `eth_blockNumber` every `probeIntervalSeconds` (default 15, `0` turns the probe off). Supply an explicit chain as well to disable its chain discovery calls.
+The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
-Python, Go, and Rust never schedule probes or discover chains. All four SDKs can read the head from application traffic. JavaScript does this when scheduled probes are disabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
+Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+
+| SDK | Example interval | Disable scheduled probes |
+|---|---|---|
+| JavaScript | `probeIntervalSeconds: 30` | `probeIntervalSeconds: 0` |
+| Python | `probe_interval_seconds=30` | `probe_interval_seconds=0` |
+| Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
+| Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
+
+For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
+
+With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
+
+Each valid application read refreshes the interval even if the height stays the same. A failed or mismatched reply does not refresh it. Checks resume sending probes on the first scheduled tick without a recent read. A probe that already started can finish.
+
+Probes preserve authorization, cookies and custom API keys. The adapters remove common request IDs, correlation IDs, tracing headers and `Idempotency-Key` from the copied headers. Application requests keep their original headers. Client defaults or middleware can add headers again. Use passive mode for custom per-request headers that must never be reused.
+
+JavaScript checks immediately, so its first probe may start before the application reply arrives. The other HTTP adapters start after the first interval following an instrumented request. They reuse the client transport, endpoint and most recent request credentials. Use passive mode for signatures or credentials that cannot be replayed. Keep registries scoped to one credential context. Stop background polling with `close()` in JavaScript, Python and Rust or `Close()` in Go. Async HTTPX polling requires asyncio. Close Python transports when finished. Manual observation APIs have no transport and never schedule probes. Rust automatic polling requires the reqwest feature and a Tokio runtime.
+
+All four SDKs can read the head from application traffic. JavaScript also does this while scheduled probes are enabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
 
 Python, Go and Rust applications can also record results from separate unwrapped probes with `record_probe` / `RecordProbe`. A failed probe increments the `error` result and leaves the last known head intact. Probe calls are counted only in `rpc_xray_probe_requests_total`.
 
-The head gauge follows the latest observation, including a lower height after a rollback. Only an increase from the immediately previous observation updates the last-advance timestamp after initialization. Every head observation refreshes a last-seen time. In passive mode SDKs export the four head gauges only for endpoints observed within the last 120 seconds, and compute lag among those endpoints only. This keeps an application that stops polling from raising a false stale-head incident, while an application that keeps polling a frozen provider still sees the head age grow. Without recent observations, head gauges are absent. Native SDKs aggregate head observations by chain and provider host, so use distinct hosts if individual routes need independent head measurements.
+The head gauge follows the latest observation, including a lower height after a rollback. An increase updates the last-advance timestamp. After more than 120 seconds without observations the next measurement starts a new window, so an unobserved gap cannot trigger a stale incident. Every head observation refreshes a last-seen time. In passive mode SDKs export the four head gauges only for endpoints observed within the last 120 seconds, and compute lag among those endpoints only. This keeps an application that stops polling from raising a false stale-head incident, while an application that keeps polling a frozen provider still sees the head age grow. Without recent observations, head gauges are absent. Native SDKs aggregate head observations by chain and provider host, so use distinct hosts if individual routes need independent head measurements.
 
 ## Offer
 
@@ -97,6 +116,6 @@ Each SDK also writes at most one log line per registry (once per process with on
 
 ## Shared sources and conformance
 
-`contract.json` is the source for chain names, method names, histogram buckets, caller codes, and error patterns. `scripts/generate-contract.py` writes the language copies. Run it after contract edits and commit the results together. CI checks that generated files match.
+`contract.json` is the source for chain names, method names, histogram buckets, caller codes, error patterns and the headers excluded from probes. Use lowercase names in `probeDroppedHeaders` and lowercase prefixes in `probeDroppedHeaderPrefixes`. Each adapter handles HTTP body framing separately. `scripts/generate-contract.py` writes the language copies. Run it after contract edits and commit the results together. CI checks that generated files match.
 
 `vectors.json` is run by all four SDKs. Each implementation also tests transport behavior, bounded capture, and metric output. Real-client tests cover web3.py and HTTPX sync/async compressed responses, Go client timeouts, and Alloy HTTP status precedence. Python CI tests the minimum HTTPX version and the latest compatible release, including the installed wheel's compression tests. The complete HTTP, go-ethereum, and Alloy examples use only local mock RPCs in CI. They verify `/metrics`, errors and recovery, pacing, credential omission, and shutdown.

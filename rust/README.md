@@ -28,7 +28,7 @@ Add the direct dependencies used below to your app. Enable `gzip` if your endpoi
 
 ```toml
 [dependencies]
-solidrpc-rpc-xray = "0.2.3"
+solidrpc-rpc-xray = "0.3.0"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip"] }
 serde_json = "1"
 ```
@@ -58,7 +58,7 @@ Enable `alloy` and use `XrayHttp` as the HTTP transport. This feature includes r
 ```toml
 [dependencies]
 alloy = { version = "2.5", default-features = false, features = ["providers", "rpc-client", "reqwest-rustls-tls"] }
-solidrpc-rpc-xray = { version = "0.2.3", features = ["alloy"] }
+solidrpc-rpc-xray = { version = "0.3.0", features = ["alloy"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 ```
 
@@ -95,11 +95,13 @@ The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README
 
 Duration runs through completion, read failure or drop. Consume or drop the response promptly. Fully captured HTTP error bodies also contribute to response bytes.
 
-The SDK adds no RPC calls. Supply a chain label explicitly. It does not detect chains or run head probes. `Options` accepts `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
+Supply a chain label explicitly. `Options` accepts `probe_interval_seconds`, `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 
-Head freshness comes from traffic you already send. A successful `eth_blockNumber` response or a block object returned by `eth_getBlockByNumber("latest", false)` or its full-transaction variant updates the head, head age, last-advance and lag gauges for that chain and provider. A batch entry counts too. No extra request is made. Head gauges are exported while observations stay fresh, up to 120 seconds after the last one, so an app that stops polling does not raise a false stale-head incident. With one observed provider, lag is zero. A second fresh provider on the same chain makes comparison possible. Alloy's `get_block_number` sends `eth_blockNumber`, so most Alloy apps get head metrics with no change.
+The HTTP adapter checks each endpoint and network every 15 seconds. After each interval it sends `eth_blockNumber` only if the app has supplied no valid head during that interval. Set `probe_interval_seconds: 30` for 30 seconds. Intervals above 60 seconds are capped. Set `probe_interval_seconds: 0` for passive measurement, including when credentials require per-request signatures. Stop polling with `close()` on the registry. See [head monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#head-probe).
 
-If your app never reads the latest head, call `telemetry.record_probe(url, chain, Some(head))`, or `None` on failure, after a separate unwrapped probe. Probe results are also counted in `rpc_xray_probe_requests_total`. With no head observations, head gauges remain absent. Scraping metrics never contacts an RPC endpoint.
+Application traffic can also measure freshness. A successful `eth_blockNumber` response or a block object returned by `eth_getBlockByNumber("latest", false)` or its full-transaction variant updates the head, head age, last-advance and lag gauges for that chain and provider. A batch entry counts too. Reading an application response adds no calls. Head gauges are exported while observations stay fresh, up to 120 seconds after the last one, so an app that stops polling does not raise a false stale-head incident. With one observed provider the raw lag gauge is zero, but Grafana marks peer lag unavailable. A second fresh provider on the same chain makes comparison possible. Alloy's `get_block_number` sends `eth_blockNumber`, so most Alloy apps get head metrics with no change.
+
+If scheduled probes are off and your app never reads the latest head, call `telemetry.record_probe(url, chain, Some(head))`, or `None` on failure, after a separate unwrapped probe. Probe results are also counted in `rpc_xray_probe_requests_total`. With no head observations, head gauges remain absent. Scraping metrics never contacts an RPC endpoint.
 
 ## Test and package
 
