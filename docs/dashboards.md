@@ -17,7 +17,7 @@ For a registry install, use the [current examples](https://github.com/SolidRPC/r
 
 The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
 
-Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript detects chains and probes heads itself, described below.
+Python, Go, and Rust add no RPC calls of their own. They read the chain head from successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` responses your application already receives, so a stale or lagging provider shows up as soon as your app polls the head. Supply a chain label explicitly. If your app never reads the latest head, record a separate probe with `record_probe` or `RecordProbe`. JavaScript can detect chains and optionally probe heads.
 
 ## Install
 
@@ -41,7 +41,7 @@ const client = createPublicClient({
 await serveMetrics({ host: "127.0.0.1", port: 9464 });
 ```
 
-Here `url` is your existing endpoint. The explicit chain label and disabled probes keep instrumentation from adding RPC calls. With default options, a successful first call to a new endpoint normally makes three RPC requests in total (the application call, one chain-ID lookup and one head probe). The SDK then probes every 15 seconds. Disabling probes alone still permits the chain lookup. [Request overhead](#what-it-does-to-your-requests)
+Here `url` is your existing endpoint. Supplying the chain skips discovery. Explicitly disabling probes also works with the published 0.2.3 package. [Request overhead](#what-it-does-to-your-requests)
 
 Start with the [complete plain Node.js example](../examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](../js/README.md) cover ethers and existing HTTP servers.
 
@@ -60,7 +60,8 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
    or timeouts. Explain any required call-site changes, including Rust's
    explicit reqwest response wrapper. Keep credentials out of code and logs.
 4. Respect the application's request budget. In JavaScript, to add zero RPC calls, set
-   probeIntervalSeconds: 0 AND supply the correct chain for every endpoint.
+   probeIntervalSeconds: 0 and supply the correct chain for every endpoint.
+   Probes default to off from 0.3.0. Earlier releases need the explicit zero.
    Use existing latest-head reads for freshness. Otherwise document
    the eth_chainId detection calls and eth_blockNumber probe overhead.
    Python, Go, and Rust add no RPC calls and require explicit chain labels.
@@ -279,18 +280,18 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 
 Python and Go wrap HTTP transports. They return the underlying response while observing bounded copies as your code reads its body. Rust provides an explicit reqwest response wrapper and an Alloy HTTP transport that observes the original status before decoding packets. These adapters do not add body reads, retries, or deadline changes. Read each SDK's body-consumption notes before using streaming clients. Metrics are available after consumption or closure. The shared [specification](../spec/README.md) describes these language boundaries.
 
-By default, the JavaScript SDK detects each endpoint's chain with `eth_chainId` (up to three attempts) and probes `eth_blockNumber` immediately after discovery, then every 15 seconds, about 173,000 probe requests per 30-day month per endpoint. Change the probe interval with `probeIntervalSeconds`.
+JavaScript 0.3.0 calls `eth_chainId` only when you omit `chain` (up to three attempts). Head probes are off by default. Set `probeIntervalSeconds: 15` to restore the previous behavior, an immediate `eth_blockNumber` probe followed by one every 15 seconds, about 173,000 calls per endpoint per 30 days. The local demo opts in so its simulated heads stay visible.
 
 For **zero additional RPC calls**, set `probeIntervalSeconds: 0` and supply an explicit `chain` to every wrapper. Disabling probes alone does not disable chain detection. Request counters and latency remain available. The wrapper measures head age from matching block-number and latest-block responses while observations remain fresh. The dashboard needs two measured providers on the same chain to show peer lag. Scraping `/metrics` itself never triggers RPC calls.
 
 ## Configuration
 
-The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
+These defaults apply to JavaScript 0.3.0 in this checkout. Supply `chain` for zero extra calls. The published 0.2.3 example explicitly disables its default 15-second probes. See the language SDK READMEs for Python, Go, and Rust options.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
+| `probeIntervalSeconds` | `0` | Head probes are off. Set `15` to poll every 15 seconds. |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
@@ -318,10 +319,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.2.3.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.3.0.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.2.3.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.3.0.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](../examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

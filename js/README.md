@@ -18,8 +18,10 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 
 ## Install
 
+These examples use 0.3.0. If npm does not have this version yet, use the local package instructions below. With 0.2.3, also set `probeIntervalSeconds: 0` to avoid periodic calls.
+
 ```bash
-npm install @solidrpc/rpc-xray
+npm install @solidrpc/rpc-xray@0.3.0
 ```
 
 To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray/blob/main/docs/dashboards.md#development-and-release-testing). They build a local npm tarball without changing the application's package import.
@@ -28,13 +30,15 @@ For a runnable app without a framework, use the [complete plain Node.js example]
 
 ## First-request cost
 
+In 0.3.0 head probes default to off. Supply `chain` for zero extra calls. If your application never reads the latest block, opt in with `probeIntervalSeconds: 15` to keep head age and lag measurements after upgrading.
+
 For a new endpoint, one application call has the following cost when discovery succeeds on the first attempt.
 
-| Fetch wrapper options                            |                                First RPC requests | Background requests             |
-| ------------------------------------------------ | ------------------------------------------------: | ------------------------------- |
-| Default                                          | 3 (application, `eth_chainId`, `eth_blockNumber`) | One head probe every 15 seconds |
-| `{ probeIntervalSeconds: 0 }`                    |                 2 (application and `eth_chainId`) | None after discovery            |
-| `{ chain: "ethereum", probeIntervalSeconds: 0 }` |                              1 (application only) | None                            |
+| Fetch wrapper options                             |                       First RPC requests | Background requests             |
+| ------------------------------------------------- | ---------------------------------------: | ------------------------------- |
+| Default                                           |        2 (application and `eth_chainId`) | None after discovery            |
+| `{ chain: "ethereum" }`                           |                     1 (application only) | None                            |
+| `{ chain: "ethereum", probeIntervalSeconds: 15 }` | 2 (application and immediate head probe) | One head probe every 15 seconds |
 
 Set the chain to match your endpoint. Discovery can take up to three attempts. Scraping `/metrics` adds zero RPC requests in all three modes. The examples below use passive measurement.
 
@@ -45,7 +49,7 @@ import { createPublicClient, http } from "viem";
 import { xray, serveMetrics } from "@solidrpc/rpc-xray";
 
 const client = createPublicClient({
-  transport: http(url, { fetchFn: xray(fetch, { chain: "ethereum", probeIntervalSeconds: 0 }) }),
+  transport: http(url, { fetchFn: xray(fetch, { chain: "ethereum" }) }),
 });
 await serveMetrics();
 ```
@@ -57,7 +61,7 @@ import { FetchRequest, JsonRpcProvider } from "ethers";
 import { xrayEthers, serveMetrics } from "@solidrpc/rpc-xray";
 
 const request = new FetchRequest(url);
-request.getUrlFunc = xrayEthers({ chain: "ethereum", probeIntervalSeconds: 0 });
+request.getUrlFunc = xrayEthers({ chain: "ethereum" });
 const provider = new JsonRpcProvider(request);
 await serveMetrics();
 ```
@@ -71,7 +75,7 @@ Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bo
 ```ts
 import { xray } from "@solidrpc/rpc-xray";
 
-const rpcFetch = xray(fetch, { chain: "ethereum", probeIntervalSeconds: 0 });
+const rpcFetch = xray(fetch, { chain: "ethereum" });
 const response = await rpcFetch(url, { method: "POST", body: JSON.stringify(call) });
 ```
 
@@ -124,7 +128,7 @@ For no additional RPC traffic:
 ```js
 import { Xray } from "@solidrpc/rpc-xray";
 
-const telemetry = new Xray({ probeIntervalSeconds: 0, offers: false });
+const telemetry = new Xray({ offers: false });
 const rpcFetch = telemetry.wrap(fetch, { chain: "ethereum" });
 ```
 
@@ -132,7 +136,7 @@ Supply the correct chain for every endpoint. Setting only `probeIntervalSeconds:
 
 Probes use the headers and fetch implementation from the latest instrumented request to the same URL and chain. After rotating a token, send a request with the new credentials. For per-request signatures, set the chain and disable probes. Successful application head reads also refresh the observed head while probing is enabled. If all observations stop, the head expires after 120 seconds or three probe intervals, whichever is longer. Check `rpc_xray_probe_requests_total{result="error"}` when head data disappears.
 
-With defaults, each discovered endpoint receives up to three chain-detection calls and an immediate head probe, followed by a head probe every 15 seconds. Options other than `chain` apply to the entire registry, so configure them consistently across wrappers. A provider label is the endpoint host, including a non-default port. Distinct paths on the same host and chain share metric labels.
+Options other than `chain` apply to the entire registry, so configure them consistently across wrappers. A provider label is the endpoint host, including a non-default port. Distinct paths on the same host and chain share metric labels.
 
 ## Add it with a coding agent
 

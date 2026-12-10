@@ -10,7 +10,7 @@ import {
 } from "./classify.js";
 import { Registry, type GaugeSample } from "./registry.js";
 
-export const VERSION = "0.2.3";
+export const VERSION = "0.3.0";
 
 const MAX_ENDPOINTS = 32;
 const MAX_PENDING = 2000;
@@ -139,7 +139,7 @@ export class Xray {
   private options: Required<Omit<XrayOptions, "valuePerRequest" | "revenuePerHour" | "logger">> &
     Pick<XrayOptions, "valuePerRequest" | "revenuePerHour" | "logger"> = {
     maxBodyBytes: 1024 * 1024,
-    probeIntervalSeconds: 15,
+    probeIntervalSeconds: 0,
     offers: true,
   };
   private total = 0;
@@ -382,6 +382,7 @@ export class Xray {
 
   private schedule(endpoint: Endpoint): void {
     const interval = this.options.probeIntervalSeconds;
+    if (interval <= 0 && endpoint.chain !== undefined) return;
     const run = () => {
       void this.tick(endpoint).catch(() => undefined);
     };

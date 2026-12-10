@@ -129,6 +129,33 @@ for (const vector of vectors) {
   });
 }
 
+for (const chain of ["ethereum", undefined]) {
+  test("default traffic with " + (chain ?? "automatic discovery"), async () => {
+    const telemetry = new Xray();
+    const methods: string[] = [];
+    const send = telemetry.wrap(
+      async (_url: string, init?: RequestInit) => {
+        const { id, method } = JSON.parse(String(init?.body));
+        methods.push(method);
+        return Response.json({ jsonrpc: "2.0", id, result: "0x1" });
+      },
+      chain ? { chain } : undefined,
+    );
+    try {
+      await send("http://rpc.example", rpc("eth_getBalance"));
+      const text = await until(
+        () => telemetry.metrics(),
+        /rpc_xray_requests_total\{chain="ethereum",[^}]*outcome="ok"\} 1/,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(methods, chain ? ["eth_getBalance"] : ["eth_getBalance", "eth_chainId"]);
+      assert.doesNotMatch(text, /rpc_xray_probe_requests_total\{/);
+    } finally {
+      telemetry.close();
+    }
+  });
+}
+
 test("explicit networks stay separate when wrappers share a URL", async () => {
   const instance = new Xray({ probeIntervalSeconds: 0 });
   try {
@@ -326,8 +353,8 @@ test(
   },
 );
 
-test("passive head uses only a matching latest block without extra calls", async (t) => {
-  const telemetry = new Xray({ probeIntervalSeconds: 0 });
+test("default passive head uses only a matching latest block without extra calls", async (t) => {
+  const telemetry = new Xray();
   let calls = 0;
   const send = telemetry.wrap(
     async (_url: string, _init?: RequestInit) => {

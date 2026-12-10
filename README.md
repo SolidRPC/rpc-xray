@@ -27,12 +27,12 @@ For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` an
 <details>
 <summary>JavaScript configuration</summary>
 
-The following options apply to JavaScript. See the language SDK READMEs for Python, Go, and Rust options.
+These defaults apply to JavaScript 0.3.0 in this checkout. Supply `chain` for zero extra calls. The published 0.2.3 example explicitly disables its default 15-second probes. See the language SDK READMEs for Python, Go, and Rust options.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `chain` | detected with `eth_chainId` | Chain label for this wrapped client |
-| `probeIntervalSeconds` | `15` | Head probe interval. `0` turns it off |
+| `probeIntervalSeconds` | `0` | Head probes are off. Set `15` to poll every 15 seconds. |
 | `maxBodyBytes` | `1048576` | Largest response body that is inspected |
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |

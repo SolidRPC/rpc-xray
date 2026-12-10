@@ -56,7 +56,7 @@ function provider(port, flaky) {
 const steady = provider(8551, false);
 const flaky = provider(8552, true);
 
-const fetchWithXray = xray(fetch, { valuePerRequest: 0.002 });
+const fetchWithXray = xray(fetch, { chain: "ethereum", probeIntervalSeconds: 15, valuePerRequest: 0.002 });
 const methods = ["eth_call", "eth_getBalance", "eth_getLogs", "eth_getTransactionReceipt", "eth_call"];
 
 function send(url) {

@@ -79,9 +79,9 @@ Batches: each request entry takes the outcome of the response entry with the sam
 
 ## Head probe
 
-JavaScript polls each endpoint with `eth_blockNumber` every `probeIntervalSeconds` (default 15, `0` turns the probe off). Supply an explicit chain as well to disable its chain discovery calls.
+JavaScript 0.3.0 defaults `probeIntervalSeconds` to `0`. A positive interval enables immediate and periodic `eth_blockNumber` probes. Only wrappers without `chain` attempt `eth_chainId` discovery.
 
-Python, Go, and Rust never schedule probes or discover chains. All four SDKs can read the head from application traffic. JavaScript does this when scheduled probes are disabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
+Python, Go, and Rust never schedule probes or discover chains. All four SDKs can read the head from application traffic. JavaScript also does this while scheduled probes are enabled. A successful exchange can supply either a hexadecimal `eth_blockNumber` result or the `result.number` of an `eth_getBlockByNumber` call whose first parameter is `"latest"`. Both require an inspected body, HTTP status below 400, a matching non-null response ID, no error, and a `0x`-prefixed height of 1 to 16 hex digits. JavaScript limits heights and numeric IDs to safe integers. The highest matching head in a batch wins. Passive reads do not increment `rpc_xray_probe_requests_total`.
 
 Python, Go and Rust applications can also record results from separate unwrapped probes with `record_probe` / `RecordProbe`. A failed probe increments the `error` result and leaves the last known head intact. Probe calls are counted only in `rpc_xray_probe_requests_total`.
 
