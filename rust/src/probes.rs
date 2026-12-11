@@ -1,6 +1,6 @@
 use crate::{
     classify::{head_from, parse_request, CONTRACT},
-    State, Xray,
+    log_line, Logger, State, Xray,
 };
 use reqwest::{
     header::{
@@ -10,7 +10,7 @@ use reqwest::{
     Client, Request,
 };
 use std::{
-    sync::{Mutex, Weak},
+    sync::{Arc, Mutex, OnceLock, Weak},
     time::Duration,
 };
 use tokio::task::AbortHandle;
@@ -19,7 +19,6 @@ const BODY: &str = r#"{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params
 type Key = (String, String);
 
 pub(crate) struct Worker {
-    client: Client,
     headers: HeaderMap,
     task: AbortHandle,
 }
@@ -30,7 +29,19 @@ impl Drop for Worker {
 }
 
 impl Xray {
-    pub(crate) fn track(&self, client: &Client, request: &Request, chain: &str) {
+    pub fn with_probe_client_builder(
+        options: crate::Options,
+        builder: reqwest::ClientBuilder,
+    ) -> Result<Self, reqwest::Error> {
+        let client = builder
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        let mut xray = Self::new(options);
+        xray.probe_client = Arc::new(OnceLock::from(Ok(client)));
+        Ok(xray)
+    }
+
+    pub(crate) fn track(&self, request: &Request, chain: &str) {
         let seconds = self.options.probe_interval_seconds.min(60);
         if seconds == 0 {
             return;
@@ -48,7 +59,6 @@ impl Xray {
             .get_mut(&key)
             .filter(|w| !w.task.is_finished())
         {
-            worker.client = client.clone();
             worker.headers = headers;
             return;
         }
@@ -58,27 +68,28 @@ impl Xray {
         let task = runtime
             .spawn(poll(
                 std::sync::Arc::downgrade(&self.state),
+                self.probe_client.clone(),
+                self.options.logger.clone(),
                 key.clone(),
                 Duration::from_secs(seconds),
             ))
             .abort_handle();
-        state.workers.insert(
-            key,
-            Worker {
-                client: client.clone(),
-                headers,
-                task,
-            },
-        );
+        state.workers.insert(key, Worker { headers, task });
     }
 }
 
-async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
+async fn poll(
+    state: Weak<Mutex<State>>,
+    client: Arc<OnceLock<Result<Client, reqwest::Error>>>,
+    logger: Option<Logger>,
+    key: Key,
+    period: Duration,
+) {
     let mut timer = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         timer.tick().await;
-        let (client, headers) = {
+        let headers = {
             let Some(shared) = state.upgrade() else {
                 return;
             };
@@ -92,15 +103,36 @@ async fn poll(state: Weak<Mutex<State>>, key: Key, period: Duration) {
             {
                 continue;
             }
-            (worker.client.clone(), worker.headers.clone())
+            worker.headers.clone()
         };
-        let head = read(client, &key.0, headers).await;
+        let client = client.get_or_init(|| {
+            Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+        });
+        let outcome = match client {
+            Ok(client) => read(client, &key.0, headers).await,
+            Err(_) => Err("rpc-xray: could not initialize the head probe client. Check the probe client builder."),
+        };
         let Some(shared) = state.upgrade() else {
             return;
         };
-        let Ok(mut s) = shared.lock() else { return };
-        if !s.closed {
-            s.record_probe(&key.0, &key.1, head);
+        let warning = {
+            let Ok(mut s) = shared.lock() else { return };
+            if s.closed {
+                return;
+            }
+            s.record_probe(&key.0, &key.1, outcome.ok().flatten());
+            match outcome {
+                Err(message) if !s.warned_probe_config => {
+                    s.warned_probe_config = true;
+                    Some(message)
+                }
+                _ => None,
+            }
+        };
+        if let Some(message) = warning {
+            log_line(logger.as_ref(), message);
         }
     }
 }
@@ -125,7 +157,11 @@ fn probe_headers(source: &HeaderMap) -> HeaderMap {
     headers
 }
 
-async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> {
+async fn read(
+    client: &Client,
+    url: &str,
+    mut headers: HeaderMap,
+) -> Result<Option<u64>, &'static str> {
     for name in [
         CONTENT_LENGTH,
         CONTENT_ENCODING,
@@ -135,7 +171,7 @@ async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> 
     ] {
         headers.remove(name);
     }
-    let mut response = client
+    let response = client
         .post(url)
         .headers(headers)
         .header(CONTENT_TYPE, "application/json")
@@ -143,11 +179,20 @@ async fn read(client: Client, url: &str, mut headers: HeaderMap) -> Option<u64> 
         .timeout(Duration::from_secs(5))
         .body(BODY)
         .send()
-        .await
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
+        .await;
+    let Ok(response) = response else {
+        return Ok(None);
+    };
+    match response.status().as_u16() {
+        401 => Err("rpc-xray: head probe returned HTTP 401. Configure authentication defaults with Xray::with_probe_client_builder."),
+        403 => Err("rpc-xray: head probe returned HTTP 403. Check probe permissions and authentication defaults on Xray::with_probe_client_builder."),
+        300..=399 => Err("rpc-xray: head probe returned HTTP 3xx. Set the endpoint to its final URL. Probes reject redirects."),
+        200..=299 => Ok(response_head(response).await),
+        _ => Ok(None),
     }
+}
+
+async fn response_head(mut response: reqwest::Response) -> Option<u64> {
     let mut data = Vec::new();
     while let Some(chunk) = response.chunk().await.ok()? {
         if data.len() + chunk.len() > 65536 {

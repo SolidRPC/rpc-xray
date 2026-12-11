@@ -5,6 +5,7 @@ import re
 import threading
 import time
 from decimal import Decimal, InvalidOperation
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from ._contract import (
@@ -26,6 +27,15 @@ OFFER_FAILURE_RATIO = 0.01
 FAILURES = {"http_error", "rate_limited", "rpc_error", "timeout", "network"}
 _HEX = re.compile(r"0x[0-9a-fA-F]{1,16}")
 _LOG = logging.getLogger("rpc_xray")
+
+
+class HeadState(NamedTuple):
+    block: int
+    highest: int
+    advanced: float
+    seen: float
+    rollback_since: float | None = None
+    rollback_highest: int = 0
 
 
 def chain_label(chain_id):
@@ -338,14 +348,26 @@ class Xray:
         previous = self._heads.get(base)
         if (
             previous is None
-            or now - previous[2] > HEAD_FRESH_SECONDS
-            or head > previous[0]
+            or now - previous.seen > HEAD_FRESH_SECONDS
+            or head > previous.highest
         ):
-            self._heads[base] = (head, now, now)
+            self._heads[base] = HeadState(head, head, now, now)
             return
-        if now - previous[1] > STALE_SECONDS:
+        if head == previous.highest:
+            previous = previous._replace(rollback_since=None)
+        elif previous.rollback_since is None:
+            previous = previous._replace(rollback_since=now, rollback_highest=head)
+        elif now - previous.rollback_since >= HEAD_FRESH_SECONDS:
+            previous = previous._replace(
+                highest=max(head, previous.rollback_highest),
+                advanced=now if head > previous.rollback_highest else previous.advanced,
+                rollback_since=None,
+            )
+        elif head > previous.rollback_highest:
+            previous = previous._replace(rollback_highest=head)
+        if now - previous.advanced > STALE_SECONDS:
             self._stale_seen = True
-        self._heads[base] = (head, previous[1], now)
+        self._heads[base] = previous._replace(block=head, seen=now)
 
     def _offer_line(self):
         if self._offered or not self.offers:
@@ -468,13 +490,14 @@ class Xray:
             fresh = {
                 base: state
                 for base, state in self._heads.items()
-                if now - state[2] <= HEAD_FRESH_SECONDS
+                if now - state.seen <= HEAD_FRESH_SECONDS
             }
             best = {}
-            for base, (head, _, _) in fresh.items():
+            for base, state in fresh.items():
                 chain = dict(base)["chain"]
-                best[chain] = max(best.get(chain, 0), head)
-            for base, (head, advanced, _) in sorted(fresh.items()):
+                best[chain] = max(best.get(chain, 0), state.block)
+            for base, state in sorted(fresh.items()):
+                head, advanced = state.block, state.advanced
                 for name, value in (
                     ("head_block", head),
                     ("head_last_advance_timestamp_seconds", advanced),

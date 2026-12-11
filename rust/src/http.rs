@@ -33,7 +33,7 @@ impl Xray {
             None
         };
         if observation.is_some() {
-            self.track(client, &request, chain);
+            self.track(&request, chain);
         }
         let mut pending = crate::Pending {
             observation,

@@ -643,3 +643,134 @@ test("recent heads suppress only matching probes and credentials survive filteri
     x.close();
   }
 });
+
+test("background calls use the dispatch-time header snapshot and reject redirects", async () => {
+  for (const streamBody of [false, true]) {
+    const x = new Xray();
+    const seen: string[] = [];
+    const send = x.wrap(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const r = new Request(input, init);
+      const { method, id } = await r.json();
+      if (id === 1) seen.push([method, r.headers.get("x-test"), r.redirect].join(" "));
+      return Response.json({ jsonrpc: "2.0", id, result: "0x1" });
+    });
+    try {
+      const url = "https://rpc.example";
+      const headers = new Headers({ "x-test": "original" });
+      const params = { ...rpc("eth_call", 2), headers };
+      const request = new Request(url, params);
+      const pending = streamBody ? send(request, { headers }) : send(url, params);
+      headers.set("x-test", "changed");
+      await pending;
+      await until(() => seen.join(","), /eth_blockNumber/);
+      assert.deepEqual(seen, ["eth_chainId original error", "eth_blockNumber original error"]);
+    } finally {
+      x.close();
+    }
+  }
+});
+
+test("overflow keeps each call's network without starting more discovery", async () => {
+  const x = new Xray({ probeIntervalSeconds: 0 });
+  let calls = 0;
+  const fetcher = async (_url: string, _init: RequestInit) => {
+    calls++;
+    return Response.json({ jsonrpc: "2.0", id: 1, result: "0x1" });
+  };
+  const full = x.wrap(fetcher, { chain: "ethereum" });
+  for (let i = 0; i < 32; i++) await full("https://rpc.example/" + i, rpc("eth_call"));
+  for (const chain of ["base", "polygon", undefined]) {
+    await x.wrap(fetcher, chain ? { chain } : {})("https://rpc.example/extra", rpc("eth_call"));
+  }
+  for (const chain of ["base", "polygon", "unknown"]) {
+    await until(
+      () => x.metrics(),
+      new RegExp(
+        'rpc_xray_requests_total\\{chain="' +
+          chain +
+          '",provider="other",method="eth_call",outcome="ok"\\} 1',
+      ),
+    );
+  }
+  await x.wrap(fetcher, { chain: "base" })("https://rpc.example/extra", rpc("eth_blockNumber"));
+  const text = await until(
+    () => x.metrics(),
+    /provider="other",method="eth_blockNumber",outcome="ok"/,
+  );
+  assert.doesNotMatch(text, /rpc_xray_head_.*\{[^}]*provider="other"/);
+  assert.equal(calls, 36);
+  x.close();
+});
+
+test("returning to a previous head height leaves the last advance unchanged", async (t) => {
+  const x = new Xray({ probeIntervalSeconds: 0 });
+  let now = 10_000;
+  t.mock.method(Date, "now", () => now);
+  let head = 101;
+  const send = x.wrap(
+    async (_url: string, _init: RequestInit) =>
+      Response.json({ jsonrpc: "2.0", id: 1, result: "0x" + head.toString(16) }),
+    { chain: "base" },
+  );
+  for (const [height, advanced] of [
+    [101, 10],
+    [100, 10],
+    [101, 10],
+    [102, 13],
+  ]) {
+    head = height!;
+    await send("https://rpc.example", rpc("eth_blockNumber"));
+    const metrics = await until(
+      () => x.metrics(),
+      new RegExp("rpc_xray_head_block\\{[^}]+\\} " + head + "\\n"),
+    );
+    assert.match(
+      metrics,
+      new RegExp("rpc_xray_head_last_advance_timestamp_seconds\\{[^}]+\\} " + advanced + "\\n"),
+    );
+    now += 1000;
+  }
+  x.close();
+});
+
+test("head progress after a sustained rollback", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const request = {
+    url: "https://rpc.example",
+    method: "POST",
+    headers: {},
+    body: Buffer.from(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
+    ),
+  };
+  for (const mode of ["recovering", "alternating", "frozen"]) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const observe = (head: number) =>
+      x.observeTransport(
+        request,
+        async () => ({
+          statusCode: 200,
+          headers: {},
+          body: Buffer.from(
+            JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + head.toString(16) }),
+          ),
+        }),
+        { chain: "base" },
+      );
+    now = 1000000;
+    await observe(1000);
+    for (let i = 0; i < 80; i++) {
+      now += 5000;
+      const head = mode === "recovering" ? 900 + i : mode === "alternating" ? 999 + (i % 2) : 900;
+      await observe(head);
+      const advanced = mode === "recovering" && i >= 24 ? now / 1000 : 1000;
+      assert.match(
+        x.metrics(),
+        new RegExp("rpc_xray_head_last_advance_timestamp_seconds\\{[^}]+\\} " + advanced + "\\n"),
+      );
+      assert.match(x.metrics(), new RegExp("rpc_xray_head_block\\{[^}]+\\} " + head + "\\n"));
+    }
+    x.close();
+  }
+});

@@ -78,7 +78,7 @@ fn integrate(existing_http: reqwest::Client, url: reqwest::Url) {
 
 Expose the same `telemetry.metrics()` at `/metrics`. The [complete Alloy example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/alloy/README.md) includes the provider, HTTP server, shutdown handling, and matching Prometheus configuration. Its build and mock integration test run in CI.
 
-`XrayHttp` observes HTTP status before Alloy decodes JSON-RPC errors. HTTP 500 is `http_error` and HTTP 429 is `rate_limited`, even when the body is a valid JSON-RPC error or success packet. The packets and errors returned to Alloy callers match its HTTP transport, including error bodies and `Retry-After`. Inspection is bounded by `max_body_bytes`. Like Alloy's HTTP transport, it reads the full response body for decoding, with no additional reads for telemetry. It does not change your client headers, timeout, retry, redirect, or TLS configuration and makes no discovery or probe calls.
+`XrayHttp` observes HTTP status before Alloy decodes JSON-RPC errors. HTTP 500 is `http_error` and HTTP 429 is `rate_limited`, even when the body is a valid JSON-RPC error or success packet. The packets and errors returned to Alloy callers match its HTTP transport, including error bodies and `Retry-After`. Inspection is bounded by `max_body_bytes`. Like Alloy's HTTP transport, it reads the full response body for decoding, with no additional reads for telemetry. Application calls keep your client settings. Head probes use the separate client described below.
 
 Check the application result separately. Alloy can reject a valid null result when the requested Rust type requires a value. A mismatched reply ID can also fail telemetry validation even if the caller accepts the payload. Use unique string IDs or plain safe integers.
 
@@ -96,6 +96,22 @@ The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README
 Duration runs through completion, read failure or drop. Consume or drop the response promptly. Fully captured HTTP error bodies also contribute to response bytes.
 
 Supply a chain label explicitly. `Options` accepts `probe_interval_seconds`, `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
+
+Background probes use a separate reqwest client and reject all redirects. Set the endpoint to its final URL. Request-level authentication headers are copied from the latest call. If your application relies on custom DNS, proxy settings, TLS roots, client certificates or client-level default headers, configure the probe client with the same settings before observing traffic, or use passive measurement. For example, if `http_settings()` returns your application's configured `reqwest::ClientBuilder`, construct the registry with `Xray::with_probe_client_builder(Options::default(), http_settings())?`. The SDK applies the no-redirect policy to that builder. On the first probe that returns HTTP 401, 403 or 3xx, the registry writes a diagnostic through `Options::logger` or to stderr. Subsequent probe failures continue to increment `rpc_xray_probe_requests_total{result="error"}`.
+
+For an API key configured through reqwest's `default_headers`, use one settings function for both clients.
+
+```rust,no_run
+use reqwest::{header::HeaderMap, Client};
+use solidrpc_rpc_xray::{Options, Xray};
+
+fn clients(headers: HeaderMap) -> Result<(Client, Xray), reqwest::Error> {
+    let settings = || Client::builder().default_headers(headers.clone());
+    let app = settings().build()?;
+    let telemetry = Xray::with_probe_client_builder(Options::default(), settings())?;
+    Ok((app, telemetry))
+}
+```
 
 The HTTP adapter checks each endpoint and network every 15 seconds. After each interval it sends `eth_blockNumber` only if the app has supplied no valid head during that interval. Set `probe_interval_seconds: 30` for 30 seconds. Intervals above 60 seconds are capped. Set `probe_interval_seconds: 0` for passive measurement, including when credentials require per-request signatures. Stop polling with `close()` on the registry. See [head monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#head-probe).
 

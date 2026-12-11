@@ -367,8 +367,8 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 	base := labels{chain: "ethereum", provider: "rpc.example"}
 	now := time.Now()
 	past := now.Add(-time.Minute)
-	x.heads[base] = headState{block: 100, advanced: past, seen: past}
-	x.heads[labels{chain: "ethereum", provider: "peer.example"}] = headState{block: 101, advanced: now, seen: now}
+	x.heads[base] = headState{block: 100, highest: 100, advanced: past, seen: past}
+	x.heads[labels{chain: "ethereum", provider: "peer.example"}] = headState{block: 101, highest: 101, advanced: now, seen: now}
 	for _, head := range []uint64{95, 95} {
 		x.observeHead(base, head)
 		state := x.heads[base]
@@ -377,7 +377,15 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 		}
 	}
 	x.observeHead(base, 96)
-	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+	if x.heads[base].advanced != past || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+		t.Fatalf("rebound below previous high: %s", x.Metrics())
+	}
+	x.observeHead(base, 100)
+	if x.heads[base].advanced != past {
+		t.Fatal("returning to the previous high reset head age")
+	}
+	x.observeHead(base, 101)
+	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "0" {
 		t.Fatalf("recovery metrics: %s", x.Metrics())
 	}
 }
@@ -449,5 +457,34 @@ func TestEscapedSurrogateIDs(t *testing.T) {
 				t.Errorf("unexpected head for %s %s", req, res)
 			}
 		}
+	}
+}
+
+func TestHeadProgressAfterSustainedRollback(t *testing.T) {
+	for _, mode := range []string{"recovering", "alternating", "frozen"} {
+		t.Run(mode, func(t *testing.T) {
+			x := New(Options{})
+			base := labels{chain: "base", provider: "rpc.example"}
+			start := time.Unix(1000, 0)
+			x.observeHeadAt(base, 1000, start)
+			for i := 0; i < 80; i++ {
+				now := start.Add(time.Duration(i+1) * 5 * time.Second)
+				height := uint64(900)
+				switch mode {
+				case "recovering":
+					height += uint64(i)
+				case "alternating":
+					height = 999 + uint64(i%2)
+				}
+				x.observeHeadAt(base, height, now)
+				want := start
+				if mode == "recovering" && i >= 24 {
+					want = now
+				}
+				if h := x.heads[base]; h.advanced != want || h.block != height {
+					t.Fatalf("step %d: %+v, want last advance %v and head %d", i, h, want, height)
+				}
+			}
+		})
 	}
 }

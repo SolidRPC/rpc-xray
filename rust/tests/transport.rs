@@ -27,6 +27,16 @@ impl Drop for Server {
     }
 }
 async fn server(status: u16, body: String, delay: Duration) -> Server {
+    serve(status, body, delay, String::new(), None).await
+}
+
+async fn serve(
+    status: u16,
+    body: String,
+    delay: Duration,
+    extra_headers: String,
+    missing_key_status: Option<u16>,
+) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!(
         "http://{}/private?key=fixture-secret",
@@ -60,7 +70,18 @@ async fn server(status: u16, body: String, delay: Duration) -> Server {
             }
             counter.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(delay).await;
-            let response=format!("HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nContent-Type: application/json\r\nX-Fixture: unchanged\r\nConnection: close\r\n\r\n{body}",body.len());
+            let status = match missing_key_status {
+                Some(denied)
+                    if !String::from_utf8_lossy(&request)
+                        .lines()
+                        .take_while(|line| !line.is_empty())
+                        .any(|line| line.eq_ignore_ascii_case("x-api-key: fixture-value")) =>
+                {
+                    denied
+                }
+                _ => status,
+            };
+            let response=format!("HTTP/1.1 {status} Test\r\n{extra_headers}Content-Length: {}\r\nContent-Type: application/json\r\nX-Fixture: unchanged\r\nConnection: close\r\n\r\n{body}",body.len());
             let _ = stream.write_all(response.as_bytes()).await;
         }
     });
@@ -284,5 +305,120 @@ fn resumes_after_runtime_replacement_and_recent_head_expires() {
             .await
             .unwrap();
         });
+    }
+}
+
+#[tokio::test]
+async fn only_application_requests_follow_redirects() {
+    let destination = server(200, OK.into(), Duration::ZERO).await;
+    let origin = serve(
+        307,
+        String::new(),
+        Duration::ZERO,
+        format!("Location: {}\r\n", destination.url),
+        None,
+    )
+    .await;
+    let messages = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = messages.clone();
+    let options = Options {
+        logger: Some(Arc::new(move |line| {
+            captured.lock().unwrap().push(line.to_owned())
+        })),
+        probe_interval_seconds: 1,
+        ..Options::default()
+    };
+    for xray in [
+        Xray::new(options.clone()),
+        Xray::with_probe_client_builder(
+            options,
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10)),
+        )
+        .unwrap(),
+    ] {
+        messages.lock().unwrap().clear();
+        let before = destination.calls.load(Ordering::SeqCst);
+        let client = reqwest::Client::new();
+        let request = client
+            .post(&origin.url)
+            .body(REQUEST.replace("eth_blockNumber", "eth_call"))
+            .build()
+            .unwrap();
+        let reply = xray.execute(&client, request, "base").await.unwrap();
+        assert_eq!(reply.bytes().await.unwrap(), OK);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !xray.metrics().contains("result=\"error\"} 1") {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+        xray.close();
+        let lines = messages.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("HTTP 3xx"));
+        assert_eq!(destination.calls.load(Ordering::SeqCst), before + 1);
+        assert!(!xray.metrics().contains("rpc_xray_head_block{"));
+    }
+}
+
+#[tokio::test]
+async fn authenticated_probe_client_defaults_and_once_only_diagnostic() {
+    fn authenticated_builder() -> reqwest::ClientBuilder {
+        let mut defaults = reqwest::header::HeaderMap::new();
+        defaults.insert("x-api-key", "fixture-value".parse().unwrap());
+        reqwest::Client::builder().default_headers(defaults)
+    }
+
+    for (denied, configure_probe) in [(401, false), (403, false), (401, true)] {
+        let origin = serve(200, OK.into(), Duration::ZERO, String::new(), Some(denied)).await;
+        let messages = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let captured = messages.clone();
+        let options = Options {
+            probe_interval_seconds: 1,
+            logger: Some(Arc::new(move |line| {
+                captured.lock().unwrap().push(line.to_owned())
+            })),
+            ..Options::default()
+        };
+        let xray = if configure_probe {
+            Xray::with_probe_client_builder(options, authenticated_builder()).unwrap()
+        } else {
+            Xray::new(options)
+        };
+        let app = authenticated_builder().build().unwrap();
+        let request = app
+            .post(&origin.url)
+            .body(REQUEST.replace("eth_blockNumber", "eth_call"))
+            .build()
+            .unwrap();
+        assert!(!request.headers().contains_key("x-api-key"));
+        let response = xray.execute(&app, request, "base").await.unwrap();
+        assert!(response.status().is_success());
+        response.bytes().await.unwrap();
+
+        let result = if configure_probe { "ok" } else { "error" };
+        let target = format!("result=\"{result}\"}} 2");
+        tokio::time::timeout(Duration::from_secs(8), async {
+            while !xray.metrics().contains(&target) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        xray.close();
+        assert_eq!(
+            xray.metrics().contains("rpc_xray_head_block{"),
+            configure_probe
+        );
+        let lines = messages.lock().unwrap();
+        if configure_probe {
+            assert!(lines.is_empty());
+        } else {
+            assert_eq!(lines.len(), 1);
+            assert!(lines[0].contains(&format!("HTTP {denied}")));
+            assert!(lines[0].contains("with_probe_client_builder"));
+            assert!(!lines[0].contains("fixture"));
+        }
     }
 }

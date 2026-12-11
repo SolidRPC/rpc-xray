@@ -371,6 +371,10 @@ def test_relative_head_lag_after_backwards_observation(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 1003)
     xray.record_probe(url, "ethereum", 151)
     assert gauge(xray, "rpc_xray_head_lag_blocks") == 8
+    for height in (160, 159, 160):
+        xray.record_probe(url, "ethereum", height)
+        assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == 1000
+    xray.record_probe(url, "ethereum", 161)
     assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == 1003
 
 
@@ -378,8 +382,10 @@ def test_passive_head_expires_when_app_stops_polling():
     xray = Xray()
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
     base = next(iter(xray._heads))
-    head, advanced, seen = xray._heads[base]
-    xray._heads[base] = (head, advanced - 600, seen - 600)
+    state = xray._heads[base]
+    xray._heads[base] = state._replace(
+        advanced=state.advanced - 600, seen=state.seen - 600
+    )
     assert gauge(xray, "rpc_xray_head_age_seconds") is None
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
     assert gauge(xray, "rpc_xray_head_age_seconds") < 5
@@ -549,3 +555,65 @@ async def test_recent_head_skips_only_its_endpoint_then_resumes():
                 break
             await asyncio.sleep(0.05)
         assert "/active" in seen
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_shared_clients_preserve_probe_schedule(asynchronous):
+    xray = Xray(probe_interval_seconds=1)
+    url = "https://rpc.example"
+    calls = []
+
+    def reply(request):
+        calls.append(json.loads(request.content)["method"])
+        return httpx.Response(200, content=OK)
+
+    if asynchronous:
+        clients = [
+            httpx.AsyncClient(
+                transport=AsyncTransport(xray, transport=httpx.MockTransport(reply))
+            )
+            for _ in range(2)
+        ]
+    else:
+        clients = [
+            httpx.Client(
+                transport=Transport(xray, transport=httpx.MockTransport(reply))
+            )
+            for _ in range(2)
+        ]
+    try:
+        index = 0
+        deadline = time.monotonic() + 4
+        while "eth_blockNumber" not in calls and time.monotonic() < deadline:
+            response = clients[index % 2].post(url, json={"id": 1, "method": "eth_call"})
+            if asynchronous:
+                response = await response
+            response.raise_for_status()
+            index += 1
+            await asyncio.sleep(0.05)
+        assert calls.count("eth_blockNumber") == 1
+        assert 'result="ok"} 1' in xray.metrics()
+    finally:
+        xray.close()
+        for client in clients:
+            if asynchronous:
+                await client.aclose()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("mode", ["recovering", "alternating", "frozen"])
+def test_progress_after_sustained_rollback(monkeypatch, mode):
+    xray = Xray()
+    url = "https://rpc.example"
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    xray.record_probe(url, "base", 1000)
+    for i in range(80):
+        now += 5
+        head = {"recovering": 900 + i, "alternating": 999 + i % 2, "frozen": 900}[mode]
+        xray.record_probe(url, "base", head)
+        expected = now if mode == "recovering" and i >= 24 else 1000
+        assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == expected
+        assert gauge(xray, "rpc_xray_head_age_seconds") == now - expected
+        assert gauge(xray, "rpc_xray_head_block") == head
