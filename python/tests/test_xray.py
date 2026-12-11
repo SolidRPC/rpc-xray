@@ -600,3 +600,20 @@ async def test_shared_clients_preserve_probe_schedule(asynchronous):
                 await client.aclose()
             else:
                 client.close()
+
+
+@pytest.mark.parametrize("mode", ["recovering", "alternating", "frozen"])
+def test_progress_after_sustained_rollback(monkeypatch, mode):
+    xray = Xray()
+    url = "https://rpc.example"
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    xray.record_probe(url, "base", 1000)
+    for i in range(80):
+        now += 5
+        head = {"recovering": 900 + i, "alternating": 999 + i % 2, "frozen": 900}[mode]
+        xray.record_probe(url, "base", head)
+        expected = now if mode == "recovering" and i >= 24 else 1000
+        assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == expected
+        assert gauge(xray, "rpc_xray_head_age_seconds") == now - expected
+        assert gauge(xray, "rpc_xray_head_block") == head

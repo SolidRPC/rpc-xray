@@ -97,7 +97,21 @@ Duration runs through completion, read failure or drop. Consume or drop the resp
 
 Supply a chain label explicitly. `Options` accepts `probe_interval_seconds`, `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 
-Background probes use a separate reqwest client and reject all redirects. Set the endpoint to its final URL. Request-level authentication headers are copied from the latest call. If your application relies on custom DNS, proxy settings, TLS roots, client certificates or client-level default headers, configure the probe client with the same settings before observing traffic, or use passive measurement. For example, if `http_settings()` returns your application's configured `reqwest::ClientBuilder`, construct the registry with `Xray::with_probe_client_builder(Options::default(), http_settings())?`. The SDK applies the no-redirect policy to that builder.
+Background probes use a separate reqwest client and reject all redirects. Set the endpoint to its final URL. Request-level authentication headers are copied from the latest call. If your application relies on custom DNS, proxy settings, TLS roots, client certificates or client-level default headers, configure the probe client with the same settings before observing traffic, or use passive measurement. For example, if `http_settings()` returns your application's configured `reqwest::ClientBuilder`, construct the registry with `Xray::with_probe_client_builder(Options::default(), http_settings())?`. The SDK applies the no-redirect policy to that builder. On the first probe that returns HTTP 401, 403 or 3xx, the registry writes a diagnostic through `Options::logger` or to stderr. Subsequent probe failures continue to increment `rpc_xray_probe_requests_total{result="error"}`.
+
+For an API key configured through reqwest's `default_headers`, use one settings function for both clients.
+
+```rust,no_run
+use reqwest::{header::HeaderMap, Client};
+use solidrpc_rpc_xray::{Options, Xray};
+
+fn clients(headers: HeaderMap) -> Result<(Client, Xray), reqwest::Error> {
+    let settings = || Client::builder().default_headers(headers.clone());
+    let app = settings().build()?;
+    let telemetry = Xray::with_probe_client_builder(Options::default(), settings())?;
+    Ok((app, telemetry))
+}
+```
 
 The HTTP adapter checks each endpoint and network every 15 seconds. After each interval it sends `eth_blockNumber` only if the app has supplied no valid head during that interval. Set `probe_interval_seconds: 30` for 30 seconds. Intervals above 60 seconds are capped. Set `probe_interval_seconds: 0` for passive measurement, including when credentials require per-request signatures. Stop polling with `close()` on the registry. See [head monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#head-probe).
 

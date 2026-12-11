@@ -459,3 +459,32 @@ func TestEscapedSurrogateIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadProgressAfterSustainedRollback(t *testing.T) {
+	for _, mode := range []string{"recovering", "alternating", "frozen"} {
+		t.Run(mode, func(t *testing.T) {
+			x := New(Options{})
+			base := labels{chain: "base", provider: "rpc.example"}
+			start := time.Unix(1000, 0)
+			x.observeHeadAt(base, 1000, start)
+			for i := 0; i < 80; i++ {
+				now := start.Add(time.Duration(i+1) * 5 * time.Second)
+				height := uint64(900)
+				switch mode {
+				case "recovering":
+					height += uint64(i)
+				case "alternating":
+					height = 999 + uint64(i%2)
+				}
+				x.observeHeadAt(base, height, now)
+				want := start
+				if mode == "recovering" && i >= 24 {
+					want = now
+				}
+				if h := x.heads[base]; h.advanced != want || h.block != height {
+					t.Fatalf("step %d: %+v, want last advance %v and head %d", i, h, want, height)
+				}
+			}
+		})
+	}
+}

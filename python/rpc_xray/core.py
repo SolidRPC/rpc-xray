@@ -34,6 +34,8 @@ class HeadState(NamedTuple):
     highest: int
     advanced: float
     seen: float
+    rollback_since: float | None = None
+    rollback_highest: int = 0
 
 
 def chain_label(chain_id):
@@ -351,6 +353,18 @@ class Xray:
         ):
             self._heads[base] = HeadState(head, head, now, now)
             return
+        if head == previous.highest:
+            previous = previous._replace(rollback_since=None)
+        elif previous.rollback_since is None:
+            previous = previous._replace(rollback_since=now, rollback_highest=head)
+        elif now - previous.rollback_since >= HEAD_FRESH_SECONDS:
+            previous = previous._replace(
+                highest=max(head, previous.rollback_highest),
+                advanced=now if head > previous.rollback_highest else previous.advanced,
+                rollback_since=None,
+            )
+        elif head > previous.rollback_highest:
+            previous = previous._replace(rollback_highest=head)
         if now - previous.advanced > STALE_SECONDS:
             self._stale_seen = True
         self._heads[base] = previous._replace(block=head, seen=now)

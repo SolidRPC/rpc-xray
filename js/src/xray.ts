@@ -55,6 +55,7 @@ interface Endpoint {
   pending: Pending[];
   head: number | undefined;
   highestHead?: number;
+  rollback?: { since: number; highest: number };
   observedAt?: number;
   lastAdvance: number | undefined;
   headers: Headers | undefined;
@@ -515,8 +516,20 @@ export class Xray {
       now - (endpoint.observedAt ?? 0) > 120_000 ||
       head > endpoint.highestHead
     ) {
-      endpoint.highestHead = head;
       endpoint.lastAdvance = now;
+      endpoint.highestHead = head;
+      delete endpoint.rollback;
+    } else if (head === endpoint.highestHead) {
+      delete endpoint.rollback;
+    } else {
+      const window = (endpoint.rollback ??= { since: now, highest: head });
+      if (now - window.since >= 120_000) {
+        if (head > window.highest) endpoint.lastAdvance = now;
+        endpoint.highestHead = Math.max(head, window.highest);
+        delete endpoint.rollback;
+      } else {
+        window.highest = Math.max(window.highest, head);
+      }
     }
     endpoint.head = head;
     endpoint.observedAt = now;

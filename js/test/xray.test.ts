@@ -692,7 +692,13 @@ test("overflow keeps each call's network without starting more discovery", async
       ),
     );
   }
-  assert.equal(calls, 35);
+  await x.wrap(fetcher, { chain: "base" })("https://rpc.example/extra", rpc("eth_blockNumber"));
+  const text = await until(
+    () => x.metrics(),
+    /provider="other",method="eth_blockNumber",outcome="ok"/,
+  );
+  assert.doesNotMatch(text, /rpc_xray_head_.*\{[^}]*provider="other"/);
+  assert.equal(calls, 36);
   x.close();
 });
 
@@ -725,4 +731,46 @@ test("returning to a previous head height leaves the last advance unchanged", as
     now += 1000;
   }
   x.close();
+});
+
+test("head progress after a sustained rollback", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  const request = {
+    url: "https://rpc.example",
+    method: "POST",
+    headers: {},
+    body: Buffer.from(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
+    ),
+  };
+  for (const mode of ["recovering", "alternating", "frozen"]) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const observe = (head: number) =>
+      x.observeTransport(
+        request,
+        async () => ({
+          statusCode: 200,
+          headers: {},
+          body: Buffer.from(
+            JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + head.toString(16) }),
+          ),
+        }),
+        { chain: "base" },
+      );
+    now = 1000000;
+    await observe(1000);
+    for (let i = 0; i < 80; i++) {
+      now += 5000;
+      const head = mode === "recovering" ? 900 + i : mode === "alternating" ? 999 + (i % 2) : 900;
+      await observe(head);
+      const advanced = mode === "recovering" && i >= 24 ? now / 1000 : 1000;
+      assert.match(
+        x.metrics(),
+        new RegExp("rpc_xray_head_last_advance_timestamp_seconds\\{[^}]+\\} " + advanced + "\\n"),
+      );
+      assert.match(x.metrics(), new RegExp("rpc_xray_head_block\\{[^}]+\\} " + head + "\\n"));
+    }
+    x.close();
+  }
 });

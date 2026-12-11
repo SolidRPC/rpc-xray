@@ -46,10 +46,12 @@ type histogram struct {
 	buckets []uint64
 }
 type headState struct {
-	block    uint64
-	highest  uint64
-	advanced time.Time
-	seen     time.Time
+	block           uint64
+	highest         uint64
+	rollbackSince   time.Time
+	rollbackHighest uint64
+	advanced        time.Time
+	seen            time.Time
 }
 type Xray struct {
 	ctx        context.Context
@@ -87,11 +89,29 @@ func (x *Xray) observeHead(base labels, head uint64) {
 	if base.provider == "other" {
 		return
 	}
-	now := time.Now()
+	x.observeHeadAt(base, head, time.Now())
+}
+
+func (x *Xray) observeHeadAt(base labels, head uint64, now time.Time) {
 	previous, exists := x.heads[base]
 	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.highest {
 		x.heads[base] = headState{block: head, highest: head, advanced: now, seen: now}
 		return
+	}
+	switch {
+	case head == previous.highest:
+		previous.rollbackSince = time.Time{}
+	case previous.rollbackSince.IsZero():
+		previous.rollbackSince = now
+		previous.rollbackHighest = head
+	case now.Sub(previous.rollbackSince).Seconds() >= headFreshSeconds:
+		if head > previous.rollbackHighest {
+			previous.advanced = now
+		}
+		previous.highest = max(head, previous.rollbackHighest)
+		previous.rollbackSince = time.Time{}
+	default:
+		previous.rollbackHighest = max(head, previous.rollbackHighest)
 	}
 	if now.Sub(previous.advanced).Seconds() > staleSeconds {
 		x.staleSeen = true

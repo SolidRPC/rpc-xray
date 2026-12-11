@@ -68,12 +68,13 @@ struct Histogram {
 struct HeadState {
     block: u64,
     highest: u64,
+    rollback: Option<(f64, u64)>,
     advanced: f64,
     seen: f64,
 }
 struct State {
     #[cfg(feature = "reqwest")]
-    probe_client: Option<reqwest::Client>,
+    warned_probe_config: bool,
     #[cfg(feature = "reqwest")]
     workers: BTreeMap<(String, String), probes::Worker>,
     #[cfg(feature = "reqwest")]
@@ -94,7 +95,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             #[cfg(feature = "reqwest")]
-            probe_client: None,
+            warned_probe_config: false,
             #[cfg(feature = "reqwest")]
             workers: BTreeMap::new(),
             #[cfg(feature = "reqwest")]
@@ -132,9 +133,26 @@ impl State {
         if base[1].1 == "other" {
             return;
         }
-        let now = epoch();
+        self.observe_head_at(base, head, epoch());
+    }
+
+    fn observe_head_at(&mut self, base: &Labels, head: u64, now: f64) {
         match self.heads.get_mut(base) {
             Some(state) if now - state.seen <= HEAD_FRESH_SECONDS && head <= state.highest => {
+                if head == state.highest {
+                    state.rollback = None;
+                } else {
+                    let (since, highest) = state.rollback.get_or_insert((now, head));
+                    if now - *since >= HEAD_FRESH_SECONDS {
+                        if head > *highest {
+                            state.advanced = now;
+                        }
+                        state.highest = head.max(*highest);
+                        state.rollback = None;
+                    } else {
+                        *highest = (*highest).max(head);
+                    }
+                }
                 if now - state.advanced > STALE_SECONDS {
                     self.stale_seen = true;
                 }
@@ -147,6 +165,7 @@ impl State {
                     HeadState {
                         block: head,
                         highest: head,
+                        rollback: None,
                         advanced: now,
                         seen: now,
                     },
@@ -216,6 +235,8 @@ impl State {
 
 #[derive(Clone)]
 pub struct Xray {
+    #[cfg(feature = "reqwest")]
+    probe_client: Arc<std::sync::OnceLock<Result<reqwest::Client, reqwest::Error>>>,
     state: Arc<Mutex<State>>,
     options: Options,
 }
@@ -231,6 +252,8 @@ impl Xray {
             options.max_body_bytes = 1024 * 1024;
         }
         Self {
+            #[cfg(feature = "reqwest")]
+            probe_client: Arc::default(),
             state: Arc::new(Mutex::new(State::default())),
             options,
         }
@@ -406,20 +429,23 @@ impl Drop for Pending {
         }
     }
 }
+fn log_line(logger: Option<&Logger>, line: &str) {
+    match logger {
+        Some(logger) => {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| logger(line)));
+        }
+        None => {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
+    }
+}
+
 impl Observation {
     pub fn finish(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) {
         let xray = self.xray.clone();
         if let Some(line) = self.record(status, body, failure) {
-            match &xray.options.logger {
-                Some(logger) => {
-                    let _ =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| logger(&line)));
-                }
-                None => {
-                    use std::io::Write;
-                    let _ = writeln!(std::io::stderr(), "{line}");
-                }
-            }
+            log_line(xray.options.logger.as_ref(), &line);
         }
     }
     fn record(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) -> Option<String> {
@@ -694,6 +720,31 @@ mod metric_tests {
                 .advanced
                 > 1.0
         );
+    }
+
+    #[test]
+    fn head_progress_after_sustained_rollback() {
+        for mode in ["recovering", "alternating", "frozen"] {
+            let mut s = State::default();
+            let base = s.endpoint("https://rpc.example", "base").unwrap();
+            s.observe_head_at(&base, 1000, 1000.0);
+            for i in 0..80 {
+                let now = 1000.0 + ((i + 1) * 5) as f64;
+                let height = match mode {
+                    "recovering" => 900 + i,
+                    "alternating" => 999 + i % 2,
+                    _ => 900,
+                };
+                s.observe_head_at(&base, height, now);
+                let expected = if mode == "recovering" && i >= 24 {
+                    now
+                } else {
+                    1000.0
+                };
+                assert_eq!(s.heads[&base].advanced, expected, "{mode} step {i}");
+                assert_eq!(s.heads[&base].block, height);
+            }
+        }
     }
 
     #[test]
