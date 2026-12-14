@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+[Examples with published 0.4.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/2b17178ba71fd8195fb5f58a859df9a8f03e9788/examples)
+
 **Breaking change for Rust probes.** Reqwest and Alloy probes use a separate redirect-disabled client. If the application uses `ClientBuilder::default_headers` for authentication, custom DNS, proxy settings, TLS roots or client certificates, pass the same settings to `Xray::with_probe_client_builder`. Set `probe_interval_seconds: 0` for passive monitoring. Each endpoint and network logs its first HTTP 401, 403 or 3xx probe response with the provider host. A default client initialization failure reports its cause once per registry. [Rust setup](rust/README.md#metrics-and-optional-probes)
 
 - JavaScript snapshots probe credentials at dispatch. JavaScript discovery and head probes reject redirects.
