@@ -100,7 +100,7 @@ Keep your existing client configuration, request URLs, headers, retry policy, an
 
 Expose `telemetry.metrics()` from the same instance at `GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`. The [complete example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md) includes a server, polling, shutdown, and Prometheus configuration.
 
-The adapters observe buffered POST requests. Streaming request bodies are skipped without reading them. Response bytes are copied as the application consumes the body, up to 1 MiB by default. Complete inspected bodies receive JSON-RPC classification. Oversized or prematurely closed responses can be `unverified`. The adapter never reads ahead, retries, or starts RPC calls. Metrics appear when the body is consumed or closed, so close streamed responses even when you do not read them.
+The adapters observe buffered POST requests. Streaming request bodies are skipped without reading them. Response bytes are copied as the application consumes the body, up to 1 MiB by default. Complete inspected bodies receive JSON-RPC classification. Oversized or prematurely closed responses can be `unverified`. The adapter never reads ahead or retries application calls. By default, it can send a separate `eth_blockNumber` probe every 15 seconds if the app has not read a valid head. Set `probe_interval_seconds=0` for passive measurement. Metrics appear when the body is consumed or closed, so close streamed responses even when you do not read them.
 
 Both HTTPX adapters and the requests adapter observe bytes already decoded for the caller. The body cap applies to decoded bytes, so a small compressed response cannot bypass the inspection limit by expanding into a large body. Instrumentation does not change Accept-Encoding or perform a second decompression.
 
@@ -179,7 +179,7 @@ To test an unreleased version, build and install the distributable wheel from th
 python3 -m venv .venv
 .venv/bin/python -m pip install build
 .venv/bin/python -m build python
-.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.4.0-py3-none-any.whl[requests]' 'web3>=7,<9'
+.venv/bin/python -m pip install 'python/dist/solidrpc_rpc_xray-0.4.1-py3-none-any.whl[requests]' 'web3>=7,<9'
 ```
 
 For an HTTPX-only app, install the same wheel without `[requests]` or `web3`. Existing applications can install the wheel into their own environment and retain their supported web3.py version. The wheel installs the package, not an editable checkout. Building it does not publish anything.

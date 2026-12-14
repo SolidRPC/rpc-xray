@@ -455,6 +455,15 @@ def test_http_status_is_per_exchange():
     assert codes == {"200": 1, "418": 1, "429": 1, "503": 1}
 
 
+def test_adapter_guide_discloses_default_probes_and_passive_mode():
+    guide = (ROOT / "python/README.md").read_text()
+    setup = guide.split("The adapters observe buffered POST requests.", 1)[1].split("\n\n", 1)[0]
+    assert "never reads ahead, retries, or starts RPC calls" not in guide
+    assert "eth_blockNumber" in setup
+    assert f"{Xray().probe_interval_seconds} seconds" in setup
+    assert "probe_interval_seconds=0" in setup
+
+
 def test_scheduled_probe_refresh_and_shutdown():
     assert Xray().probe_interval_seconds == 15
     assert Xray(probe_interval_seconds=120).probe_interval_seconds == 60

@@ -3,7 +3,7 @@
     "rpc-xray"
   ],
   "schemaVersion": 39,
-  "version": 10,
+  "version": 11,
   "editable": true,
   "graphTooltip": 1,
   "time": {
@@ -2603,7 +2603,7 @@
     },
     {
       "type": "timeseries",
-      "title": "HTTP errors, rate limits, timeouts and connection failures",
+      "title": "HTTP errors, rate limits and connection failures \u00b7 5% limit",
       "description": "Share of calls that returned HTTP 4xx or 5xx, hit a rate limit, timed out or had a network failure. Rate limits include throttling reported inside HTTP 200. Check Error analytics for the cause. Only classified calls enter the fraction. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 classified calls/s on that network and provider.",
       "targets": [
         {
@@ -2611,9 +2611,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(rpc_xray:transport_error_ratio:rate3m{chain=~\"$network\", provider=~\"$provider\"} * 1) or (0 * (rpc_xray:classified:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0))",
-          "legendFormat": "{{chain}} \u00b7 {{provider}}",
-          "refId": "A",
+          "expr": "vector(0.05) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "Threshold \u00b7 5%",
+          "refId": "B",
           "instant": false,
           "range": true
         },
@@ -2622,9 +2622,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "vector(0.05) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "Alert threshold",
-          "refId": "B",
+          "expr": "(rpc_xray:transport_error_ratio:rate3m{chain=~\"$network\", provider=~\"$provider\"} * 1) or (0 * (rpc_xray:classified:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0))",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
           "instant": false,
           "range": true
         }
@@ -2653,7 +2653,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Alert threshold"
+              "options": "Threshold \u00b7 5%"
             },
             "properties": [
               {
@@ -2706,7 +2706,7 @@
     },
     {
       "type": "timeseries",
-      "title": "JSON-RPC errors \u00b7 alert threshold",
+      "title": "JSON-RPC errors \u00b7 5% limit",
       "description": "Share of calls with a provider error or an invalid JSON-RPC response, even when HTTP reports success. The adjacent chart counts rate limits. Request and contract errors are excluded. Only classified calls enter the fraction. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 classified calls/s on that network and provider.",
       "targets": [
         {
@@ -2714,9 +2714,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(rpc_xray:rpc_error_ratio:rate3m{chain=~\"$network\", provider=~\"$provider\"} * 1) or (0 * (rpc_xray:classified:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0))",
-          "legendFormat": "{{chain}} \u00b7 {{provider}}",
-          "refId": "A",
+          "expr": "vector(0.05) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "Threshold \u00b7 5%",
+          "refId": "B",
           "instant": false,
           "range": true
         },
@@ -2725,9 +2725,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "vector(0.05) and on () count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "Alert threshold",
-          "refId": "B",
+          "expr": "(rpc_xray:rpc_error_ratio:rate3m{chain=~\"$network\", provider=~\"$provider\"} * 1) or (0 * (rpc_xray:classified:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0))",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
           "instant": false,
           "range": true
         }
@@ -2756,7 +2756,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Alert threshold"
+              "options": "Threshold \u00b7 5%"
             },
             "properties": [
               {
@@ -2809,20 +2809,9 @@
     },
     {
       "type": "timeseries",
-      "title": "Head age \u00b7 alert threshold",
+      "title": "Head age \u00b7 180 s limit",
       "description": "Seconds since the last observed head advance. Stale fires at the first evaluation above 180 seconds.",
       "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"})",
-          "legendFormat": "{{chain}} \u00b7 {{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        },
         {
           "datasource": {
             "type": "prometheus",
@@ -2831,6 +2820,17 @@
           "expr": "vector(180) and on () count(time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "Threshold \u00b7 180 s",
           "refId": "B",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{chain=~\"$network\", provider=~\"$provider\"})",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
           "instant": false,
           "range": true
         }
@@ -2911,20 +2911,9 @@
     },
     {
       "type": "timeseries",
-      "title": "Head lag \u00b7 alert threshold",
+      "title": "Head lag \u00b7 120 s limit",
       "description": "Time behind the best observed head, using the network\u2019s measured block rate. Lagging fires after five continuous minutes above 120 seconds (2 minutes).",
       "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "rpc_xray:head_lag_seconds{chain=~\"$network\", provider=~\"$provider\"}",
-          "legendFormat": "{{chain}} \u00b7 {{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        },
         {
           "datasource": {
             "type": "prometheus",
@@ -2933,6 +2922,17 @@
           "expr": "vector(120) and on () count(rpc_xray:head_lag_seconds{chain=~\"$network\", provider=~\"$provider\"})",
           "legendFormat": "Threshold \u00b7 120 s",
           "refId": "B",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rpc_xray:head_lag_seconds{chain=~\"$network\", provider=~\"$provider\"}",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
           "instant": false,
           "range": true
         }
@@ -3013,20 +3013,9 @@
     },
     {
       "type": "timeseries",
-      "title": "p95 latency \u00b7 alert threshold",
+      "title": "p95 latency \u00b7 1 s limit",
       "description": "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s. Gaps indicate missing or ineligible samples.",
       "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1)",
-          "legendFormat": "{{chain}} \u00b7 {{provider}}",
-          "refId": "A",
-          "instant": false,
-          "range": true
-        },
         {
           "datasource": {
             "type": "prometheus",
@@ -3035,6 +3024,17 @@
           "expr": "vector(1) and on () count(rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1))",
           "legendFormat": "Threshold \u00b7 1 s",
           "refId": "B",
+          "instant": false,
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1)",
+          "legendFormat": "{{chain}} \u00b7 {{provider}}",
+          "refId": "A",
           "instant": false,
           "range": true
         }

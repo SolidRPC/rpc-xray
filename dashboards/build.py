@@ -877,7 +877,7 @@ kpi(
     "short",
     0,
     1,
-    4,
+    5,
     None,
     "Networks with observed calls in the selected range.",
     0,
@@ -890,7 +890,7 @@ kpi(
     "s",
     0,
     5,
-    4,
+    5,
     None,
     "95th percentile across selected HTTP exchanges during the dashboard time range. Amber above 300 ms and red above 1 s. The Slow incident uses a separate rolling window and minimum traffic.",
     2,
@@ -901,7 +901,7 @@ kpi(
 latency_colors = [(None, GREEN), (0.300000000001, AMBER), (1.000000000001, RED)]
 ratio_colors(panels[-1], latency_colors)
 
-performance_trends("chain", "network", 55, 56, (0, 9, 12, 7), (12, 9, 12, 7))
+performance_trends("chain", "network", 55, 56, (0, 16, 12, 7), (12, 16, 12, 7))
 plot(
     57,
     "Response bytes by network",
@@ -909,8 +909,8 @@ plot(
     "{{chain}}",
     "Bps",
     0,
-    16,
-    12,
+    23,
+    24,
     7,
     "Measured response body bytes per second.",
 )
@@ -921,7 +921,7 @@ plot(
     "{{chain}}",
     "suffix: blocks/s",
     12,
-    16,
+    9,
     12,
     7,
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
@@ -958,14 +958,14 @@ table(
             3,
         ),
     ],
-    12,
+    5,
     1,
-    12,
+    19,
     8,
     "Calls/s",
     drill_chain=True,
 )
-panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 78
+panels[-1]["fieldConfig"]["defaults"]["custom"]["minWidth"] = 124
 network_fields = panels[-1]["fieldConfig"]
 network_fields["overrides"].append(
     {
@@ -990,7 +990,7 @@ def distribution(
         "legend": {
             "showLegend": True,
             "displayMode": "table",
-            "placement": "right",
+            "placement": "bottom" if provider_pie else "right",
             "values": ["value"],
         },
         "tooltip": {
@@ -1030,10 +1030,10 @@ distribution(
     grouped(http_responses, "chain,status_code", "increase", "$__range"),
     "{{chain}} · {{status_code}}",
     "locale",
-    4,
-    1,
-    8,
-    8,
+    0,
+    9,
+    12,
+    7,
     False,
 )
 
@@ -1137,7 +1137,7 @@ table(
     ],
     0,
     20,
-    12,
+    24,
     7,
     "Head age",
 )
@@ -1159,10 +1159,10 @@ distribution(
     grouped(TRAFFIC, "provider", "increase", "$__range"),
     "{{provider}}",
     "locale",
+    0,
+    27,
     12,
-    20,
-    6,
-    7,
+    9,
     True,
 )
 http_errors = f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}'
@@ -1174,10 +1174,10 @@ distribution(
     f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
     "locale",
-    18,
-    20,
-    6,
-    7,
+    12,
+    27,
+    12,
+    9,
     True,
 )
 
@@ -1770,14 +1770,14 @@ add(
 for panel_id, name, metric, explanation, x in [
     (
         38,
-        "HTTP errors, rate limits, timeouts and connection failures",
+        "HTTP errors, rate limits and connection failures · 5% limit",
         "rpc_xray:transport_error_ratio:rate3m",
         "Share of calls that returned HTTP 4xx or 5xx, hit a rate limit, timed out or had a network failure. Rate limits include throttling reported inside HTTP 200. Check Error analytics for the cause.",
         0,
     ),
     (
         39,
-        "JSON-RPC errors · alert threshold",
+        "JSON-RPC errors · 5% limit",
         "rpc_xray:rpc_error_ratio:rate3m",
         "Share of calls with a provider error or an invalid JSON-RPC response, even when HTTP reports success. The adjacent chart counts rate limits. Request and contract errors are excluded.",
         12,
@@ -1790,15 +1790,15 @@ for panel_id, name, metric, explanation, x in [
             explanation
             + " Only classified calls enter the fraction. The alert fires when the three-minute share stays above 5% for one minute with more than 0.1 classified calls/s on that network and provider.",
             [
+                target(f"vector(0.05) and on () {signal}", "Threshold · 5%", "B"),
                 target(
                     f"({metric}{{{SEL}}} * 1) or (0 * (rpc_xray:classified:rate3m{{{SEL}}} > 0))",
                     "{{chain}} · {{provider}}",
                     "A",
                 ),
-                target(f"vector(0.05) and on () {signal}", "Alert threshold", "B"),
             ],
             "percentunit",
-            [override("Alert threshold", AMBER, TARGET_LINE)],
+            [override("Threshold · 5%", AMBER, TARGET_LINE)],
             minimum=0,
         ),
         x,
@@ -1810,7 +1810,7 @@ for panel_id, name, metric, explanation, x in [
 for panel_id, title, signal_query, threshold, x, description in [
     (
         77,
-        "Head age · alert threshold",
+        "Head age",
         f"time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
         180,
         0,
@@ -1818,7 +1818,7 @@ for panel_id, title, signal_query, threshold, x, description in [
     ),
     (
         78,
-        "Head lag · alert threshold",
+        "Head lag",
         f"rpc_xray:head_lag_seconds{{{SEL}}}",
         120,
         8,
@@ -1826,7 +1826,7 @@ for panel_id, title, signal_query, threshold, x, description in [
     ),
     (
         79,
-        "p95 latency · alert threshold",
+        "p95 latency",
         f"rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (rpc_xray:requests:rate3m{{{SEL}}} > 0.1)",
         1,
         16,
@@ -1837,15 +1837,15 @@ for panel_id, title, signal_query, threshold, x, description in [
     add(
         panel_id,
         series(
-            title,
+            f"{title} · {threshold} s limit",
             description,
             [
-                target(signal_query, "{{chain}} · {{provider}}", "A"),
                 target(
                     f"vector({threshold}) and on () count({signal_query})",
                     threshold_label,
                     "B",
                 ),
+                target(signal_query, "{{chain}} · {{provider}}", "A"),
             ],
             "s",
             [override(threshold_label, AMBER, TARGET_LINE)],
@@ -2030,7 +2030,7 @@ def query_variable(name, label, query):
 defaults = {
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 10,
+    "version": 11,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},

@@ -18,10 +18,10 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 
 ## Install
 
-Version 0.4.0 checks the head every 15 seconds by default and skips redundant probes.
+Version 0.4.1 checks the head every 15 seconds by default and skips redundant probes.
 
 ```bash
-npm install @solidrpc/rpc-xray@0.4.0
+npm install @solidrpc/rpc-xray@0.4.1
 ```
 
 To test unreleased changes locally, see the [development instructions](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#development-and-release-testing). They build a local npm tarball without changing the application's package import.

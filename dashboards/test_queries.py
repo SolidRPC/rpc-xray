@@ -64,6 +64,25 @@ for panel in panels.values():
         assert panel["options"]["displayLabels"] == labels, panel["title"]
 
 
+network_table = panels["Network performance · 5m"]
+assert network_table["gridPos"]["w"] >= 19
+assert network_table["fieldConfig"]["defaults"]["custom"]["minWidth"] >= 120
+assert panels["Latest head and probes"]["gridPos"]["w"] == 24
+for title in ("Provider Load Distribution", "HTTP errors by provider"):
+    pie = panels[title]
+    assert pie["gridPos"]["w"] >= 12
+    assert pie["options"]["legend"]["placement"] == "bottom"
+    assert pie["options"]["legend"]["values"] == ["value"]
+
+by_id = {panel["id"]: panel for panel in panels.values()}
+for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
+    panel = by_id[panel_id]
+    label = f"{limit:.0%}" if limit < 1 else f"{limit} s"
+    assert panel["title"].endswith(f" · {label} limit")
+    assert panel["targets"][0]["expr"].startswith(f"vector({limit}) ")
+    assert panel["targets"][0]["legendFormat"] == f"Threshold · {label}"
+
+
 def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
@@ -709,32 +728,35 @@ tests.append(
         ],
         [
             check(
-                "Head age · alert threshold",
+                "Head age · 180 s limit",
                 [
                     ('{chain="base",provider="a"}', 210),
                     ('{chain="base",provider="b"}', 10),
                 ],
+                ref=1,
                 chain="base",
             ),
             check(
-                "Head lag · alert threshold",
+                "Head lag · 120 s limit",
                 [('rpc_xray:head_lag_seconds{chain="base",provider="a"}', 150)],
+                ref=1,
                 chain="base",
                 provider="a",
             ),
             check(
-                "p95 latency · alert threshold",
+                "p95 latency · 1 s limit",
                 [
                     ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="a"}', 1.5),
                     ('rpc_xray:latency_seconds:p95_1m{chain="base",provider="b"}', 0.5),
                 ],
+                ref=1,
                 chain="base",
             ),
             *[
                 check(
-                    title + " · alert threshold",
+                    f"{title} · {limit} s limit",
                     scalar(limit),
-                    ref=1,
+                    ref=0,
                     chain="base",
                     provider="a",
                 )
@@ -794,8 +816,9 @@ tests.append(
         ],
         [
             check(
-                "JSON-RPC errors · alert threshold",
+                "JSON-RPC errors · 5% limit",
                 [('{chain="base",provider="west"}', 0.25)],
+                ref=1,
             )
         ],
     )
