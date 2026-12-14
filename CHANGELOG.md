@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+[Examples with published 0.4.1 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/4edfa5198ed01ef8b25be9f3d6fc9d0f4a3b03ae/examples)
+
 Update the dashboards and Alertmanager configuration together to pick up these fixes. SDK behavior is unchanged.
 
 - Slack clearance links end when the rule cleared. They no longer show predicted health after clearance.
