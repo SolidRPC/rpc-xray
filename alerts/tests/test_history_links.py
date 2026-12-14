@@ -24,11 +24,10 @@ def incident_fields(config):
 
 
 fields = incident_fields(stack)
-assert fields == incident_fields(standalone)
+base_template = '{{ template "xray.grafana" . }}'
+assert incident_fields(stack.replace(base_template, "http://localhost:3000")) == incident_fields(standalone)
 link = title_link(root / "stack/alertmanager.yml")
-assert link.replace(
-    '{{ template "xray.grafana" . }}', "http://localhost:3000"
-) == title_link(root / "alerts/alertmanager.yml")
+assert link.replace(base_template, "http://localhost:3000") == title_link(root / "alerts/alertmanager.yml")
 
 with tempfile.TemporaryDirectory() as directory:
     folder = Path(directory)
@@ -73,6 +72,17 @@ with tempfile.TemporaryDirectory() as directory:
             assert color == "#808080"
             assert title == "Alert cleared · Failing requests on base, rpc.example:8545"
             assert "Fired for 10m0s" in text and "Missing traffic or metrics" in text
+            recent = re.search(r"<([^|]+)\|Check successful calls in the last 5 minutes>", text)
+            assert recent, text
+            current = urlsplit(recent[1])
+            assert current.scheme == "https" and current.netloc == "monitor.example"
+            assert current.path == "/grafana/d/rpc-xray/rpc-performance"
+            assert parse_qs(current.query) == {
+                "var-network": [labels["chain"]],
+                "var-provider": [labels["provider"]],
+                "from": ["now-5m"],
+                "to": ["now"],
+            }
         else:
             assert color == "danger" and title == "RPC incident: HTTP errors"
             assert text == "Check traffic"

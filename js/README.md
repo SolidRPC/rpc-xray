@@ -106,12 +106,36 @@ createServer((request, response) => {
 
 `metricsHandler()` does not route requests itself. In Express, mount it with `app.get("/metrics", metricsHandler())`. In Fastify, use `reply.hijack()` and pass `request.raw` and `reply.raw` to the handler. For a fetch-style router, import `metricsResponse` and return `metricsResponse()` from your GET `/metrics` route. Import `metrics` to obtain the raw Prometheus text.
 
-These convenience exports share the registry used by `xray()` and `xrayEthers()`. If you created your own `telemetry = new Xray()`, use that same instance in your route. A scrape of the shared registry can succeed with no application counters. Prometheus 3 needs a supported Content-Type. In the Node handler above, replace `handleMetrics(request, response)` with these lines.
+### Share a custom registry
+
+`metricsHandler()` serves the default registry used by `xray()` and `xrayEthers()`. If you created your own `Xray`, a scrape of the default registry can succeed with no application counters. Use the same instance for each wrapper and your route. For viem, pass the matching wrapped fetch as `fetchFn`.
 
 ```js
-response.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
-response.end(telemetry.metrics());
+import { createServer } from "node:http";
+import { Xray } from "@solidrpc/rpc-xray";
+
+const telemetry = new Xray();
+const ethereumFetch = telemetry.wrap(fetch, { chain: "ethereum" });
+const baseFetch = telemetry.wrap(fetch, { chain: "base" });
+const server = createServer((request, response) => {
+  if (request.method !== "GET" || request.url !== "/metrics") {
+    response.writeHead(404).end();
+    return;
+  }
+  response.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+  response.end(telemetry.metrics());
+}).listen(Number(process.env.PORT ?? 9464), "127.0.0.1");
+
+function shutdown() {
+  telemetry.close();
+  server.close();
+}
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
 ```
+
+Use `ethereumFetch` and `baseFetch` in place of `fetch` for the corresponding endpoints. Stop your application polling and finish or cancel in-flight calls before shutdown. The response header lets Prometheus 3 parse the metrics.
 
 Prometheus must target the server's actual host, port and path. A Docker scraper uses `host.docker.internal:9464` to reach the host, not `localhost:9464`. See the runnable example for a complete configuration and Linux networking details.
 

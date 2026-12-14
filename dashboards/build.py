@@ -210,8 +210,9 @@ def observed(metric, window="$__range"):
         f"max by(job,instance)(count_over_time(rpc_xray_info[{window}]))"
         f" or ({last} and on(job,instance) (rpc_xray_info offset {window} == 1))"
     )
+    delta = f"increase({samples} anchored)"
     new = (
-        f"((first_over_time({samples}) + increase({samples} anchored)) "
+        f"((first_over_time({samples}) + {delta}) "
         f"and ({earlier_scrape}) unless {metric} offset {window})"
     )
     unknown = ""
@@ -232,7 +233,7 @@ def observed(metric, window="$__range"):
             f" or (((changes({samples}) == 0) and ({last} > 0) "
             f"unless {metric} offset {window}) * NaN)"
         )
-    return f"({new}{unknown} or increase({samples}))"
+    return f"({new}{unknown} or {delta})"
 
 
 def summed(metric, group="", window="$__range"):
@@ -442,7 +443,7 @@ def table(
     if extra_fields:
         names.update(extra_fields)
         order.extend(extra_fields)
-    if "chain" in keys:
+    if "chain" in keys and len(columns) > 1:
         formats.append(
             {
                 "matcher": {"id": "byName", "options": "Network"},
@@ -564,14 +565,14 @@ def ranking(panel_id, title, labels, expr, legend, x, y, w):
 row(8, "Overview", 0)
 kpi(
     2,
-    "Total requests",
+    "Est. requests",
     total,
     "locale",
     0,
     1,
     5,
     None,
-    "Estimated RPC calls during the selected period, including failed calls. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
+    "Estimated RPC calls between scrapes, including failures. Calls already present at the first scrape and calls after the last scrape may be missing. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
     0,
     height=3,
 )
@@ -590,7 +591,7 @@ kpi(
 )
 kpi(
     47,
-    "Total errors",
+    "Est. errors",
     errors,
     "locale",
     20,
@@ -654,7 +655,7 @@ kpi(
     4,
     6,
     NEUTRAL,
-    "Calls with a known outcome, including failures. Subtract this from Total requests to find unverified calls.",
+    "Calls with a known outcome, including failures. Subtract this from Est. requests to find unverified calls.",
     0,
     height=3,
 )
@@ -725,8 +726,8 @@ add(
     50,
     {
         "type": "piechart",
-        "title": "HTTP classes",
-        "description": "One response per HTTP exchange. A batch has one status. A JSON-RPC error inside HTTP 200 belongs to 2xx. Calls failing before headers have no HTTP class.",
+        "title": "HTTP classes · est.",
+        "description": "Estimated responses between scrapes. A batch has one HTTP status even when it contains multiple calls. A JSON-RPC error inside HTTP 200 belongs to 2xx. Calls failing before headers have no HTTP class.",
         "targets": [target(status_classes, "{{status_class}}", "A", True)],
         "fieldConfig": {
             "defaults": {"unit": "locale", "decimals": 0},
@@ -759,15 +760,21 @@ for panel_id, label, title, x in [
     (51, "provider", "Providers by traffic", 0),
     (52, "chain", "Networks by traffic", 8),
 ]:
-    ranking(
+    counts = grouped(TRAFFIC, label, "increase", "$__range")
+    table(
         panel_id,
         title,
-        label,
-        grouped(TRAFFIC, label, "increase", "$__range"),
-        "{{" + label + "}}",
+        "Up to ten entries ranked by estimated calls over the selected range. A batch counts once per call.",
+        {label: "Provider" if label == "provider" else "Network"},
+        [("Calls", f"topk(10, {counts})", "locale", 0)],
         x,
         13,
         8,
+        9,
+        "Calls",
+    )
+    panels[-1]["fieldConfig"]["overrides"][0]["properties"].append(
+        {"id": "custom.width", "value": 96}
     )
 
 rolling_requests = grouped(TRAFFIC, "", "rate", rate_window)
@@ -861,7 +868,7 @@ plot(
     16,
     13,
     8,
-    7,
+    9,
     "Application requests per second by JSON-RPC method.",
 )
 
@@ -1052,7 +1059,7 @@ panels[-1]["fieldConfig"]["overrides"] = status_colors(" · ")
 row(58, "Performance by provider", 0)
 kpi(
     59,
-    "Active providers",
+    "Providers",
     f'count({grouped(TRAFFIC, "provider", "increase", "$__range")} > 0) or (0 * {total})',
     "short",
     0,
@@ -1138,7 +1145,7 @@ table(
     0,
     20,
     24,
-    7,
+    9,
     "Head age",
 )
 head_format = panels[-1]["fieldConfig"]["overrides"][0]["properties"]
@@ -1160,9 +1167,9 @@ distribution(
     "{{provider}}",
     "locale",
     0,
-    27,
+    29,
     12,
-    9,
+    15,
     True,
 )
 http_errors = f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}'
@@ -1175,9 +1182,9 @@ distribution(
     "{{provider}} · {{status_class}}",
     "locale",
     12,
-    27,
+    29,
     12,
-    9,
+    15,
     True,
 )
 
@@ -1229,7 +1236,7 @@ for panel_id, title, expr, unit, x, width, help_text in [
     ),
     (
         76,
-        "Provider with highest error rate",
+        "Highest error rate",
         highest_error_rate,
         "percentunit",
         18,
@@ -1804,7 +1811,7 @@ for panel_id, name, metric, explanation, x in [
         x,
         66,
         12,
-        7,
+        9,
     )
 
 for panel_id, title, signal_query, threshold, x, description in [
@@ -1852,9 +1859,9 @@ for panel_id, title, signal_query, threshold, x, description in [
             minimum=0,
         ),
         x,
-        73,
+        75,
         8,
-        8,
+        13,
     )
 
 row(21, "Fleet history", 73)
@@ -1889,7 +1896,7 @@ status_tile(
 add(
     22,
     stat(
-        "Weekly failures · all providers",
+        "Fleet failures · 7d",
         "Fleet estimates from five-minute samples. This week includes available samples. Showing the previous week or forecasting requires all 2,016 five-minute samples.",
         [
             target(weekly, "This week", "A", True),
@@ -1917,7 +1924,7 @@ panels[-1]["options"].update(
 add(
     23,
     stat(
-        "Projected failures · all providers",
+        "Fleet forecast",
         "Estimated failures in 30 and 90 days at the observed weekly rate.",
         [
             target(f"({complete_week}) * 30 / 7", "30 days", "A", True),
@@ -1939,21 +1946,21 @@ panels[-1]["options"].update(
 
 kpi(
     24,
-    "Incident min · 7d",
+    "Firing · 7d",
     "rpc_xray:incident_minutes:7d",
     "suffix: min",
     4,
     74,
     4,
     "text",
-    "Fleet-wide time with a firing incident, in five-minute samples.",
+    "Minutes with at least one firing incident across the fleet in the last seven days. The value updates in five-minute steps.",
     0,
     "Collecting history",
 )
 
 
 panels[-1]["fieldConfig"]["overrides"] = [
-    threshold_override("Incident min · 7d", [(NEUTRAL, None), (AMBER, 1)])
+    threshold_override("Firing · 7d", [(NEUTRAL, None), (AMBER, 1)])
 ]
 
 kpi(
@@ -2030,7 +2037,7 @@ def query_variable(name, label, query):
 defaults = {
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 11,
+    "version": 12,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},

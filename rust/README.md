@@ -49,11 +49,24 @@ Create `let telemetry = Xray::default();` once at application startup. Pass `&te
 
 `execute` uses your existing client and request unchanged. It returns an explicit `solidrpc_rpc_xray::Response` wrapper, with `status()`, `headers()`, and `url()` available through dereferencing. Consume it through `bytes()`, `json()`, `chunk()`, or `bytes_stream()`. Transport and body errors remain the original reqwest errors. `json()` returns a boxed transport or serde error. The wrapper does not provide every consuming method on reqwest's Response.
 
-Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper adds no reads, retries, timeout changes, or RPC calls. Cancellation before headers counts as `timeout`. Dropping an unread response can leave a call `unverified`. This SDK does not install a panic hook or catch application panics.
+Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper does not read ahead, retry application calls or change timeouts. Cancellation before headers counts as `timeout`. Dropping an unread response can leave a call `unverified`. This SDK does not install a panic hook or catch application panics.
+
+**Background calls.** By default, every 15 seconds the registry sends `eth_blockNumber` to each endpoint and network where the app has not read a valid head during that interval. These calls use a [separate probe client](#metrics-and-optional-probes). If your app configures authentication on the client, configure that client too. For zero extra RPC calls, create one passive registry instead of `Xray::default()` and share its clones.
+
+```rust
+use solidrpc_rpc_xray::{Options, Xray};
+
+let telemetry = Xray::new(Options {
+    probe_interval_seconds: 0,
+    ..Options::default()
+});
+```
+
+Call `telemetry.close()` once at shutdown. Closing any clone stops probes for the shared registry. Dropping an application HTTP client alone does not stop them.
 
 ## Alloy
 
-Enable `alloy` and use `XrayHttp` as the HTTP transport. This feature includes reqwest support, including when default features are disabled. It uses the reqwest client you already configured. Provider calls remain unchanged.
+Run `cargo add solidrpc-rpc-xray --features alloy` and use `XrayHttp` as the HTTP transport. This feature includes reqwest support, including when default features are disabled. It uses the reqwest client you already configured. Provider calls remain unchanged.
 
 ```toml
 [dependencies]
