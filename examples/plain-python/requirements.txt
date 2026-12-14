@@ -1,1 +1,1 @@
-solidrpc-rpc-xray==0.4.1
+solidrpc-rpc-xray==0.4.2
