@@ -30,12 +30,14 @@ def headers_for(headers):
 
 
 class Poller:
-    def __init__(self, xray, key, owner, send, asynchronous):
+    def __init__(self, xray, key, owner, send, loop, due):
         self.xray, self.key, self.owner, self.send = xray, key, owner, send
         self.stop = threading.Event()
         self.task = None
-        if asynchronous:
-            self.task = asyncio.get_running_loop().create_task(self.run_async())
+        self.loop = loop
+        self.due = due
+        if loop is not None:
+            self.task = loop.create_task(self.run_async())
         else:
             threading.Thread(target=self.run, daemon=True).start()
 
@@ -52,46 +54,37 @@ class Poller:
         if not self.stop.is_set():
             self.xray.record_probe(*self.key, head)
 
-    def recent(self):
+    def next_send(self):
         with self.xray._lock:
+            now = time.monotonic()
+            self.due = now + self.xray.probe_interval_seconds
             last = self.xray._passive.get(self.key)
-            return (
-                last is not None
-                and time.monotonic() - last < self.xray.probe_interval_seconds
-            )
+            if self.stop.is_set() or (
+                last is not None and now - last < self.xray.probe_interval_seconds
+            ):
+                return None
+            return self.send
 
     def run(self):
-        delay = self.xray.probe_interval_seconds
-        while not self.stop.wait(delay):
-            if self.recent():
-                delay = self.xray.probe_interval_seconds
-                continue
-            started = time.monotonic()
-            try:
-                body = self.send()
-            except Exception:
-                body = None
-            self.record(body)
-            delay = max(
-                0, self.xray.probe_interval_seconds - (time.monotonic() - started)
-            )
+        while not self.stop.wait(max(0, self.due - time.monotonic())):
+            send = self.next_send()
+            if send is not None:
+                try:
+                    body = send()
+                except Exception:
+                    body = None
+                self.record(body)
 
     async def run_async(self):
-        delay = self.xray.probe_interval_seconds
         while not self.stop.is_set():
-            await asyncio.sleep(delay)
-            if self.recent():
-                delay = self.xray.probe_interval_seconds
-                continue
-            started = time.monotonic()
-            try:
-                body = await asyncio.wait_for(self.send(), 5)
-            except Exception:
-                body = None
-            self.record(body)
-            delay = max(
-                0, self.xray.probe_interval_seconds - (time.monotonic() - started)
-            )
+            await asyncio.sleep(max(0, self.due - time.monotonic()))
+            send = self.next_send()
+            if send is not None:
+                try:
+                    body = await asyncio.wait_for(send(), 5)
+                except Exception:
+                    body = None
+                self.record(body)
 
 
 def track(owner, url, send, asynchronous=False):
@@ -105,12 +98,14 @@ def track(owner, url, send, asynchronous=False):
         ):
             return
         old = xray._pollers.get(key)
-        if old and old.owner is owner and (not old.task or not old.task.done()):
-            old.send = send
+        loop = asyncio.get_running_loop() if asynchronous else None
+        if old and old.loop is loop and (not old.task or not old.task.done()):
+            old.owner, old.send = owner, send
             return
+        due = old.due if old else time.monotonic() + xray.probe_interval_seconds
         if old:
             old.cancel()
-        xray._pollers[key] = Poller(xray, key, owner, send, asynchronous)
+        xray._pollers[key] = Poller(xray, key, owner, send, loop, due)
 
 
 def stop(xray, owner=None):

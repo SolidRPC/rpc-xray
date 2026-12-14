@@ -14,7 +14,7 @@ pub use http::Response;
 
 use classify::{classify, head_from, parse_request, Request, CONTRACT};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -65,7 +65,18 @@ struct Histogram {
     sum: f64,
     buckets: Vec<u64>,
 }
+#[derive(Default)]
+struct HeadState {
+    block: u64,
+    peaks: VecDeque<(u64, f64)>,
+    advanced: f64,
+    seen: f64,
+}
 struct State {
+    #[cfg(feature = "reqwest")]
+    warned_endpoints: std::collections::BTreeSet<(String, String)>,
+    #[cfg(feature = "reqwest")]
+    warned_probe_build: bool,
     #[cfg(feature = "reqwest")]
     workers: BTreeMap<(String, String), probes::Worker>,
     #[cfg(feature = "reqwest")]
@@ -75,7 +86,7 @@ struct State {
     endpoints: BTreeMap<(String, String), Labels>,
     counters: BTreeMap<(String, Labels), f64>,
     histograms: BTreeMap<Labels, Histogram>,
-    heads: BTreeMap<Labels, (u64, f64, f64)>,
+    heads: BTreeMap<Labels, HeadState>,
     started: Instant,
     total: u64,
     failed: u64,
@@ -85,6 +96,10 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "reqwest")]
+            warned_endpoints: Default::default(),
+            #[cfg(feature = "reqwest")]
+            warned_probe_build: false,
             #[cfg(feature = "reqwest")]
             workers: BTreeMap::new(),
             #[cfg(feature = "reqwest")]
@@ -122,18 +137,29 @@ impl State {
         if base[1].1 == "other" {
             return;
         }
-        let now = epoch();
-        match self.heads.get_mut(base) {
-            Some(state) if now - state.2 <= HEAD_FRESH_SECONDS && head <= state.0 => {
-                if now - state.1 > STALE_SECONDS {
-                    self.stale_seen = true;
-                }
-                state.0 = head;
-                state.2 = now;
-            }
-            _ => {
-                self.heads.insert(base.clone(), (head, now, now));
-            }
+        self.observe_head_at(base, head, epoch());
+    }
+
+    fn observe_head_at(&mut self, base: &Labels, head: u64, now: f64) {
+        let state = self.heads.entry(base.clone()).or_default();
+        while state
+            .peaks
+            .front()
+            .is_some_and(|(_, seen)| now - seen > HEAD_FRESH_SECONDS)
+        {
+            state.peaks.pop_front();
+        }
+        if state.peaks.front().is_none_or(|(block, _)| head > *block) {
+            state.advanced = now;
+        }
+        while state.peaks.back().is_some_and(|(block, _)| head >= *block) {
+            state.peaks.pop_back();
+        }
+        state.peaks.push_back((head, now));
+        state.block = head;
+        state.seen = now;
+        if now - state.advanced > STALE_SECONDS {
+            self.stale_seen = true;
         }
     }
     fn offer_line(&mut self, offers: bool) -> Option<String> {
@@ -198,6 +224,8 @@ impl State {
 
 #[derive(Clone)]
 pub struct Xray {
+    #[cfg(feature = "reqwest")]
+    probe_client: Arc<std::sync::OnceLock<Result<reqwest::Client, reqwest::Error>>>,
     state: Arc<Mutex<State>>,
     options: Options,
 }
@@ -213,6 +241,8 @@ impl Xray {
             options.max_body_bytes = 1024 * 1024;
         }
         Self {
+            #[cfg(feature = "reqwest")]
+            probe_client: Arc::default(),
             state: Arc::new(Mutex::new(State::default())),
             options,
         }
@@ -290,35 +320,35 @@ impl Xray {
         let fresh: Vec<_> = state
             .heads
             .iter()
-            .filter(|(_, (_, _, seen))| now - seen <= HEAD_FRESH_SECONDS)
+            .filter(|(_, h)| now - h.seen <= HEAD_FRESH_SECONDS)
             .collect();
         let mut best: BTreeMap<&str, u64> = BTreeMap::new();
-        for (base, (head, _, _)) in &fresh {
+        for (base, h) in &fresh {
             let value = best.entry(&base[0].1).or_default();
-            *value = (*value).max(*head);
+            *value = (*value).max(h.block);
         }
-        for (base, (head, advanced, _)) in fresh {
-            sample(&mut families, "rpc_xray_head_block", "gauge", base, head);
+        for (base, h) in fresh {
+            sample(&mut families, "rpc_xray_head_block", "gauge", base, h.block);
             sample(
                 &mut families,
                 "rpc_xray_head_last_advance_timestamp_seconds",
                 "gauge",
                 base,
-                advanced,
+                h.advanced,
             );
             sample(
                 &mut families,
                 "rpc_xray_head_age_seconds",
                 "gauge",
                 base,
-                (now - advanced).max(0.0),
+                (now - h.advanced).max(0.0),
             );
             sample(
                 &mut families,
                 "rpc_xray_head_lag_blocks",
                 "gauge",
                 base,
-                best[base[0].1.as_str()] - head,
+                best[base[0].1.as_str()] - h.block,
             );
         }
         for (name, value) in [
@@ -388,20 +418,23 @@ impl Drop for Pending {
         }
     }
 }
+fn log_line(logger: Option<&Logger>, line: &str) {
+    match logger {
+        Some(logger) => {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| logger(line)));
+        }
+        None => {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
+    }
+}
+
 impl Observation {
     pub fn finish(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) {
         let xray = self.xray.clone();
         if let Some(line) = self.record(status, body, failure) {
-            match &xray.options.logger {
-                Some(logger) => {
-                    let _ =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| logger(&line)));
-                }
-                None => {
-                    use std::io::Write;
-                    let _ = writeln!(std::io::stderr(), "{line}");
-                }
-            }
+            log_line(xray.options.logger.as_ref(), &line);
         }
     }
     fn record(self, status: u16, body: Option<&[u8]>, failure: Option<&str>) -> Option<String> {
@@ -645,6 +678,83 @@ mod metric_tests {
     }
 
     #[test]
+    fn head_age_survives_returns_to_the_previous_high() {
+        let xray = Xray::default();
+        let probe = |n| xray.record_probe("https://rpc.example", "ethereum", Some(n));
+        probe(101);
+        xray.state
+            .lock()
+            .unwrap()
+            .heads
+            .values_mut()
+            .next()
+            .unwrap()
+            .advanced = 1.0;
+        for height in [100, 101, 100, 101] {
+            probe(height);
+            let state = xray.state.lock().unwrap();
+            let head = state.heads.values().next().unwrap();
+            assert_eq!(head.block, height);
+            assert_eq!(head.advanced, 1.0);
+        }
+        probe(102);
+        assert!(
+            xray.state
+                .lock()
+                .unwrap()
+                .heads
+                .values()
+                .next()
+                .unwrap()
+                .advanced
+                > 1.0
+        );
+    }
+
+    #[test]
+    fn head_progress_after_sustained_rollback() {
+        for mode in ["recovering", "alternating", "frozen"] {
+            let mut s = State::default();
+            let base = s.endpoint("https://rpc.example", "base").unwrap();
+            s.observe_head_at(&base, 1000, 1000.0);
+            for i in 0..80 {
+                let now = 1000.0 + ((i + 1) * 5) as f64;
+                let height = match mode {
+                    "recovering" => 900 + i,
+                    "alternating" => 999 + i % 2,
+                    _ => 900,
+                };
+                s.observe_head_at(&base, height, now);
+                let expected = if mode == "recovering" && i >= 24 {
+                    now
+                } else {
+                    1000.0
+                };
+                assert_eq!(s.heads[&base].advanced, expected, "{mode} step {i}");
+                assert_eq!(s.heads[&base].block, height);
+            }
+        }
+    }
+
+    #[test]
+    fn rolling_high_expires_during_recovery() {
+        for (interval, first, recovery_step) in [(15.0, 999, 10), (15.0, 990, 10), (59.99, 900, 3)]
+        {
+            let mut s = State::default();
+            let base = s.endpoint("https://rpc.example", "base").unwrap();
+            for (step, height) in [1000, first].into_iter().chain(900..914).enumerate() {
+                let now = 1000.0 + step as f64 * interval;
+                s.observe_head_at(&base, height, now);
+                let expected = if step < recovery_step { 1000.0 } else { now };
+                assert_eq!(
+                    s.heads[&base].advanced, expected,
+                    "first {first}, step {step}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn passive_head_expires_when_app_stops_polling() {
         let xray = Xray::default();
         finish(
@@ -655,8 +765,11 @@ mod metric_tests {
             r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
         for state in xray.state.lock().unwrap().heads.values_mut() {
-            state.1 -= 600.0;
-            state.2 -= 600.0;
+            state.advanced -= 600.0;
+            state.seen -= 600.0;
+            for (_, seen) in &mut state.peaks {
+                *seen -= 600.0;
+            }
         }
         assert!(!xray.metrics().contains("rpc_xray_head_age_seconds"));
         finish(

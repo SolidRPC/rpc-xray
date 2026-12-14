@@ -47,7 +47,7 @@ impl XrayHttp {
             .and_then(|body| body.as_bytes())
             .and_then(|body| self.xray.start(request.url().as_str(), &self.chain, body));
         if observation.is_some() {
-            self.xray.track(&self.client, &request, &self.chain);
+            self.xray.track(&request, &self.chain);
         }
         let mut pending = crate::Pending {
             observation,

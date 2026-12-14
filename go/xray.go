@@ -45,8 +45,13 @@ type histogram struct {
 	sum     float64
 	buckets []uint64
 }
+type headSample struct {
+	block uint64
+	seen  time.Time
+}
 type headState struct {
 	block    uint64
+	peaks    []headSample
 	advanced time.Time
 	seen     time.Time
 }
@@ -86,12 +91,22 @@ func (x *Xray) observeHead(base labels, head uint64) {
 	if base.provider == "other" {
 		return
 	}
-	now := time.Now()
-	previous, exists := x.heads[base]
-	if !exists || now.Sub(previous.seen).Seconds() > headFreshSeconds || head > previous.block {
-		x.heads[base] = headState{head, now, now}
-		return
+	x.observeHeadAt(base, head, time.Now())
+}
+
+func (x *Xray) observeHeadAt(base labels, head uint64, now time.Time) {
+	previous := x.heads[base]
+	peaks := previous.peaks
+	for len(peaks) > 0 && now.Sub(peaks[0].seen).Seconds() > headFreshSeconds {
+		peaks = peaks[1:]
 	}
+	if len(peaks) == 0 || head > peaks[0].block {
+		previous.advanced = now
+	}
+	for len(peaks) > 0 && peaks[len(peaks)-1].block <= head {
+		peaks = peaks[:len(peaks)-1]
+	}
+	previous.peaks = append(peaks, headSample{block: head, seen: now})
 	if now.Sub(previous.advanced).Seconds() > staleSeconds {
 		x.staleSeen = true
 	}

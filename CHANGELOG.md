@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Breaking change for Rust probes.** Reqwest and Alloy probes use a separate redirect-disabled client. If the application uses `ClientBuilder::default_headers` for authentication, custom DNS, proxy settings, TLS roots or client certificates, pass the same settings to `Xray::with_probe_client_builder`. Set `probe_interval_seconds: 0` for passive monitoring. Each endpoint and network logs its first HTTP 401, 403 or 3xx probe response with the provider host. A default client initialization failure reports its cause once per registry. [Rust setup](rust/README.md#metrics-and-optional-probes)
+
+- JavaScript snapshots probe credentials at dispatch. JavaScript discovery and head probes reject redirects.
+- Python clients sharing a registry, endpoint and network keep one polling schedule as requests alternate between clients.
+- All four SDKs compare each head with the highest block observed in the preceding 120 seconds. Older highs expire individually so a multi-step rollback can recover as the chain advances. Repeated or alternating heights still age toward the Stale threshold. The displayed head and peer lag still reflect the latest observation.
+- JavaScript requests beyond the 32-endpoint limit retain the supplied network under `provider="other"`. Overflow endpoints contribute request metrics. Only the first 32 endpoints contribute head gauges and scheduled probes.
+
 ## 0.3.0
 
 [Examples with published 0.3.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/4e3b80335f52a535dfc7d5d14afb270fb51a3658/examples)

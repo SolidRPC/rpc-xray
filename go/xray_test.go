@@ -269,6 +269,9 @@ func TestPassiveHeadExpiresWhenAppStopsPolling(t *testing.T) {
 	for base, state := range x.heads {
 		state.advanced = state.advanced.Add(-600 * time.Second)
 		state.seen = state.seen.Add(-600 * time.Second)
+		for i := range state.peaks {
+			state.peaks[i].seen = state.peaks[i].seen.Add(-600 * time.Second)
+		}
 		x.heads[base] = state
 	}
 	if gaugeLine(x, "rpc_xray_head_age_seconds", "rpc.example") != "" {
@@ -367,8 +370,8 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 	base := labels{chain: "ethereum", provider: "rpc.example"}
 	now := time.Now()
 	past := now.Add(-time.Minute)
-	x.heads[base] = headState{block: 100, advanced: past, seen: past}
-	x.heads[labels{chain: "ethereum", provider: "peer.example"}] = headState{block: 101, advanced: now, seen: now}
+	x.observeHeadAt(base, 100, past)
+	x.observeHeadAt(labels{chain: "ethereum", provider: "peer.example"}, 101, now)
 	for _, head := range []uint64{95, 95} {
 		x.observeHead(base, head)
 		state := x.heads[base]
@@ -377,7 +380,15 @@ func TestServedHeadRollbackAndRecovery(t *testing.T) {
 		}
 	}
 	x.observeHead(base, 96)
-	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+	if x.heads[base].advanced != past || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "5" {
+		t.Fatalf("rebound below previous high: %s", x.Metrics())
+	}
+	x.observeHead(base, 100)
+	if x.heads[base].advanced != past {
+		t.Fatal("returning to the previous high reset head age")
+	}
+	x.observeHead(base, 101)
+	if !x.heads[base].advanced.After(past) || gaugeLine(x, "rpc_xray_head_lag_blocks", "rpc.example") != "0" {
 		t.Fatalf("recovery metrics: %s", x.Metrics())
 	}
 }
@@ -447,6 +458,64 @@ func TestEscapedSurrogateIDs(t *testing.T) {
 			}
 			if _, ok := headFrom(request, []byte(res)); ok != (tc.want == "ok") {
 				t.Errorf("unexpected head for %s %s", req, res)
+			}
+		}
+	}
+}
+
+func TestHeadProgressAfterSustainedRollback(t *testing.T) {
+	for _, mode := range []string{"recovering", "alternating", "frozen"} {
+		t.Run(mode, func(t *testing.T) {
+			x := New(Options{})
+			base := labels{chain: "base", provider: "rpc.example"}
+			start := time.Unix(1000, 0)
+			x.observeHeadAt(base, 1000, start)
+			for i := 0; i < 80; i++ {
+				now := start.Add(time.Duration(i+1) * 5 * time.Second)
+				height := uint64(900)
+				switch mode {
+				case "recovering":
+					height += uint64(i)
+				case "alternating":
+					height = 999 + uint64(i%2)
+				}
+				x.observeHeadAt(base, height, now)
+				want := start
+				if mode == "recovering" && i >= 24 {
+					want = now
+				}
+				if h := x.heads[base]; h.advanced != want || h.block != height {
+					t.Fatalf("step %d: %+v, want last advance %v and head %d", i, h, want, height)
+				}
+			}
+		})
+	}
+}
+
+func TestRollingHighExpiresDuringRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		interval     time.Duration
+		first        uint64
+		recoveryStep int
+	}{
+		{15 * time.Second, 999, 10},
+		{15 * time.Second, 990, 10},
+		{59990 * time.Millisecond, 900, 3},
+	} {
+		x := New(Options{})
+		base := labels{chain: "base", provider: "rpc.example"}
+		start := time.Unix(1000, 0)
+		x.observeHeadAt(base, 1000, start)
+		x.observeHeadAt(base, tc.first, start.Add(tc.interval))
+		for step := 2; step <= 15; step++ {
+			now := start.Add(time.Duration(step) * tc.interval)
+			x.observeHeadAt(base, 900+uint64(step-2), now)
+			want := start
+			if step >= tc.recoveryStep {
+				want = now
+			}
+			if got := x.heads[base].advanced; got != want {
+				t.Fatalf("%+v step %d: last advance %v, want %v", tc, step, got, want)
 			}
 		}
 	}

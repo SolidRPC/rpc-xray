@@ -308,3 +308,23 @@ def test_disabled_probes_keep_passive_heads(rpc_server):
         assert not telemetry._pollers
         assert "rpc_xray_head_block{" in telemetry.metrics()
         assert len(calls) == 1
+
+
+def test_two_sessions_keep_one_probe_schedule(rpc_server):
+    import time
+
+    url, calls = rpc_server
+    telemetry = Xray(probe_interval_seconds=1)
+    with requests.Session() as first, requests.Session() as second:
+        sessions = [
+            instrument_requests(session, telemetry, chain="base")
+            for session in (first, second)
+        ]
+        deadline = time.monotonic() + 4
+        index = 0
+        while not any(call["method"] == "eth_blockNumber" for call in calls):
+            assert time.monotonic() < deadline, "alternating sessions postponed the probe"
+            sessions[index % 2].post(url, json={"id": 2, "method": "eth_call"})
+            index += 1
+            time.sleep(0.05)
+    assert sum(call["method"] == "eth_blockNumber" for call in calls) == 1
