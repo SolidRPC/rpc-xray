@@ -2,6 +2,8 @@
 
 ## 0.4.2
 
+[Examples with published 0.4.2 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/c37299aabbbfaa972cc30207617d4b7eda479b79/examples)
+
 Update both Grafana dashboards and the Alertmanager configuration together. SDK behavior is unchanged.
 
 - Rate charts avoid false traffic spikes after missed scrapes. Range totals discard stale starting values and show **Unmeasured** when a first reading has no baseline.

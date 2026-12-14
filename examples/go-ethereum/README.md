@@ -29,7 +29,7 @@ set +a
 
 The app listens on `127.0.0.1:9464`. The app polls `eth_blockNumber` without chain discovery, application retries or overlapping polls. Each call has a 4.5 second deadline. `/metrics` uses the same registry as the transport and adds no RPC requests. Successful `eth_blockNumber` replies update head freshness. Lag detection requires a second observed provider on the same network.
 
-The 0.4.1 adapter checks every 15 seconds. It sends an extra `eth_blockNumber` only if the app has supplied no valid head for that endpoint and network during the interval. The one-second limit applies to application polling. See [probe settings](../../spec/README.md#head-probe) to opt out when integrating.
+The 0.4.2 adapter checks every 15 seconds. It sends an extra `eth_blockNumber` only if the app has supplied no valid head for that endpoint and network during the interval. The one-second limit applies to application polling. See [probe settings](../../spec/README.md#head-probe) to opt out when integrating.
 
 ```bash
 curl http://127.0.0.1:9464/
