@@ -25,7 +25,9 @@ For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` an
 
 ### Head monitoring
 
-The 0.3.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+**Upgrading Rust to 0.4.0?** Head probes use a separate client that rejects redirects. If you set authentication headers, TLS or proxy settings on the application client, [configure the probe client](rust/README.md#metrics-and-optional-probes) with the same settings.
+
+The 0.4.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
 Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
 
@@ -112,10 +114,10 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.3.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.3.0) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.3.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.3.0/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.3.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.3.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.3.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.3.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.4.0 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.4.0) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.4.0 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.4.0/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.4.0](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.4.0) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.4.0 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.4.0) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 <a id="development-and-release-testing"></a>
 

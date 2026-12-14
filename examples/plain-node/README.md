@@ -102,7 +102,7 @@ cd js
 npm ci
 npm pack
 cd ../examples/plain-node
-npm install --no-save --package-lock=false ../../js/solidrpc-rpc-xray-0.3.0.tgz
+npm install --no-save --package-lock=false ../../js/solidrpc-rpc-xray-0.4.0.tgz
 npm test
 ```
 

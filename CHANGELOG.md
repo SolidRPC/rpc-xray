@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 **Breaking change for Rust probes.** Reqwest and Alloy probes use a separate redirect-disabled client. If the application uses `ClientBuilder::default_headers` for authentication, custom DNS, proxy settings, TLS roots or client certificates, pass the same settings to `Xray::with_probe_client_builder`. Set `probe_interval_seconds: 0` for passive monitoring. Each endpoint and network logs its first HTTP 401, 403 or 3xx probe response with the provider host. A default client initialization failure reports its cause once per registry. [Rust setup](rust/README.md#metrics-and-optional-probes)
 

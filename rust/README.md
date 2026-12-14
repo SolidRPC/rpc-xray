@@ -28,7 +28,7 @@ Add the direct dependencies used below to your app. Enable `gzip` if your endpoi
 
 ```toml
 [dependencies]
-solidrpc-rpc-xray = "0.3.0"
+solidrpc-rpc-xray = "0.4.0"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip"] }
 serde_json = "1"
 ```
@@ -58,7 +58,7 @@ Enable `alloy` and use `XrayHttp` as the HTTP transport. This feature includes r
 ```toml
 [dependencies]
 alloy = { version = "2.5", default-features = false, features = ["providers", "rpc-client", "reqwest-rustls-tls"] }
-solidrpc-rpc-xray = { version = "0.3.0", features = ["alloy"] }
+solidrpc-rpc-xray = { version = "0.4.0", features = ["alloy"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 ```
 
