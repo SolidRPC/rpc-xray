@@ -35,6 +35,7 @@ For a standalone process, append this handler after creating the client. Run the
 
 ```python
 import os
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from rpc_xray import CONTENT_TYPE
@@ -52,7 +53,7 @@ class Metrics(BaseHTTPRequestHandler):
 
 host = os.environ.get("HOST", "127.0.0.1")
 port = int(os.environ.get("PORT", "9464"))
-with client, ThreadingHTTPServer((host, port), Metrics) as server:
+with closing(telemetry), client, ThreadingHTTPServer((host, port), Metrics) as server:
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -74,7 +75,7 @@ with client, ThreadingHTTPServer((host, port), Metrics) as server:
 
 ### Async HTTPX
 
-Set `RPC_URL` and run this standalone check. For repeated calls, keep the client open across your polling loop. Serve `telemetry.metrics()` through the same handler as above. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
+Set `RPC_URL` to an Ethereum endpoint. Optionally set `BASE_RPC_URL` to include a second network. Both transports share one registry. In a service, put the polling loop inside the client contexts and serve `telemetry.metrics()` through the handler above. Close clients first and the registry last, while the event loop is still running. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
 
 ```python
 import asyncio
@@ -84,16 +85,26 @@ from rpc_xray import AsyncTransport, Xray
 
 telemetry = Xray()
 
-async def read_head(url):
-    transport = AsyncTransport(telemetry, chain="ethereum", transport=httpx.AsyncHTTPTransport())
-    async with httpx.AsyncClient(transport=transport, timeout=4.5) as client:
-        payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
-        async with client.stream("POST", url, json=payload) as response:
-            await response.aread()
-            return response.json()
+async def read_head(client, url):
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
+    async with client.stream("POST", url, json=payload) as response:
+        await response.aread()
+        return response.json()
 
-print(asyncio.run(read_head(os.environ["RPC_URL"])))
-print(telemetry.metrics())
+async def main():
+    transport = AsyncTransport(telemetry, chain="ethereum")
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=4.5) as client:
+            print(await read_head(client, os.environ["RPC_URL"]))
+            if "BASE_RPC_URL" in os.environ:
+                base = AsyncTransport(telemetry, chain="base")
+                async with httpx.AsyncClient(transport=base, timeout=4.5) as second:
+                    print(await read_head(second, os.environ["BASE_RPC_URL"]))
+            print(telemetry.metrics())
+    finally:
+        telemetry.close()
+
+asyncio.run(main())
 ```
 
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.
@@ -130,6 +141,8 @@ with instrument_requests(requests.Session(), telemetry, chain="ethereum") as ses
 print(telemetry.metrics())
 ```
 
+`instrument_requests` preserves the adapter’s retry policy. If it retries an HTTP 503 internally and returns HTTP 200 with a successful result, the metrics record one HTTP 200 and one successful call. A retry in your own application makes another observed call. Close the registry with `telemetry.close()` after all sessions finish.
+
 ## requests and web3.py
 
 Install the `requests` extra with `pip install 'solidrpc-rpc-xray[requests]'` for a released version. Use the [wheel installation recipe](#test-and-package) for an unreleased version. Install `web3` separately when using its HTTPProvider.
@@ -146,7 +159,7 @@ provider = HTTPProvider(url, session=session, request_kwargs={"timeout": 4.5}, e
 w3 = Web3(provider)
 ```
 
-Here `url` is your existing endpoint. Use the application's existing timeout and retry configuration when integrating. `instrument_requests` wraps each existing session adapter and preserves its configuration. An adapter call includes retries performed inside that adapter, so place instrumentation at the level you intend to measure. Close the session when finished. Normal requests body consumption and `iter_content()` are observed, while direct lower-level raw methods other than `read()` and `stream()` are outside the adapter's inspection scope.
+Here `url` is your existing endpoint. Use the application's existing timeout and retry configuration when integrating. `instrument_requests` wraps each existing session adapter and preserves its configuration. See [how adapter retries are counted](#requests-without-web3py). Close the session when finished. Normal requests body consumption and `iter_content()` are observed, while direct lower-level raw methods other than `read()` and `stream()` are outside the adapter's inspection scope.
 
 Gzip success and JSON-RPC error responses are classified when requests consumes them through `.content`, `.json()`, or `.iter_content()`. Raw `.read()` and `.stream()` calls are inspected when their bytes are unencoded or decoding is enabled with `decode_content=True` or `response.raw.decode_content = True`, and the underlying client supports that content encoding. Reading compressed raw bytes without decoding can leave a call `unverified`. The adapter never changes Accept-Encoding or performs its own decompression.
 

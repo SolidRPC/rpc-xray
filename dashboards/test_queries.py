@@ -68,9 +68,15 @@ network_table = panels["Network performance · 5m"]
 assert network_table["gridPos"]["w"] >= 19
 assert network_table["fieldConfig"]["defaults"]["custom"]["minWidth"] >= 120
 assert panels["Latest head and probes"]["gridPos"]["w"] == 24
+assert panels["Latest head and probes"]["gridPos"]["h"] >= 9
+for title in ("Providers by traffic", "Networks by traffic"):
+    ranking = panels[title]
+    assert ranking["type"] == "table" and ranking["gridPos"]["h"] >= 9
+    assert ranking["options"]["sortBy"] == [{"displayName": "Calls", "desc": True}]
+    assert ranking["targets"][0]["format"] == "table"
 for title in ("Provider Load Distribution", "HTTP errors by provider"):
     pie = panels[title]
-    assert pie["gridPos"]["w"] >= 12
+    assert pie["gridPos"]["w"] >= 12 and pie["gridPos"]["h"] >= 15
     assert pie["options"]["legend"]["placement"] == "bottom"
     assert pie["options"]["legend"]["values"] == ["value"]
 
@@ -78,20 +84,23 @@ by_id = {panel["id"]: panel for panel in panels.values()}
 for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
     panel = by_id[panel_id]
     label = f"{limit:.0%}" if limit < 1 else f"{limit} s"
+    assert panel["gridPos"]["h"] >= (9 if limit < 1 else 13)
     assert panel["title"].endswith(f" · {label} limit")
     assert panel["targets"][0]["expr"].startswith(f"vector({limit}) ")
     assert panel["targets"][0]["legendFormat"] == f"Threshold · {label}"
 
 
-def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
+def check(
+    title, values, *, ref=0, chain=".*", provider=".*", window="5m", rate_seconds=60
+):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
         "$__interval_ms": "15000",
         "${__to:date:seconds}": "600",
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
-        "$__rate_interval_ms": "60000",
-        "$__rate_interval": "1m",
+        "$__rate_interval_ms": str(rate_seconds * 1000),
+        "$__rate_interval": f"{rate_seconds}s",
         "$network": chain,
         "$provider": provider,
     }.items():
@@ -114,10 +123,10 @@ def scalar(value):
     return [("{}", value)]
 
 
-def test(name, inputs, checks):
+def test(name, inputs, checks, *, interval="30s"):
     return {
         "name": name,
-        "interval": "30s",
+        "interval": interval,
         "input_series": inputs,
         "promql_expr_test": checks,
     }
@@ -174,8 +183,8 @@ tests = [
         [
             check("Classification coverage", scalar(0.5)),
             check("Unverified", scalar(100)),
-            check("Total requests", scalar(200)),
-            check("Total errors", scalar(20)),
+            check("Est. requests", scalar(200)),
+            check("Est. errors", scalar(20)),
             check("Success rate", scalar(0.8)),
             check("Provider error rate", scalar(0.2)),
             check("Last chart sample", scalar(600000)),
@@ -187,7 +196,7 @@ tests = [
         [
             check("Classification coverage", scalar(0)),
             check("Unverified", scalar(100)),
-            check("Total errors", scalar(0)),
+            check("Est. errors", scalar(0)),
             check("Success rate", []),
             check("Success rate over time", []),
             check("Provider error rate", []),
@@ -219,12 +228,12 @@ tests = [
             count("caller_error", "_x19 2"),
         ],
         [
-            check("Total errors", scalar(12)),
+            check("Est. errors", scalar(12)),
             check("Provider failures", scalar(10)),
-            check("Total requests", scalar(42)),
+            check("Est. requests", scalar(42)),
             check("Success rate", scalar(1 - 12 / 42)),
             check("Errors/s", scalar(12 / 300)),
-            check("Total errors", scalar(12), window="1m"),
+            check("Est. errors", scalar(12), window="1m"),
         ],
     ),
     test(
@@ -233,7 +242,7 @@ tests = [
             {"series": 'rpc_xray_info{lang="js",version="0.2.0"}', "values": "1x20"},
             count("ok", "100x15 _ 100x3"),
         ],
-        [check("Total requests", scalar(0))],
+        [check("Est. requests", scalar(0))],
     ),
     test(
         "isolated first failures remain visible when the counter stays flat",
@@ -241,7 +250,7 @@ tests = [
         + [count(outcome, first) for outcome in outcomes]
         + [count("ok", "100x20", "north.test")],
         [
-            check("Total requests", scalar(3), provider="west.test"),
+            check("Est. requests", scalar(3), provider="west.test"),
             check("Provider failures", scalar(3), provider="west.test"),
             check(
                 "Observed errors by outcome",
@@ -287,11 +296,11 @@ tests = [
         [
             check(t, [])
             for t in [
-                "Total requests",
+                "Est. requests",
                 "Provider failures",
                 "Firing",
                 "Head age",
-                "Projected failures · all providers",
+                "Fleet forecast",
                 "Chain block rate",
             ]
         ],
@@ -329,11 +338,50 @@ tests = [
         ],
     ),
     test(
+        "one call per HTTP 200 stays aligned across an outcome change and a missing final scrape",
+        [
+            dict(verified_info, values="_x11 1x8"),
+            count("ok", "_x11 12 27 32x6"),
+            count("rpc_error", "_x13 10+15x6"),
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+                "values": "_x11 12+15x8",
+            },
+        ],
+        [
+            check("Est. requests", scalar(120)),
+            check("Successful calls", scalar(20)),
+            check("Providers by traffic", [('{provider="west.test"}', 120)]),
+            check("Networks by traffic", [('{chain="ethereum"}', 120)]),
+            check("Est. errors", scalar(100)),
+            check("HTTP classes · est.", [('{status_class="2xx"}', 120)]),
+            check("Est. requests", scalar(45), window="2m"),
+            check("HTTP classes · est.", [('{status_class="2xx"}', 45)], window="2m"),
+        ],
+    ),
+    test(
+        "batches and calls without headers keep different HTTP and RPC totals",
+        [
+            verified_info,
+            count("ok", "0+3x20"),
+            count("timeout", "0+1x20"),
+            {
+                "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+                "values": "0+1x20",
+            },
+        ],
+        [
+            check("Est. requests", scalar(40)),
+            check("Est. errors", scalar(10)),
+            check("HTTP classes · est.", [('{status_class="2xx"}', 10)]),
+        ],
+    ),
+    test(
         "range increases survive a process restart",
         [count("ok", "100x18 0 2"), count("http_error", "10x18 0 1")],
         [
-            check("Total requests", scalar(30 / 9)),
-            check("Provider failures", scalar(10 / 9)),
+            check("Est. requests", scalar(3)),
+            check("Provider failures", scalar(1)),
             check("Provider error rate", scalar(1 / 3)),
         ],
     ),
@@ -368,6 +416,117 @@ tests = [
         ],
     ),
 ]
+
+
+def steady_traffic(scrape, gap_start=0, gap_end=0):
+    times = range(0, 601, scrape)
+    values = ["_" if gap_start < t <= gap_end else str(t) for t in times]
+    info = " ".join("_" if v == "_" else "1" for v in values)
+    return [
+        dict(verified_info, values=info),
+        count("ok", " ".join(values)),
+        {
+            "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+            "values": " ".join(values),
+        },
+    ]
+
+
+for gap in (60, 120, 240):
+    tests.append(
+        test(
+            f"one call per second after {gap}s of missed scrapes",
+            steady_traffic(15, 540 - gap, 540),
+            [
+                check("Request rate over time", scalar(1)),
+                check("Traffic by method", [('{method="eth_call"}', 1)]),
+            ],
+            interval="15s",
+        )
+    )
+
+for scrape, at in [(60, "10m"), (10, "10m5s")]:
+    query = check("Request rate over time", scalar(1), rate_seconds=75)
+    query["eval_time"] = at
+    tests.append(
+        test(
+            f"75s rate window with a {scrape}s scrape interval",
+            steady_traffic(scrape),
+            [query],
+            interval=f"{scrape}s",
+        )
+    )
+
+tests.extend(
+    [
+        test(
+            "a stale baseline before the selected range cannot inflate totals or rates",
+            steady_traffic(15, 60, 300),
+            [
+                check("Est. requests", scalar(285)),
+                check("HTTP classes · est.", [('{status_class="2xx"}', 285)]),
+                check("Request rate", scalar(285 / 300)),
+                check("Network performance · 5m", [('{chain="ethereum"}', 1)]),
+                check(
+                    "Provider failures · 5m",
+                    [('{chain="ethereum",provider="west.test"}', 300)],
+                ),
+            ],
+            interval="15s",
+        ),
+        test(
+            "an old exporter observation alone cannot establish a zero baseline",
+            [
+                dict(verified_info, values="1x2 _x8 1x9"),
+                count("ok", "_x11 100+2x9"),
+            ],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "a stale marker invalidates the previous counter and exporter baseline",
+            [
+                dict(verified_info, values="1x9 stale 1x9"),
+                count("ok", "0+2x9 stale 100+2x9"),
+            ],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "a recent pre-range scrape still counts the first interval",
+            [count("ok", "0+2x9 _ 100+2x9")],
+            [check("Est. requests", scalar(100))],
+        ),
+        test(
+            "a baseline a full minute before the range is too old",
+            [count("ok", "0+2x8 _x2 100+2x9")],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "ignore the gap but keep counter resets inside the range",
+            [count("ok", "0 30 60 _x8 100 120 0 2x6")],
+            [check("Est. requests", scalar(22))],
+        ),
+        test(
+            "a counter reset during a gap starts the range at its first new reading",
+            [count("ok", "0 30 60 _x8 10 12x8")],
+            [check("Est. requests", scalar(2))],
+        ),
+        test(
+            "a single observation with a prior baseline is measurable",
+            [count("ok", "_x10 100 _x9 107")],
+            [check("Est. requests", scalar(7))],
+        ),
+        test(
+            "a single observation after an old baseline is unmeasured",
+            [count("ok", "0 30 60 _x17 100")],
+            [check("Est. requests", [])],
+        ),
+        test(
+            "a new counter after a healthy scrape includes its first calls",
+            [verified_info, count("ok", "_x20 7")],
+            [check("Est. requests", scalar(7)), check("Successful calls", scalar(7))],
+        ),
+    ]
+)
 
 
 def head(provider, instance, value):
@@ -467,22 +626,22 @@ tests.extend(
             ],
             [
                 check(
-                    "Provider with highest error rate",
+                    "Highest error rate",
                     [('{provider="north.test"}', 0.25)],
                 ),
                 check(
-                    "Provider with highest error rate",
+                    "Highest error rate",
                     [('{provider="west.test"}', 0.02)],
                     provider="west.test",
                     window="2m",
                 ),
                 check(
-                    "Provider with highest error rate",
+                    "Highest error rate",
                     [('{provider="No provider faults"}', 0)],
                     provider="healthy.test",
                 ),
-                check("Provider with highest error rate", [], provider="idle.test"),
-                check("Provider with highest error rate", [], chain="base"),
+                check("Highest error rate", [], provider="idle.test"),
+                check("Highest error rate", [], chain="base"),
             ],
         ),
         test(
@@ -568,8 +727,8 @@ tests.append(
 for interval, values in [("5m", "1x2016"), ("1m", "1x5004 _ 1x5074")]:
     checks = [
         check("Coverage · 7d", scalar(1)),
-        check("Weekly failures · all providers", scalar(604800)),
-        check("Projected failures · all providers", scalar(2592000)),
+        check("Fleet failures · 7d", scalar(604800)),
+        check("Fleet forecast", scalar(2592000)),
     ]
     for query in checks:
         query["eval_time"] = "7d"
@@ -620,15 +779,15 @@ tests.append(
             },
         ],
         [
-            check("Total requests", scalar(300)),
-            check("Total requests", scalar(120), window="2m"),
-            check("Total errors", scalar(30)),
-            check("Total errors", scalar(12), window="2m"),
+            check("Est. requests", scalar(300)),
+            check("Est. requests", scalar(120), window="2m"),
+            check("Est. errors", scalar(30)),
+            check("Est. errors", scalar(12), window="2m"),
             check("Decoded bytes", scalar(30000)),
             check("Decoded bytes", scalar(12000), window="2m"),
             check("Success rate", scalar(0.9)),
             check("Request rate", scalar(1)),
-            check("HTTP classes", [('{status_class="2xx"}', 300)]),
+            check("HTTP classes · est.", [('{status_class="2xx"}', 300)]),
         ],
     )
 )
@@ -784,7 +943,7 @@ tests.append(
         ],
     )
 )
-uncertain = check("Total errors", scalar(1))
+uncertain = check("Est. errors", scalar(1))
 expr = uncertain["expr"]
 uncertain["expr"] = f"count(({expr}) != ({expr}))"
 tests.append(
@@ -847,7 +1006,7 @@ for name, samples, expected in [
             samples,
             [
                 check(title, scalar(expected))
-                for title in ("Total errors", "Provider failures")
+                for title in ("Est. errors", "Provider failures")
             ],
         )
     )
@@ -938,7 +1097,7 @@ tests.append(
         ],
         [
             check("Observed errors by outcome", [('{outcome="http_error"}', 44)]),
-            check("HTTP classes", [('{status_class="5xx"}', 44)]),
+            check("HTTP classes · est.", [('{status_class="5xx"}', 44)]),
             check(
                 "HTTP errors by provider",
                 [('{provider="west.test",status_class="5xx"}', 44)],
@@ -1002,12 +1161,23 @@ tests.extend(
             [check("Success rate", [('{coverage="Complete"}', 1)])],
         ),
         test(
-            "cold first scrape has no measured rate",
+            "a cold first scrape cannot imply zero calls",
             [
                 dict(verified_info, values="_x19 1"),
-                count("ok", "_x19 7"),
+                count("ok", "_x19 100"),
             ],
-            [check("Success rate", []), check("Provider error rate", [])],
+            [
+                check(title, [])
+                for title in (
+                    "Est. requests",
+                    "Successful calls",
+                    "Est. errors",
+                    "Request rate",
+                    "Request rate over time",
+                    "Success rate",
+                    "Provider error rate",
+                )
+            ],
         ),
         test(
             "failure tables expose the denominator",

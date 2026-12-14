@@ -64,7 +64,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 
 ## Screenshots
 
-**RPC Performance** shows traffic across three simulated endpoints. HTTP status counts describe responses. Total errors also includes failed calls inside HTTP 200.
+**RPC Performance** shows traffic across six simulated endpoints on three networks. HTTP status counts describe responses. Estimated errors include failed calls inside HTTP 200. [How range totals work](docs/guide.md#rpc-performance).
 
 ![rpc-xray traffic, status classes and request rates](assets/dashboard.png)
 
@@ -72,7 +72,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 
 ![Head age, lag and latency against their alert thresholds](assets/incident-thresholds.png)
 
-These Slack previews use Alertmanager messages captured in a separate local HTTP 503 test. The exporter stopped reporting, so the alert cleared without proof of recovery.
+These Slack previews show local Alertmanager messages for an HTTP 503 incident and a separate missing metrics test. In the clearance message, the title opens incident history. The second link shows successful calls in the last five minutes.
 
 ![HTTP failure alert](assets/slack-incident.png)
 

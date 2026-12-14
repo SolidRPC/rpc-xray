@@ -36,22 +36,31 @@ Releases from this subdirectory require tags such as `go/v0.4.1`.
 
 ```go
 telemetry := rpcxray.New(rpcxray.Options{})
-client := &http.Client{
-    Transport: &rpcxray.Transport{
-        Xray: telemetry,
-        Chain: "ethereum",
-        Base: http.DefaultTransport,
-    },
-    Timeout: 5 * time.Second,
+defer telemetry.Close()
+clientFor := func(chain string) *http.Client {
+    return &http.Client{
+        Transport: &rpcxray.Transport{
+            Xray: telemetry,
+            Chain: chain,
+            Base: http.DefaultTransport,
+        },
+        Timeout: 5 * time.Second,
+    }
 }
+ethereum := clientFor("ethereum")
+base := clientFor("base")
+defer ethereum.CloseIdleConnections()
+defer base.CloseIdleConnections()
 mux.Handle("GET /metrics", telemetry.Handler())
 ```
 
-Import `rpcxray "github.com/SolidRPC/rpc-xray/go"`, `net/http`, and `time`. Wrap your existing transport and preserve your client settings. For `go-ethereum`, pass this HTTP client to `rpc.DialOptions(ctx, url, rpc.WithHTTPClient(client))`, then construct `ethclient.NewClient(rpcClient)`. JSON-RPC calls made by that client flow through the wrapper.
+Import `rpcxray "github.com/SolidRPC/rpc-xray/go"`, `net/http`, and `time`. Put this code in `main` or the function that runs your service, with your existing `http.ServeMux` named `mux`. Use `ethereum` and `base` for the corresponding calls. Both clients share a connection pool and one registry. For two providers on one network, use the same chain label and registry so lag can be measured. Preserve your transport and timeout settings. Close the registry once after the clients finish. A short-lived client factory would run the deferred close too early.
+
+For `go-ethereum`, pass the matching HTTP client to `rpc.DialOptions(ctx, url, rpc.WithHTTPClient(ethereum))`, then construct `ethclient.NewClient(rpcClient)`. JSON-RPC calls made by that client flow through the wrapper.
 
 The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/go-ethereum/README.md) includes a runnable `ethclient` app, `/metrics`, graceful shutdown, local integration tests, and matching Prometheus configuration. It uses a separate module, so the SDK itself keeps its standard-library-only dependency footprint.
 
-The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, with no read-ahead or extra network calls. Always close response bodies.
+The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, without reading ahead. Always close response bodies. Separate [head probes](#metrics-and-optional-probes) run by default when your app has not read a valid head in 15 seconds. Use `rpcxray.Options{DisableProbes: true}` for zero extra calls.
 
 go-ethereum v1.17.5 drains the remaining HTTP body when closing a successful response. A custom JSON decoder can stop after the first value while chunks remain. For a trusted, bounded response you can finish reading with `_, err := io.Copy(io.Discard, resp.Body)` before closing. Check the error and keep application timeouts and size limits in place.
 
