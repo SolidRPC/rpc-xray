@@ -17,7 +17,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module with the Go CLI.
 
 ```bash
-go get github.com/SolidRPC/rpc-xray/go@v0.4.0
+go get github.com/SolidRPC/rpc-xray/go@v0.4.1
 ```
 
 To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
@@ -30,7 +30,7 @@ go version -m sample
 git -C "$XRAY" rev-parse HEAD
 ```
 
-Releases from this subdirectory require tags such as `go/v0.4.0`.
+Releases from this subdirectory require tags such as `go/v0.4.1`.
 
 ## Integrate
 

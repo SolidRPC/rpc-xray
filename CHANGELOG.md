@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+Update the dashboards and Alertmanager configuration together to pick up these fixes. SDK behavior is unchanged.
+
+- Slack clearance links end when the rule cleared. They no longer show predicted health after clearance.
+- Network metrics and provider head tables have more room for values. Provider charts put counts below their pies.
+- All five incident charts show their alert limits in the title.
+- The Python guide now explains default head probes alongside the HTTP adapter setup and shows how to disable them.
+
 ## 0.4.0
 
 [Examples with published 0.4.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/2b17178ba71fd8195fb5f58a859df9a8f03e9788/examples)

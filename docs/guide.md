@@ -14,7 +14,7 @@ The SDK guides and examples use the public registries. Every example has `/metri
 
 ### Head monitoring
 
-The 0.4.0 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+The 0.4.1 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
 Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
 
@@ -69,7 +69,7 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
 3. Use the supported HTTP adapter without changing URLs, headers, retries,
    or timeouts. Explain any required call-site changes, including Rust's
    explicit reqwest response wrapper. Keep credentials out of code and logs.
-4. Explain the probe budget for the installed version. In 0.4.0 all HTTP
+4. Explain the probe budget for the installed version. In 0.4.1 all HTTP
    adapters check every 15 seconds by default and skip probes after a valid
    app head read on that URL and network within the interval. Allow 1 to 60
    seconds. For zero additional calls, supply the network and disable probes
@@ -151,7 +151,7 @@ Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident 
 
 **Slack incident links**
 
-**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or two minutes after resolution. Grafana needs access to the original Prometheus history.
+**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or at the recorded clearance time once resolved. Grafana needs access to the original Prometheus history.
 
 **Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also tracks exporters previously observed under custom job names. Discovered targets warn individually. If all monitored targets disappear, one job warning lasts until a healthy replacement reports or the last observation ages out of the 24-hour window. Silence deliberately retired jobs during that window. For custom jobs that have never reported, extend the job matcher in the rule. A reachable idle exporter still exposes `rpc_xray_info`.
 
@@ -318,10 +318,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.4.0.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.4.1.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.4.0.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.4.1.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](../examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

@@ -15,7 +15,9 @@ Use the same consumer checks before and after publishing. Record the commit, ins
 | HTTP 503 and a JSON-RPC error at HTTP 200 | Both count as failures. Only the 503 enters HTTP errors by provider |
 | One call after a baseline, then idle | Check totals after scraping and trends after the next chart interval |
 | Change time range, provider and network | Both dashboards retain the selected scope when switching |
-| Stale, lagging, failing, JSON-RPC error and slow fixtures | Use normal rule timings. Check opening and recovery payloads. Open each recovery link and verify the original interval and matching labels after the active alert clears |
+| Stale, lagging, failing, JSON-RPC error and slow fixtures | Use normal rule timings. Check opening and recovery payloads. Open each clearance immediately. Check its provider, network and firing interval. The link must end at the recorded clearance time. Check Grafana response timestamps for future samples |
+| Eleven providers at 1440 × 960 with the sidebar open | Read every digit in Calls/s, the latest block, both provider pie counts and all five alert limits without expanding panels. Repeat at 1280 and 1920 px |
+| Idle HTTP client with no application head reads | Compare the actual head calls with the documented default interval. Repeat with probes disabled |
 
 CI exercises [dashboard calculations](dashboards/test_queries.py) and [rendered incident URLs](alerts/tests/test_history_links.py). A local receiver can verify the payload. Confirm delivery in a real workspace separately when an approved test channel is available.
 
@@ -46,10 +48,10 @@ See npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers/) and [
 
 Merge the release workflow into `main`, then open **Actions → npm release → Run workflow**. Select `main`, enter the package version, and leave `publish` unchecked.
 
-The equivalent CLI command for version `0.4.0` is:
+The equivalent CLI command for version `0.4.1` is:
 
 ```bash
-gh workflow run release.yml --repo SolidRPC/rpc-xray --ref main -f version=0.4.0 -F publish=false
+gh workflow run release.yml --repo SolidRPC/rpc-xray --ref main -f version=0.4.1 -F publish=false
 ```
 
 The workflow checks metadata, formatting, types, unit tests and generated monitoring files. It validates the Prometheus rules, tests the packed tarball with the plain Node example and both ESM and CommonJS imports, and runs `npm publish --dry-run`. The `npm-package` artifact contains the tested tarball and its integrity manifest. A preview needs no npm publishing credential and does not generate blockchain RPC traffic.
@@ -74,18 +76,18 @@ The [Published SDK examples workflow](.github/workflows/published-examples.yml) 
 | SDK | Version source | Release artifact | Intended release identity |
 |---|---|---|---|
 | Python | `python/pyproject.toml` and `python/rpc_xray/core.py` | Wheel and source distribution | `solidrpc-rpc-xray` on PyPI |
-| Go | `go/xray.go` | Go module from a source tag | `go/v0.4.0` for the `go/` subdirectory |
+| Go | `go/xray.go` | Go module from a source tag | `go/v0.4.1` for the `go/` subdirectory |
 | Rust | `rust/Cargo.toml` | `.crate` archive | `solidrpc-rpc-xray` on crates.io |
 
 After CI passes on the merged commit, run **Native SDK release** on `main`. Choose one SDK, enter its exact version, and leave `publish` unchecked to prepare a candidate. The workflow uses the Python and Rust archives from the successful push CI run on that SHA. For Go it prepares a source archive for inspection. It reports SHA-256 checksums and uploads the candidate. A Go module release uses the Git tag.
 
 ```sh
-gh workflow run native-release.yml --ref main -f sdk=python -f version=0.4.0 -F publish=false
-gh workflow run native-release.yml --ref main -f sdk=go -f version=0.4.0 -F publish=false
-gh workflow run native-release.yml --ref main -f sdk=rust -f version=0.4.0 -F publish=false
+gh workflow run native-release.yml --ref main -f sdk=python -f version=0.4.1 -F publish=false
+gh workflow run native-release.yml --ref main -f sdk=go -f version=0.4.1 -F publish=false
+gh workflow run native-release.yml --ref main -f sdk=rust -f version=0.4.1 -F publish=false
 ```
 
-For the first Python publication, configure a [PyPI pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for project `solidrpc-rpc-xray`, repository `SolidRPC/rpc-xray`, workflow `native-release.yml`, and environment `pypi`. For Rust, configure a crates.io token authorized to publish the new crate as the `CARGO_REGISTRY_TOKEN` secret in the `crates-io` GitHub environment. For Go, the `go-release` job needs permission to create `go/v0.4.0` in the repository. Choose the publish checkbox only when releasing the selected SDK. Recheck that the SHA shown in the release run is the intended revision.
+For the first Python publication, configure a [PyPI pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for project `solidrpc-rpc-xray`, repository `SolidRPC/rpc-xray`, workflow `native-release.yml`, and environment `pypi`. For Rust, configure a crates.io token authorized to publish the new crate as the `CARGO_REGISTRY_TOKEN` secret in the `crates-io` GitHub environment. For Go, the `go-release` job needs permission to create `go/v0.4.1` in the repository. Choose the publish checkbox only when releasing the selected SDK. Recheck that the SHA shown in the release run is the intended revision.
 
 Update the relevant package version, lockfile, SDK docs, and examples together. Keep the published package version independent from the shared contract version. Any change to metric meaning, labels, or error classification requires a coordinated contract review and tests across every SDK before release.
 

@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as directory:
     (folder / "base.tmpl").write_text(
         '{{ define "xray.grafana" }}https://monitor.example/grafana{{ end }}'
     )
-    for status, end in [("firing", "now"), ("resolved", "1735690920000")]:
+    for status, end in [("firing", "now"), ("resolved", "1735690800000")]:
         labels = {"alertname": "RpcXrayHttpErrors", "chain": "base", "provider": "rpc.example:8545"}
         data = {
             "status": status,
