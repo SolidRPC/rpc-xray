@@ -17,6 +17,7 @@ const MAX_ENDPOINTS = 32;
 const MAX_PENDING = 2000;
 const PROBE_TIMEOUT_MS = 10_000;
 const DETECT_ATTEMPTS = 3;
+const HEAD_FRESH_MS = 120_000;
 const STALE_SECONDS = 180;
 const OFFER_MONTHLY_REQUESTS = 100_000_000;
 const OFFER_MIN_UPTIME_SECONDS = 24 * 3600;
@@ -54,8 +55,7 @@ interface Endpoint {
   chain: string | undefined;
   pending: Pending[];
   head: number | undefined;
-  highestHead?: number;
-  rollback?: { since: number; highest: number };
+  peaks: { block: number; seen: number }[];
   observedAt?: number;
   lastAdvance: number | undefined;
   headers: Headers | undefined;
@@ -368,6 +368,7 @@ export class Xray {
         chain: chain ?? "unknown",
         pending: [],
         head: undefined,
+        peaks: [],
         lastAdvance: undefined,
         headers: undefined,
         fetchImpl,
@@ -383,6 +384,7 @@ export class Xray {
       chain,
       pending: [],
       head: undefined,
+      peaks: [],
       lastAdvance: undefined,
       headers: new Headers(headers as HeadersInit | undefined),
       fetchImpl,
@@ -511,26 +513,11 @@ export class Xray {
   private observeHead(endpoint: Endpoint, head: number): void {
     if (!endpoint.url) return;
     const now = Date.now();
-    if (
-      endpoint.highestHead === undefined ||
-      now - (endpoint.observedAt ?? 0) > 120_000 ||
-      head > endpoint.highestHead
-    ) {
-      endpoint.lastAdvance = now;
-      endpoint.highestHead = head;
-      delete endpoint.rollback;
-    } else if (head === endpoint.highestHead) {
-      delete endpoint.rollback;
-    } else {
-      const window = (endpoint.rollback ??= { since: now, highest: head });
-      if (now - window.since >= 120_000) {
-        if (head > window.highest) endpoint.lastAdvance = now;
-        endpoint.highestHead = Math.max(head, window.highest);
-        delete endpoint.rollback;
-      } else {
-        window.highest = Math.max(window.highest, head);
-      }
-    }
+    const peaks = endpoint.peaks;
+    while (peaks.length && now - peaks[0]!.seen > HEAD_FRESH_MS) peaks.shift();
+    if (!peaks.length || head > peaks[0]!.block) endpoint.lastAdvance = now;
+    while (peaks.length && peaks[peaks.length - 1]!.block <= head) peaks.pop();
+    peaks.push({ block: head, seen: now });
     endpoint.head = head;
     endpoint.observedAt = now;
     if (endpoint.lastAdvance !== undefined && now - endpoint.lastAdvance > STALE_SECONDS * 1000)
@@ -706,7 +693,7 @@ export class Xray {
     const latest = new Map<string, Endpoint>();
     for (const endpoint of this.endpoints.values()) {
       if (endpoint.chain === undefined || endpoint.observedAt === undefined) continue;
-      if (now - endpoint.observedAt > 120_000) continue;
+      if (now - endpoint.observedAt > HEAD_FRESH_MS) continue;
       const key = JSON.stringify([endpoint.chain, endpoint.provider]);
       if ((latest.get(key)?.observedAt ?? 0) <= endpoint.observedAt) latest.set(key, endpoint);
     }

@@ -378,14 +378,11 @@ def test_relative_head_lag_after_backwards_observation(monkeypatch):
     assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == 1003
 
 
-def test_passive_head_expires_when_app_stops_polling():
+def test_passive_head_expires_when_app_stops_polling(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
     xray = Xray()
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
-    base = next(iter(xray._heads))
-    state = xray._heads[base]
-    xray._heads[base] = state._replace(
-        advanced=state.advanced - 600, seen=state.seen - 600
-    )
+    monkeypatch.setattr(time, "time", lambda: 1600)
     assert gauge(xray, "rpc_xray_head_age_seconds") is None
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
     assert gauge(xray, "rpc_xray_head_age_seconds") < 5
@@ -617,3 +614,18 @@ def test_progress_after_sustained_rollback(monkeypatch, mode):
         assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == expected
         assert gauge(xray, "rpc_xray_head_age_seconds") == now - expected
         assert gauge(xray, "rpc_xray_head_block") == head
+
+
+@pytest.mark.parametrize(
+    "interval,first,recovery_step", [(15, 999, 10), (15, 990, 10), (59.99, 900, 3)]
+)
+def test_rolling_high_expires_during_recovery(monkeypatch, interval, first, recovery_step):
+    xray = Xray()
+    url = "https://rpc.example"
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    for step, height in enumerate([1000, first, *range(900, 914)]):
+        now = 1000 + step * interval
+        xray.record_probe(url, "base", height)
+        expected = 1000 if step < recovery_step else now
+        assert gauge(xray, "rpc_xray_head_last_advance_timestamp_seconds") == expected

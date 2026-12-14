@@ -422,3 +422,54 @@ async fn authenticated_probe_client_defaults_and_once_only_diagnostic() {
         }
     }
 }
+
+#[tokio::test]
+async fn each_endpoint_logs_its_own_host_once() {
+    let first = server(403, String::new(), Duration::ZERO).await;
+    let second = server(401, String::new(), Duration::ZERO).await;
+    let messages = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = messages.clone();
+    let xray = Xray::new(Options {
+        logger: Some(Arc::new(move |line| {
+            captured.lock().unwrap().push(line.to_owned())
+        })),
+        probe_interval_seconds: 1,
+        ..Options::default()
+    });
+    let client = reqwest::Client::new();
+    for origin in [&first, &second] {
+        let request = client
+            .post(&origin.url)
+            .body(REQUEST.replace("eth_blockNumber", "eth_call"))
+            .build()
+            .unwrap();
+        xray.execute(&client, request, "base")
+            .await
+            .unwrap()
+            .bytes()
+            .await
+            .unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while xray.metrics().matches("result=\"error\"} 2").count() < 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    xray.close();
+    let lines = messages.lock().unwrap();
+    assert_eq!(lines.len(), 2);
+    for (origin, status) in [(&first, "HTTP 403"), (&second, "HTTP 401")] {
+        let host = reqwest::Url::parse(&origin.url)
+            .unwrap()
+            .authority()
+            .to_owned();
+        assert!(lines
+            .iter()
+            .any(|line| line.contains(&host) && line.contains(status)));
+    }
+    assert!(lines
+        .iter()
+        .all(|line| !line.contains("/private") && !line.contains("fixture-secret")));
+}

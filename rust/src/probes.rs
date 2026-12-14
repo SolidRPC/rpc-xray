@@ -10,6 +10,7 @@ use reqwest::{
     Client, Request,
 };
 use std::{
+    error::Error,
     sync::{Arc, Mutex, OnceLock, Weak},
     time::Duration,
 };
@@ -112,7 +113,7 @@ async fn poll(
         });
         let outcome = match client {
             Ok(client) => read(client, &key.0, headers).await,
-            Err(_) => Err("rpc-xray: could not initialize the head probe client. Check the probe client builder."),
+            Err(_) => Ok(None),
         };
         let Some(shared) = state.upgrade() else {
             return;
@@ -123,18 +124,29 @@ async fn poll(
                 return;
             }
             s.record_probe(&key.0, &key.1, outcome.ok().flatten());
-            match outcome {
-                Err(message) if !s.warned_probe_config => {
-                    s.warned_probe_config = true;
-                    Some(message)
+            match (client, outcome) {
+                (Err(error), _) if !s.warned_probe_build => {
+                    s.warned_probe_build = true;
+                    Some(build_warning(error))
+                }
+                (_, Err(message)) if s.warned_endpoints.insert(key.clone()) => {
+                    let provider = &s.endpoints[&key][1].1;
+                    Some(format!(
+                        "rpc-xray: {provider} head probe returned {message}"
+                    ))
                 }
                 _ => None,
             }
         };
         if let Some(message) = warning {
-            log_line(logger.as_ref(), message);
+            log_line(logger.as_ref(), &message);
         }
     }
+}
+
+fn build_warning(error: &reqwest::Error) -> String {
+    let cause = error.source().unwrap_or(error);
+    format!("rpc-xray: default head probe client failed to initialize ({cause}). Configure a client with Xray::with_probe_client_builder.")
 }
 
 fn probe_headers(source: &HeaderMap) -> HeaderMap {
@@ -184,9 +196,9 @@ async fn read(
         return Ok(None);
     };
     match response.status().as_u16() {
-        401 => Err("rpc-xray: head probe returned HTTP 401. Configure authentication defaults with Xray::with_probe_client_builder."),
-        403 => Err("rpc-xray: head probe returned HTTP 403. Check probe permissions and authentication defaults on Xray::with_probe_client_builder."),
-        300..=399 => Err("rpc-xray: head probe returned HTTP 3xx. Set the endpoint to its final URL. Probes reject redirects."),
+        401 => Err("HTTP 401. Configure authentication defaults with Xray::with_probe_client_builder."),
+        403 => Err("HTTP 403. Check probe permissions and authentication defaults on Xray::with_probe_client_builder."),
+        300..=399 => Err("HTTP 3xx. Set the endpoint to its final URL. Probes reject redirects."),
         200..=299 => Ok(response_head(response).await),
         _ => Ok(None),
     }
@@ -222,4 +234,16 @@ fn filters_request_ids_without_changing_application_headers() {
     for name in ["authorization", "x-vendor-key", "cookie"] {
         assert_eq!(filtered[name], "value");
     }
+}
+
+#[test]
+fn default_client_diagnostic_includes_build_cause_and_remedy() {
+    let error = Client::builder()
+        .user_agent("invalid\nagent")
+        .build()
+        .unwrap_err();
+    let message = build_warning(&error);
+    assert!(message.contains(&error.source().unwrap().to_string()));
+    assert!(message.contains("default head probe client"));
+    assert!(message.contains("Xray::with_probe_client_builder"));
 }

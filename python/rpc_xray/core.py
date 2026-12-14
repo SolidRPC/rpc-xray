@@ -4,6 +4,7 @@ import math
 import re
 import threading
 import time
+from collections import deque
 from decimal import Decimal, InvalidOperation
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -31,11 +32,9 @@ _LOG = logging.getLogger("rpc_xray")
 
 class HeadState(NamedTuple):
     block: int
-    highest: int
+    peaks: deque[tuple[int, float]]
     advanced: float
     seen: float
-    rollback_since: float | None = None
-    rollback_highest: int = 0
 
 
 def chain_label(chain_id):
@@ -346,28 +345,16 @@ class Xray:
             return
         now = time.time()
         previous = self._heads.get(base)
-        if (
-            previous is None
-            or now - previous.seen > HEAD_FRESH_SECONDS
-            or head > previous.highest
-        ):
-            self._heads[base] = HeadState(head, head, now, now)
-            return
-        if head == previous.highest:
-            previous = previous._replace(rollback_since=None)
-        elif previous.rollback_since is None:
-            previous = previous._replace(rollback_since=now, rollback_highest=head)
-        elif now - previous.rollback_since >= HEAD_FRESH_SECONDS:
-            previous = previous._replace(
-                highest=max(head, previous.rollback_highest),
-                advanced=now if head > previous.rollback_highest else previous.advanced,
-                rollback_since=None,
-            )
-        elif head > previous.rollback_highest:
-            previous = previous._replace(rollback_highest=head)
-        if now - previous.advanced > STALE_SECONDS:
+        peaks = previous.peaks if previous else deque()
+        while peaks and now - peaks[0][1] > HEAD_FRESH_SECONDS:
+            peaks.popleft()
+        advanced = now if not peaks or head > peaks[0][0] else previous.advanced
+        while peaks and peaks[-1][0] <= head:
+            peaks.pop()
+        peaks.append((head, now))
+        if now - advanced > STALE_SECONDS:
             self._stale_seen = True
-        self._heads[base] = previous._replace(block=head, seen=now)
+        self._heads[base] = HeadState(head, peaks, advanced, now)
 
     def _offer_line(self):
         if self._offered or not self.offers:

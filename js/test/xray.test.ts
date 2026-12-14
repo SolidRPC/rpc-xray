@@ -744,7 +744,27 @@ test("head progress after a sustained rollback", async (t) => {
       JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
     ),
   };
-  for (const mode of ["recovering", "alternating", "frozen"]) {
+  const cases = [
+    { interval: 5000, heights: Array.from({ length: 80 }, (_, i) => 900 + i), recoveryStep: 25 },
+    {
+      interval: 5000,
+      heights: Array.from({ length: 80 }, (_, i) => 999 + (i % 2)),
+      recoveryStep: Infinity,
+    },
+    { interval: 5000, heights: Array<number>(80).fill(900), recoveryStep: Infinity },
+    {
+      interval: 15000,
+      heights: [999, ...Array.from({ length: 14 }, (_, i) => 900 + i)],
+      recoveryStep: 10,
+    },
+    {
+      interval: 15000,
+      heights: [990, ...Array.from({ length: 14 }, (_, i) => 900 + i)],
+      recoveryStep: 10,
+    },
+    { interval: 59990, heights: [900, 900, 901, 902], recoveryStep: 3 },
+  ];
+  for (const { interval, heights, recoveryStep } of cases) {
     const x = new Xray({ probeIntervalSeconds: 0 });
     const observe = (head: number) =>
       x.observeTransport(
@@ -760,11 +780,10 @@ test("head progress after a sustained rollback", async (t) => {
       );
     now = 1000000;
     await observe(1000);
-    for (let i = 0; i < 80; i++) {
-      now += 5000;
-      const head = mode === "recovering" ? 900 + i : mode === "alternating" ? 999 + (i % 2) : 900;
+    for (const [index, head] of heights.entries()) {
+      now += interval;
       await observe(head);
-      const advanced = mode === "recovering" && i >= 24 ? now / 1000 : 1000;
+      const advanced = index + 1 >= recoveryStep ? now / 1000 : 1000;
       assert.match(
         x.metrics(),
         new RegExp("rpc_xray_head_last_advance_timestamp_seconds\\{[^}]+\\} " + advanced + "\\n"),

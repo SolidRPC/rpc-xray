@@ -14,7 +14,7 @@ pub use http::Response;
 
 use classify::{classify, head_from, parse_request, Request, CONTRACT};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -65,16 +65,18 @@ struct Histogram {
     sum: f64,
     buckets: Vec<u64>,
 }
+#[derive(Default)]
 struct HeadState {
     block: u64,
-    highest: u64,
-    rollback: Option<(f64, u64)>,
+    peaks: VecDeque<(u64, f64)>,
     advanced: f64,
     seen: f64,
 }
 struct State {
     #[cfg(feature = "reqwest")]
-    warned_probe_config: bool,
+    warned_endpoints: std::collections::BTreeSet<(String, String)>,
+    #[cfg(feature = "reqwest")]
+    warned_probe_build: bool,
     #[cfg(feature = "reqwest")]
     workers: BTreeMap<(String, String), probes::Worker>,
     #[cfg(feature = "reqwest")]
@@ -95,7 +97,9 @@ impl Default for State {
     fn default() -> Self {
         Self {
             #[cfg(feature = "reqwest")]
-            warned_probe_config: false,
+            warned_endpoints: Default::default(),
+            #[cfg(feature = "reqwest")]
+            warned_probe_build: false,
             #[cfg(feature = "reqwest")]
             workers: BTreeMap::new(),
             #[cfg(feature = "reqwest")]
@@ -137,40 +141,25 @@ impl State {
     }
 
     fn observe_head_at(&mut self, base: &Labels, head: u64, now: f64) {
-        match self.heads.get_mut(base) {
-            Some(state) if now - state.seen <= HEAD_FRESH_SECONDS && head <= state.highest => {
-                if head == state.highest {
-                    state.rollback = None;
-                } else {
-                    let (since, highest) = state.rollback.get_or_insert((now, head));
-                    if now - *since >= HEAD_FRESH_SECONDS {
-                        if head > *highest {
-                            state.advanced = now;
-                        }
-                        state.highest = head.max(*highest);
-                        state.rollback = None;
-                    } else {
-                        *highest = (*highest).max(head);
-                    }
-                }
-                if now - state.advanced > STALE_SECONDS {
-                    self.stale_seen = true;
-                }
-                state.block = head;
-                state.seen = now;
-            }
-            _ => {
-                self.heads.insert(
-                    base.clone(),
-                    HeadState {
-                        block: head,
-                        highest: head,
-                        rollback: None,
-                        advanced: now,
-                        seen: now,
-                    },
-                );
-            }
+        let state = self.heads.entry(base.clone()).or_default();
+        while state
+            .peaks
+            .front()
+            .is_some_and(|(_, seen)| now - seen > HEAD_FRESH_SECONDS)
+        {
+            state.peaks.pop_front();
+        }
+        if state.peaks.front().is_none_or(|(block, _)| head > *block) {
+            state.advanced = now;
+        }
+        while state.peaks.back().is_some_and(|(block, _)| head >= *block) {
+            state.peaks.pop_back();
+        }
+        state.peaks.push_back((head, now));
+        state.block = head;
+        state.seen = now;
+        if now - state.advanced > STALE_SECONDS {
+            self.stale_seen = true;
         }
     }
     fn offer_line(&mut self, offers: bool) -> Option<String> {
@@ -748,6 +737,24 @@ mod metric_tests {
     }
 
     #[test]
+    fn rolling_high_expires_during_recovery() {
+        for (interval, first, recovery_step) in [(15.0, 999, 10), (15.0, 990, 10), (59.99, 900, 3)]
+        {
+            let mut s = State::default();
+            let base = s.endpoint("https://rpc.example", "base").unwrap();
+            for (step, height) in [1000, first].into_iter().chain(900..914).enumerate() {
+                let now = 1000.0 + step as f64 * interval;
+                s.observe_head_at(&base, height, now);
+                let expected = if step < recovery_step { 1000.0 } else { now };
+                assert_eq!(
+                    s.heads[&base].advanced, expected,
+                    "first {first}, step {step}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn passive_head_expires_when_app_stops_polling() {
         let xray = Xray::default();
         finish(
@@ -760,6 +767,9 @@ mod metric_tests {
         for state in xray.state.lock().unwrap().heads.values_mut() {
             state.advanced -= 600.0;
             state.seen -= 600.0;
+            for (_, seen) in &mut state.peaks {
+                *seen -= 600.0;
+            }
         }
         assert!(!xray.metrics().contains("rpc_xray_head_age_seconds"));
         finish(
