@@ -90,15 +90,17 @@ for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
     assert panel["targets"][0]["legendFormat"] == f"Threshold · {label}"
 
 
-def check(title, values, *, ref=0, chain=".*", provider=".*", window="5m"):
+def check(
+    title, values, *, ref=0, chain=".*", provider=".*", window="5m", rate_seconds=60
+):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
         "$__interval_ms": "15000",
         "${__to:date:seconds}": "600",
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
-        "$__rate_interval_ms": "60000",
-        "$__rate_interval": "1m",
+        "$__rate_interval_ms": str(rate_seconds * 1000),
+        "$__rate_interval": f"{rate_seconds}s",
         "$network": chain,
         "$provider": provider,
     }.items():
@@ -121,10 +123,10 @@ def scalar(value):
     return [("{}", value)]
 
 
-def test(name, inputs, checks):
+def test(name, inputs, checks, *, interval="30s"):
     return {
         "name": name,
-        "interval": "30s",
+        "interval": interval,
         "input_series": inputs,
         "promql_expr_test": checks,
     }
@@ -414,6 +416,117 @@ tests = [
         ],
     ),
 ]
+
+
+def steady_traffic(scrape, gap_start=0, gap_end=0):
+    times = range(0, 601, scrape)
+    values = ["_" if gap_start < t <= gap_end else str(t) for t in times]
+    info = " ".join("_" if v == "_" else "1" for v in values)
+    return [
+        dict(verified_info, values=info),
+        count("ok", " ".join(values)),
+        {
+            "series": 'rpc_xray_http_responses_total{chain="ethereum",provider="west.test",status_code="200"}',
+            "values": " ".join(values),
+        },
+    ]
+
+
+for gap in (60, 120, 240):
+    tests.append(
+        test(
+            f"one call per second after {gap}s of missed scrapes",
+            steady_traffic(15, 540 - gap, 540),
+            [
+                check("Request rate over time", scalar(1)),
+                check("Traffic by method", [('{method="eth_call"}', 1)]),
+            ],
+            interval="15s",
+        )
+    )
+
+for scrape, at in [(60, "10m"), (10, "10m5s")]:
+    query = check("Request rate over time", scalar(1), rate_seconds=75)
+    query["eval_time"] = at
+    tests.append(
+        test(
+            f"75s rate window with a {scrape}s scrape interval",
+            steady_traffic(scrape),
+            [query],
+            interval=f"{scrape}s",
+        )
+    )
+
+tests.extend(
+    [
+        test(
+            "a stale baseline before the selected range cannot inflate totals or rates",
+            steady_traffic(15, 60, 300),
+            [
+                check("Est. requests", scalar(285)),
+                check("HTTP classes · est.", [('{status_class="2xx"}', 285)]),
+                check("Request rate", scalar(285 / 300)),
+                check("Network performance · 5m", [('{chain="ethereum"}', 1)]),
+                check(
+                    "Provider failures · 5m",
+                    [('{chain="ethereum",provider="west.test"}', 300)],
+                ),
+            ],
+            interval="15s",
+        ),
+        test(
+            "an old exporter observation alone cannot establish a zero baseline",
+            [
+                dict(verified_info, values="1x2 _x8 1x9"),
+                count("ok", "_x11 100+2x9"),
+            ],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "a stale marker invalidates the previous counter and exporter baseline",
+            [
+                dict(verified_info, values="1x9 stale 1x9"),
+                count("ok", "0+2x9 stale 100+2x9"),
+            ],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "a recent pre-range scrape still counts the first interval",
+            [count("ok", "0+2x9 _ 100+2x9")],
+            [check("Est. requests", scalar(100))],
+        ),
+        test(
+            "a baseline a full minute before the range is too old",
+            [count("ok", "0+2x8 _x2 100+2x9")],
+            [check("Est. requests", scalar(18))],
+        ),
+        test(
+            "ignore the gap but keep counter resets inside the range",
+            [count("ok", "0 30 60 _x8 100 120 0 2x6")],
+            [check("Est. requests", scalar(22))],
+        ),
+        test(
+            "a counter reset during a gap starts the range at its first new reading",
+            [count("ok", "0 30 60 _x8 10 12x8")],
+            [check("Est. requests", scalar(2))],
+        ),
+        test(
+            "a single observation with a prior baseline is measurable",
+            [count("ok", "_x10 100 _x9 107")],
+            [check("Est. requests", scalar(7))],
+        ),
+        test(
+            "a single observation after an old baseline is unmeasured",
+            [count("ok", "0 30 60 _x17 100")],
+            [check("Est. requests", [])],
+        ),
+        test(
+            "a new counter after a healthy scrape includes its first calls",
+            [verified_info, count("ok", "_x20 7")],
+            [check("Est. requests", scalar(7)), check("Successful calls", scalar(7))],
+        ),
+    ]
+)
 
 
 def head(provider, instance, value):
@@ -1048,12 +1161,23 @@ tests.extend(
             [check("Success rate", [('{coverage="Complete"}', 1)])],
         ),
         test(
-            "cold first scrape has no measured rate",
+            "a cold first scrape cannot imply zero calls",
             [
                 dict(verified_info, values="_x19 1"),
-                count("ok", "_x19 7"),
+                count("ok", "_x19 100"),
             ],
-            [check("Success rate", []), check("Provider error rate", [])],
+            [
+                check(title, [])
+                for title in (
+                    "Est. requests",
+                    "Successful calls",
+                    "Est. errors",
+                    "Request rate",
+                    "Request rate over time",
+                    "Success rate",
+                    "Provider error rate",
+                )
+            ],
         ),
         test(
             "failure tables expose the denominator",

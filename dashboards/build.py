@@ -200,27 +200,55 @@ TARGET_LINE = [
 
 
 TRAFFIC = f"rpc_xray_requests_total{{{SEL}}}"
+PROMETHEUS_LOOKBACK = "5m"
+BASELINE_WINDOW = "1m"
+
+
+def recent_baseline(metric, window):
+    return (
+        f"({metric} offset {window} and "
+        f"present_over_time({metric}[{BASELINE_WINDOW}] offset {window}))"
+    )
+
+
+def selected_delta(metric, samples, first, last):
+    previous = f"last_over_time({metric}[{PROMETHEUS_LOOKBACK}] offset $__range)"
+    recent = recent_baseline(metric, "$__range")
+    stale = f"({previous} unless {recent})"
+    change_across_gap = f"(({first} - {previous}) >= 0 or {first})"
+    excluded = f"(({change_across_gap} and {stale}) or 0 * {last})"
+    measured = f"(count_over_time({samples}) >= 2 or {recent})"
+    return (
+        f"((increase({samples} anchored) - {excluded}) "
+        f"and {measured})"
+    )
 
 
 def observed(metric, window="$__range"):
     samples = f"{metric}[{window}]"
+    first = f"first_over_time({samples})"
     last = f"last_over_time({samples})"
+    prior_samples = f"present_over_time({metric}[{PROMETHEUS_LOOKBACK}] offset {window})"
     earlier_scrape = (
         f"count_over_time({samples}) < on(job,instance) group_left "
         f"max by(job,instance)(count_over_time(rpc_xray_info[{window}]))"
-        f" or ({last} and on(job,instance) (rpc_xray_info offset {window} == 1))"
+        f" or ({last} and on(job,instance) ({recent_baseline('rpc_xray_info', window)} == 1))"
     )
-    delta = f"increase({samples} anchored)"
     new = (
-        f"((first_over_time({samples}) + {delta}) "
-        f"and ({earlier_scrape}) unless {metric} offset {window})"
+        f"(({first} + increase({samples} anchored)) "
+        f"and ({earlier_scrape}) unless {prior_samples})"
+    )
+    delta = (
+        selected_delta(metric, samples, first, last)
+        if window == "$__range"
+        else f"increase({samples})"
     )
     unknown = ""
     if metric.startswith("rpc_xray_requests_total"):
         faults = metric[:-1] + ',outcome!="ok"}'
         unknown = (
             f" or (((changes({samples}) == 0) and (last_over_time({faults}[{window}]) > 0) "
-            f"unless {metric} offset {window}) * NaN)"
+            f"unless {prior_samples}) * NaN)"
         )
     elif metric.startswith(
         (
@@ -231,7 +259,7 @@ def observed(metric, window="$__range"):
     ):
         unknown = (
             f" or (((changes({samples}) == 0) and ({last} > 0) "
-            f"unless {metric} offset {window}) * NaN)"
+            f"unless {prior_samples}) * NaN)"
         )
     return f"({new}{unknown} or {delta})"
 
@@ -572,7 +600,7 @@ kpi(
     1,
     5,
     None,
-    "Estimated RPC calls between scrapes, including failures. Calls already present at the first scrape and calls after the last scrape may be missing. A newly observed counter includes its first calls when an earlier successful scrape establishes a baseline. A batch of five counts as five calls. Background probes are excluded.",
+    "Estimated RPC calls including failures. Uses a baseline less than one minute before the range or the first reading inside it. Without a baseline, one reading is unmeasured. An earlier successful scrape can establish zero for a new counter. A batch of five counts as five calls. Background probes are excluded.",
     0,
     height=3,
 )
@@ -2037,7 +2065,7 @@ def query_variable(name, label, query):
 defaults = {
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 12,
+    "version": 13,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
