@@ -14,7 +14,7 @@ The SDK guides and examples use the public registries. Every example has `/metri
 
 ### Head monitoring
 
-The 0.4.1 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+The 0.4.2 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
 Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
 
@@ -69,7 +69,7 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
 3. Use the supported HTTP adapter without changing URLs, headers, retries,
    or timeouts. Explain any required call-site changes, including Rust's
    explicit reqwest response wrapper. Keep credentials out of code and logs.
-4. Explain the probe budget for the installed version. In 0.4.1 all HTTP
+4. Explain the probe budget for the installed version. In 0.4.2 all HTTP
    adapters check every 15 seconds by default and skip probes after a valid
    app head read on that URL and network within the interval. Allow 1 to 60
    seconds. For zero additional calls, supply the network and disable probes
@@ -208,6 +208,8 @@ Use the link at the top of either dashboard to switch views with the same networ
 
 ### RPC Performance
 
+For accurate range totals, keep Prometheus at its default five-minute lookback (`--query.lookback-delta=5m`). A different lookback can give incorrect counts after a scrape gap. The bundled stack scrapes every 15 seconds. If scrapes are more than a minute apart, the total can miss up to one scrape interval at the start of the range. If a day of data loads slowly, select a shorter range or filter by network and provider.
+
 Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
 
 **Classification coverage** shows the share of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
@@ -324,10 +326,10 @@ npm ci
 npm pack
 ```
 
-`npm pack` builds the package and creates `solidrpc-rpc-xray-0.4.1.tgz`, including its license. Install that tarball in a test app using its actual path:
+`npm pack` builds the package and creates `solidrpc-rpc-xray-0.4.2.tgz`, including its license. Install that tarball in a test app using its actual path:
 
 ```bash
-npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.4.1.tgz
+npm install --no-save --package-lock=false /absolute/path/to/rpc-xray/js/solidrpc-rpc-xray-0.4.2.tgz
 ```
 
 The application import stays `@solidrpc/rpc-xray`. The [plain Node example](../examples/plain-node/README.md#test-before-publication) and CI exercise this packaged build without requiring a published release.

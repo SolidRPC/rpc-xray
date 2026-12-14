@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+Update both Grafana dashboards and the Alertmanager configuration together. SDK behavior is unchanged.
+
+- Rate charts avoid false traffic spikes after missed scrapes. Range totals discard stale starting values and show **Unmeasured** when a first reading has no baseline.
+- Provider rankings, head rows and chart legends have more space for endpoint names.
+- Slack clearance messages link to recent successful calls alongside the incident history.
+- The SDK guides cover shared registries, shutdown, retries and background probes.
+
 ## 0.4.1
 
 [Examples with published 0.4.1 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/4edfa5198ed01ef8b25be9f3d6fc9d0f4a3b03ae/examples)
