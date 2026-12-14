@@ -936,7 +936,7 @@ kpi(
 latency_colors = [(None, GREEN), (0.300000000001, AMBER), (1.000000000001, RED)]
 ratio_colors(panels[-1], latency_colors)
 
-performance_trends("chain", "network", 55, 56, (0, 16, 12, 7), (12, 16, 12, 7))
+performance_trends("chain", "network", 55, 56, (0, 19, 12, 7), (12, 19, 12, 7))
 plot(
     57,
     "Response bytes by network",
@@ -944,7 +944,7 @@ plot(
     "{{chain}}",
     "Bps",
     0,
-    23,
+    26,
     24,
     7,
     "Measured response body bytes per second.",
@@ -958,7 +958,7 @@ plot(
     12,
     9,
     12,
-    7,
+    10,
     "Fastest observed head growth per selected chain over ten minutes, across all providers. Requires a positive measured rate.",
 )
 
@@ -1058,18 +1058,52 @@ def distribution(
     )
 
 
-distribution(
+def status_bars(panel_id, title, description, expr, legend, x, y, h):
+    add(
+        panel_id,
+        {
+            "type": "bargauge",
+            "title": title,
+            "description": description,
+            "targets": [target(f"sort_desc(({expr}) > 0)", legend, "A", True)],
+            "fieldConfig": {
+                "defaults": {
+                    "min": 0,
+                    "decimals": 0,
+                    "unit": "locale",
+                    "color": {"mode": "palette-classic"},
+                },
+                "overrides": [],
+            },
+            "options": {
+                "orientation": "horizontal",
+                "displayMode": "basic",
+                "namePlacement": "left",
+                "valueMode": "text",
+                "showUnfilled": False,
+                "sizing": "manual",
+                "minVizHeight": 30,
+                "maxVizHeight": 42,
+                "reduceOptions": {"calcs": ["lastNotNull"], "values": False},
+                "text": {"valueSize": 16, "titleSize": 12},
+            },
+        },
+        x,
+        y,
+        12,
+        h,
+    )
+
+
+status_bars(
     69,
     "Status Code Distribution per Network",
     "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
     grouped(http_responses, "chain,status_code", "increase", "$__range"),
     "{{chain}} · {{status_code}}",
-    "locale",
     0,
     9,
-    12,
-    7,
-    False,
+    10,
 )
 
 
@@ -1202,18 +1236,15 @@ distribution(
 )
 http_errors = f'rpc_xray_http_responses_total{{{SEL},status_code=~"[45].."}}'
 errors_by_code = grouped(http_errors, "provider,status_code", "increase", "$__range")
-distribution(
+status_bars(
     72,
     "HTTP errors by provider",
     "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
     f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
     "{{provider}} · {{status_class}}",
-    "locale",
     12,
     29,
-    12,
     15,
-    True,
 )
 
 for error_class, color in [("4xx", AMBER), ("5xx", RED)]:

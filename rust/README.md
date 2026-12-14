@@ -1,8 +1,10 @@
 # rpc-xray for Rust
 
-Prometheus metrics for reqwest 0.13 and Alloy 2.5 HTTP JSON-RPC clients. Rust 1.94.1 or newer.
+Prometheus metrics for reqwest 0.13 and Alloy 2.x HTTP JSON-RPC clients starting at 2.5. Rust 1.94.1 or newer.
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+
+[reqwest](#reqwest) · [Axum metrics route](#axum-metrics-route) · [Alloy](#alloy) · [Metrics and probes](#metrics-and-optional-probes)
 
 ## Monitoring
 
@@ -64,7 +66,26 @@ let telemetry = Xray::new(Options {
 
 Call `telemetry.close()` once at shutdown. Closing any clone stops probes for the shared registry. Dropping an application HTTP client alone does not stop them.
 
+### Axum metrics route
+
+For an Axum 0.8 service, add `axum = "0.8"` to your dependencies. Merge `metrics_router(telemetry.clone())` into the app that serves HTTP. Pass the same registry to your RPC calls.
+
+```rust
+use axum::{extract::State, http::header, response::IntoResponse, routing::get, Router};
+use solidrpc_rpc_xray::{Xray, CONTENT_TYPE};
+
+async fn metrics(State(telemetry): State<Xray>) -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, CONTENT_TYPE)], telemetry.metrics())
+}
+
+fn metrics_router(telemetry: Xray) -> Router {
+    Router::new().route("/metrics", get(metrics)).with_state(telemetry)
+}
+```
+
 ## Alloy
+
+Cargo accepts compatible versions from 2.5 up to, but excluding, 3.0 for `version = "2.5"`. Check `cargo tree -p alloy` for the version in your build.
 
 Run `cargo add solidrpc-rpc-xray --features alloy` and use `XrayHttp` as the HTTP transport. This feature includes reqwest support, including when default features are disabled. It uses the reqwest client you already configured. Provider calls remain unchanged.
 

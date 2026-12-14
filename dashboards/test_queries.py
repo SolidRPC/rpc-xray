@@ -74,11 +74,24 @@ for title in ("Providers by traffic", "Networks by traffic"):
     assert ranking["type"] == "table" and ranking["gridPos"]["h"] >= 9
     assert ranking["options"]["sortBy"] == [{"displayName": "Calls", "desc": True}]
     assert ranking["targets"][0]["format"] == "table"
-for title in ("Provider Load Distribution", "HTTP errors by provider"):
-    pie = panels[title]
-    assert pie["gridPos"]["w"] >= 12 and pie["gridPos"]["h"] >= 15
-    assert pie["options"]["legend"]["placement"] == "bottom"
-    assert pie["options"]["legend"]["values"] == ["value"]
+load_pie = panels["Provider Load Distribution"]
+assert load_pie["gridPos"]["w"] >= 12 and load_pie["gridPos"]["h"] >= 15
+assert load_pie["options"]["legend"]["placement"] == "bottom"
+assert load_pie["options"]["legend"]["values"] == ["value"]
+
+for title, legend in [
+    ("Status Code Distribution per Network", "{{chain}} · {{status_code}}"),
+    ("HTTP errors by provider", "{{provider}} · {{status_class}}"),
+]:
+    bars = panels[title]
+    assert bars["type"] == "bargauge" and bars["gridPos"]["w"] >= 12
+    assert bars["options"]["orientation"] == "horizontal"
+    assert bars["gridPos"]["h"] >= (10 if bars["id"] == 69 else 15)
+    assert bars["options"]["sizing"] == "manual"
+    assert bars["options"]["namePlacement"] == "left"
+    assert bars["options"]["valueMode"] == "text"
+    assert bars["targets"][0]["legendFormat"] == legend
+    assert bars["targets"][0]["instant"] and bars["targets"][0]["expr"].startswith("sort_desc(")
 
 by_id = {panel["id"]: panel for panel in panels.values()}
 for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
@@ -809,12 +822,37 @@ tests.append(
                     ("ethereum", "west.test", "404", 1),
                     ("ethereum", "west.test", "429", 2),
                     ("base", "west.test", "503", 3),
+                    ("base", "north.test", "200", 4),
+                    ("polygon", "east.test", "200", 4),
+                    ("polygon", "east.test", "503", 3),
                     ("ethereum", "north.test", "502", 1),
                     ("ethereum", "west.test", "500", 0),
                 ]
             ],
         ],
         [
+            check(
+                "Status Code Distribution per Network",
+                [
+                    ('{chain="base",status_code="200"}', 40),
+                    ('{chain="base",status_code="503"}', 30),
+                    ('{chain="ethereum",status_code="200"}', 40),
+                    ('{chain="ethereum",status_code="404"}', 10),
+                    ('{chain="ethereum",status_code="429"}', 20),
+                    ('{chain="ethereum",status_code="502"}', 10),
+                    ('{chain="polygon",status_code="200"}', 40),
+                    ('{chain="polygon",status_code="503"}', 30),
+                ],
+            ),
+            check(
+                "HTTP errors by provider",
+                [
+                    ('{provider="west.test",status_class="4xx"}', 30),
+                    ('{provider="west.test",status_class="5xx"}', 30),
+                    ('{provider="east.test",status_class="5xx"}', 30),
+                    ('{provider="north.test",status_class="5xx"}', 10),
+                ],
+            ),
             check(
                 "HTTP errors by code",
                 [('{status_code="404"}', 10), ('{status_code="429"}', 20)],
@@ -1118,7 +1156,6 @@ for title in ("Range p95 latency", "Slowest provider p95"):
         and m["options"]["result"]["color"] == "text"
         for m in config["mappings"]
     )
-load_pie = panels["Provider Load Distribution"]
 assert load_pie["fieldConfig"]["defaults"]["color"]["mode"] == "palette-classic"
 assert not load_pie.get("transformations")
 assert panels["Request rate"]["fieldConfig"]["defaults"]["decimals"] >= 3

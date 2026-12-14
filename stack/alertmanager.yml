@@ -28,7 +28,13 @@ receivers:
         text: >-
           {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Fired for
           {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}. Check recent successful calls and scrape health before assuming recovery. Missing traffic or metrics can also clear this alert.
-          <{{ template "xray.grafana" . }}/d/rpc-xray/rpc-performance?var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}&from=now-5m&to=now|Check successful calls in the last 5 minutes>{{ end }}
+          <{{ template "xray.grafana" . }}/d/rpc-xray/rpc-performance?var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}&from=now-5m&to=now|Check successful calls in the last 5 minutes>
+          {{- $panel := "" }}{{ $metric := "" }}
+          {{- if eq .CommonLabels.alertname "RpcXrayStale" }}{{ $panel = "77" }}{{ $metric = "head age" }}
+          {{- else if eq .CommonLabels.alertname "RpcXrayLagging" }}{{ $panel = "78" }}{{ $metric = "head lag" }}
+          {{- else if eq .CommonLabels.alertname "RpcXraySlow" }}{{ $panel = "79" }}{{ $metric = "p95 latency" }}
+          {{- end }}
+          {{- if $panel }} · <{{ template "xray.grafana" . }}/d/rpc-xray-errors/errors-and-incidents?viewPanel={{ $panel }}&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}&from=now-15m&to=now|Check {{ $metric }}>{{ end }}{{ end }}
         footer: rpc-xray
   - name: rpc-xray-monitoring
     slack_configs:

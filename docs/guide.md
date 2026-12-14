@@ -25,7 +25,9 @@ Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 6
 | Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
 | Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
 
-For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
+JavaScript can probe immediately, even if your first request reads the head. For zero extra calls, disable probes and supply `chain` to skip `eth_chainId` discovery.
+
+Python, Go and Rust wait one interval before the first probe. A balance-only app can show **Missing heads** until that probe succeeds and Prometheus scrapes it. These SDKs do no network discovery. Rust takes an explicit chain argument. Python and Go use `unknown` when you omit the label. Set a distinct label for each network so Grafana and the lag comparison keep networks separate.
 
 With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
 
@@ -149,11 +151,23 @@ The demo uses only local mock servers. Its separate target file scrapes `demo:94
 
 Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident rules. Expand a rule to inspect its threshold, hold time and provider labels. [Alertmanager](http://localhost:9093) shows the receiver for each firing alert.
 
-**Slack incident links**
+### Checking recovery
 
 **Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or at the recorded clearance time once resolved. The last red bar can touch the edge of a cleared chart. Grafana needs access to the original Prometheus history.
 
 Select **Check successful calls in the last 5 minutes** in a clearance message to open RPC Performance for the same provider and network. This second link follows the current time. Compare **Successful calls**, **Est. errors** and **Request rate over time** with the clearance time. Check the [scrape target](http://localhost:9090/targets) if recent traffic is missing. Calls before clearance can still be in the five-minute view.
+
+Successful calls can return a frozen block or arrive late. For these alerts, use the additional link to check the last 15 minutes for the same provider and network. Look for fresh samples after clearance.
+
+| Alert | What to check |
+| --- | --- |
+| Stale | **Check head age**. The age should drop below 180 seconds as blocks advance. |
+| Lagging | **Check head lag**. The gap should return to 120 seconds or less. The comparison still uses the best measured head on the network in the same registry, even with one provider selected. |
+| Slow | **Check p95 latency**. The line should return to one second or less. |
+
+![Local Slack preview for a cleared lag alert with links to successful calls and head lag](../assets/slack-lag-resolved.png)
+
+A gap in the chart leaves recovery unconfirmed. If you open the message later, use the title to find the incident time and select a range around it in the metric chart.
 
 **Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also tracks exporters previously observed under custom job names. Discovered targets warn individually. If all monitored targets disappear, one job warning lasts until a healthy replacement reports or the last observation ages out of the 24-hour window. Silence deliberately retired jobs during that window. For custom jobs that have never reported, extend the job matcher in the rule. A reachable idle exporter still exposes `rpc_xray_info`.
 
@@ -228,13 +242,15 @@ When a new counter appears after an earlier successful scrape of the same target
 
 The **HTTP classes · est.** chart counts one response per HTTP exchange. A batch can have several RPC calls and one HTTP status. A timeout before headers counts as a failure and has no HTTP status. The traffic rankings count application calls, including individual batch members.
 
-**Performance by network** shows calls per second, success, response bytes, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows each network and exact HTTP status as a slice. Select one network to see the mix of codes within it.
+**Performance by network** shows calls per second, success, response bytes, block growth and p95 latency. The table covers the last five minutes of the selected range. Click a network to filter the dashboard and keep the time selection. **Status Code Distribution per Network** shows a bar for each network and exact HTTP code with its estimated response count, largest first. Select one network to see the mix of codes within it.
 
-![HTTP 200, 429 and 503 responses on three networks in the local sample](../assets/network-status-pie.png)
+![HTTP 200, 429 and 503 responses on three networks in the local sample](../assets/network-status.png)
 
-**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **HTTP errors by provider** splits HTTP 4xx and 5xx responses by provider and status class. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
+**Performance by provider** compares throughput, latency, success and response bytes. **With faults** counts providers with at least one provider-side failure. **Busiest provider** names the endpoint with the highest mean calls per second. **Slowest provider p95** names the endpoint with the highest 95th-percentile HTTP latency. **Highest error rate** names the endpoint with the largest share of classified calls ending in provider-side failures. All four follow the time range and filters. **Provider Load Distribution** counts application calls and **HTTP errors by provider** shows estimated response counts by provider, with separate bars for 4xx and 5xx. Scroll within the panel for additional rows. For JSON-RPC errors returned with HTTP 200, use **Error analytics**.
 
 ![Provider summaries during a simulated incident, with the busiest endpoint also reporting the highest error rate](../assets/provider-summaries.png)
+
+![HTTP error counts by provider and status class for twelve simulated providers](../assets/provider-http-errors.png)
 
 ### Errors and Incidents
 

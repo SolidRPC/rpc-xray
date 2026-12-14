@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Update RPC Performance and the Alertmanager configuration. Existing 0.4.2 SDKs and alert rules work unchanged.
+
+- Network status codes and provider HTTP errors now show a labeled bar and count for each group.
+- Slack clearance messages for stale, lagging and slow endpoints link to recent head age, lag or p95 latency.
+- The SDK guides clarify probe timing and chain labels, and include buffered async HTTPX and Axum metrics examples.
+
 ## 0.4.2
 
 [Examples with published 0.4.2 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/c37299aabbbfaa972cc30207617d4b7eda479b79/examples)

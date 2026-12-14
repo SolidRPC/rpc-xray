@@ -1,8 +1,10 @@
 # Alloy with Prometheus
 
-A complete Alloy 2.5 app that reads `eth_blockNumber` from one endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. It uses the published Rust SDK. [Installation guide](../../rust/README.md)
+An Alloy app that reads `eth_blockNumber` from one endpoint at most once per second, serves its latest result at `/`, and exports `/metrics`. It uses the published Rust SDK. [Installation guide](../../rust/README.md)
 
 It builds the normal Alloy provider around `XrayHttp`, using the app's existing reqwest client. The transport records HTTP status before Alloy decodes the body, so HTTP 429 remains `rate_limited` even when the JSON-RPC body contains an invalid-params error. It preserves Alloy's returned packets and errors.
+
+The `"2.5"` requirement allows newer compatible 2.x versions, including 2.8.0. Use `cargo tree -p alloy` to check your build.
 
 ## Install and run
 
@@ -45,6 +47,8 @@ curl -fsS http://127.0.0.1:9464/metrics | grep -E '^rpc_xray_(http_responses|res
 ```
 
 With the [full monitoring stack](../../docs/guide.md#read-the-dashboards), open **RPC Performance** for traffic and response bytes. Switch to **Errors and Incidents** for failed calls per second and the HTTP error breakdown. A healthy endpoint can show only HTTP 200 and an empty HTTP error pie. JSON-RPC errors inside HTTP 200 appear under **Observed errors by outcome**.
+
+If the app prints a block but rpc-xray reports `rpc_error`, check the reply ID. Alloy can accept a result whose ID differs from the request. The [classification rules](../../spec/README.md#outcomes) require a match.
 
 ## Prometheus
 

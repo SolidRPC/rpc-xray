@@ -2,6 +2,7 @@ import json
 import re
 import subprocess
 import tempfile
+from itertools import product
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +17,7 @@ def title_link(config):
 
 stack = (root / "stack/alertmanager.yml").read_text()
 standalone = (root / "alerts/alertmanager.yml").read_text()
+
 def incident_fields(config):
     receiver = config.split("  - name: rpc-xray-slack", 1)[1].split("  - name:", 1)[0]
     fields = [re.search(rf"(?m)^ +{name}: '(.+)'$", receiver)[1] for name in ("color", "title")]
@@ -34,12 +36,20 @@ with tempfile.TemporaryDirectory() as directory:
     (folder / "base.tmpl").write_text(
         '{{ define "xray.grafana" }}https://monitor.example/grafana{{ end }}'
     )
-    for status, end in [("firing", "now"), ("resolved", "1735690800000")]:
-        labels = {"alertname": "RpcXrayHttpErrors", "chain": "base", "provider": "rpc.example:8545"}
+    cases = [
+        ("RpcXrayHttpErrors", "Failing requests", None),
+        ("RpcXrayRpcErrors", "JSON-RPC errors", None),
+        ("RpcXrayStale", "Stale head", "head age"),
+        ("RpcXrayLagging", "Lagging head", "head lag"),
+        ("RpcXraySlow", "Slow answers", "p95 latency"),
+    ]
+    states = [("firing", "now"), ("resolved", "1735690800000")]
+    for (alert, incident, signal), (status, end) in product(cases, states):
+        labels = {"alertname": alert, "chain": "base", "provider": "rpc.example:8545"}
         data = {
             "status": status,
             "commonLabels": labels,
-            "commonAnnotations": {"summary": "HTTP errors", "description": "Check traffic", "incident": "Failing requests"},
+            "commonAnnotations": {"summary": incident, "description": "Check traffic", "incident": incident},
             "alerts": [
                 {
                     "startsAt": "2025-01-01T00:10:00Z",
@@ -70,7 +80,7 @@ with tempfile.TemporaryDirectory() as directory:
         target, color, title, text = rendered.splitlines()
         if status == "resolved":
             assert color == "#808080"
-            assert title == "Alert cleared · Failing requests on base, rpc.example:8545"
+            assert title == f"Alert cleared · {incident} on base, rpc.example:8545"
             assert "Fired for 10m0s" in text and "Missing traffic or metrics" in text
             recent = re.search(r"<([^|]+)\|Check successful calls in the last 5 minutes>", text)
             assert recent, text
@@ -83,8 +93,27 @@ with tempfile.TemporaryDirectory() as directory:
                 "from": ["now-5m"],
                 "to": ["now"],
             }
+            links = re.findall(r"<([^|]+)\|([^>]+)>", text)
+            assert len(links) == (2 if signal else 1), text
+            if signal:
+                href, caption = links[1]
+                assert caption == f"Check {signal}"
+                panel = next(
+                    p for p in dashboard["panels"]
+                    if p["title"].lower().startswith(signal + " · ")
+                )
+                chart = urlsplit(href)
+                assert chart.scheme == "https" and chart.netloc == "monitor.example"
+                assert chart.path == f"/grafana/d/{dashboard['uid']}/errors-and-incidents"
+                assert parse_qs(chart.query) == {
+                    "viewPanel": [str(panel["id"])],
+                    "var-network": [labels["chain"]],
+                    "var-provider": [labels["provider"]],
+                    "from": ["now-15m"],
+                    "to": ["now"],
+                }
         else:
-            assert color == "danger" and title == "RPC incident: HTTP errors"
+            assert color == "danger" and title == f"RPC incident: {incident}"
             assert text == "Check traffic"
         url = urlsplit(target)
         assert url.scheme == "https" and url.netloc == "monitor.example", rendered
