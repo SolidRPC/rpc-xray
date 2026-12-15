@@ -108,11 +108,11 @@ for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
 
 
 def check(
-    title, values, *, ref=0, chain=".*", provider=".*", window="5m", rate_seconds=60
+    title, values, *, ref=0, chain=".*", provider=".*", window="5m", rate_seconds=60, step_ms=15000
 ):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
-        "$__interval_ms": "15000",
+        "$__interval_ms": str(step_ms),
         "${__to:date:seconds}": "600",
         "$__range_s": str(int(window[:-1]) * 60),
         "$__range": window,
@@ -1335,7 +1335,8 @@ for description, samples, expected in [
     ("regular", "0+30x20", scalar(0)),
     ("startup", "_x18 540 570 600", scalar(0)),
     ("insufficient history", "_x20 600", []),
-    ("check missing at range end", "0+30x19 _", scalar(1)),
+    ("next check still evaluating", "0+30x19 _", scalar(0)),
+    ("open gap after a completed gap", "0+30x15 _ 510 540 _ _", scalar(1)),
     ("one skipped evaluation", "0+30x17 _ 570 600", scalar(1)),
     ("multiple gaps", "0+30x12 _ _ 450 480 _ 540 570 600", scalar(3)),
 ]:
@@ -1347,19 +1348,86 @@ for description, samples, expected in [
 tests.append(test("history end is independent of the last available sample", [], [
     check("History end", scalar(600000)),
 ]))
-for last_value in [0, 1]:
+assert panels["History end"]["fieldConfig"]["defaults"]["unit"] == "time:HH:mm:ss Z"
+
+heartbeat = "rpc_xray:incident_evaluation_timestamp_seconds"
+for age in [30, 31, 44, 45, 59, 60, 301]:
+    fresh = age < 45
+    last = 600 - age
+    for state in ["firing", "pending", "quiet"]:
+        samples = [
+            count("ok", "12x600"),
+            {"series": heartbeat, "values": f"_x{last} {last}"},
+            {"series": "rpc_xray:incident_any", "values": f"_x{last} {int(state == 'firing')}"},
+            {"series": f"rpc_xray_head_block{{{labels}}}", "values": "100x600"},
+        ]
+        if state != "quiet":
+            samples.append({
+                "series": pending_alert["series"].replace("pending", state),
+                "values": f"_x{last} 1",
+            })
+        status = {"quiet": 0, "pending": 1, "firing": 2}[state] if fresh else 5
+        history = [('{incident="Rule gap"}', 5)]
+        if fresh:
+            history = (
+                [('{alertname="RpcXraySlow",incident="Slow"}', 1)]
+                if state == "firing" else [('{incident="Quiet"}', 0)]
+            )
+        tests.append(test(
+            f"{state} with the last evaluation {age} seconds ago",
+            samples,
+            [
+                check("Status", scalar(status)),
+                check("Firing", scalar(int(state == "firing")) if fresh else []),
+                check("Pending", scalar(int(state == "pending")) if fresh else []),
+                check("Incident history", history),
+            ],
+            interval="1s",
+        ))
+
+for state in ["firing", "pending"]:
     tests.append(test(
-        f"missed check after incident state {last_value} does not imply firing or recovery",
+        f"completed check expires a previous {state} sample even without stale markers",
         [
             ok,
-            {"series": "rpc_xray:incident_any", "values": f"{last_value}x19 _"},
-            *([dict(pending_alert, values="1x19 _", series=pending_alert["series"].replace("pending", "firing"))] if last_value else []),
+            {"series": heartbeat, "values": "0+30x20"},
+            {"series": f"rpc_xray_head_block{{{labels}}}", "values": "100x20"},
+            {
+                "series": pending_alert["series"].replace("pending", state),
+                "values": "1x19 _",
+            },
         ],
         [
-            check("Status", scalar(5)),
-            check("Firing", []),
-            check("Pending", []),
-            check("Incident history", [('{incident="Rule gap"}', 5)]),
+            check("Status", scalar(0)),
+            check("Firing", scalar(0)),
+            check("Pending", scalar(0)),
+            check("Incident history", [('{incident="Quiet"}', 0)]),
         ],
+    ))
+
+for age in [44, 45]:
+    marker = check("Incident history", [
+        ('{alertname="RpcXrayLagging",incident="Firing at range end · Lagging"}', 1)
+    ] if age < 45 else [('{incident="No samples"}', 3)], step_ms=60000)
+    marker["eval_time"] = "9m10s"
+    tests.append(test(
+        f"right-edge alert is {age} seconds old",
+        [dict(late_alert, values=f"_x{600 - age} 1")],
+        [marker, check("Firing", scalar(1) if age < 45 else [])],
+        interval="1s",
+    ))
+
+for age, status, label, value in [(59, 5, "Rule gap", 5), (60, 3, "Awaiting rules", 2)]:
+    checks = [
+        check("Status", scalar(status)),
+        check("Incident history", [(f'{{incident="{label}"}}', value)]),
+    ]
+    for query in checks:
+        query["eval_time"] = "1h"
+    tests.append(test(
+        f"last rule check {age} minutes ago",
+        [count("ok", "12x60"), {"series": heartbeat, "values": "0" if age == 60 else "_ 60"}],
+        checks,
+        interval="1m",
     ))
 print(json.dumps({"tests": tests}))

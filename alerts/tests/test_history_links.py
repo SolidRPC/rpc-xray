@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as directory:
         ("RpcXrayLagging", "Lagging head", "head lag"),
         ("RpcXraySlow", "Slow answers", "p95 latency"),
     ]
-    states = [("firing", "now"), ("resolved", "1735690800000")]
+    states = [("firing", "now"), ("resolved", "1735690800371")]
     for (alert, incident, signal), (status, end) in product(cases, states):
         labels = {"alertname": alert, "chain": "base", "provider": "rpc.example:8545"}
         data = {
@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory() as directory:
             "commonAnnotations": {"summary": incident, "description": "Check traffic", "incident": incident},
             "alerts": [
                 {
-                    "startsAt": "2025-01-01T00:10:00Z",
-                    "endsAt": "2025-01-01T00:20:00Z",
+                    "startsAt": "2025-01-01T00:10:00.371Z",
+                    "endsAt": "2025-01-01T00:20:00.371Z",
                 }
             ],
         }
@@ -94,9 +94,12 @@ with tempfile.TemporaryDirectory() as directory:
                 "to": ["now"],
             }
             assert "Cleared at 00:20:00 UTC" in text
+            assert "History and charts end at clearance" in text
+            chart_start = str(int(end) - 15 * 60 * 1000)
         else:
             assert color == "danger" and title == f"RPC incident: {incident}"
             assert text.startswith("Check traffic ")
+            chart_start = "now-15m"
         links = re.findall(r"<([^|]+)\|([^>]+)>", text)
         expected = [("Check " + signal, {
             "request failure rate": "HTTP errors, rate limits and connection failures",
@@ -120,8 +123,8 @@ with tempfile.TemporaryDirectory() as directory:
                 "viewPanel": [str(panel["id"])],
                 "var-network": [labels["chain"]],
                 "var-provider": [labels["provider"]],
-                "from": ["now-15m"],
-                "to": ["now"],
+                "from": [chart_start],
+                "to": [end],
             }
         url = urlsplit(target)
         assert url.scheme == "https" and url.netloc == "monitor.example", rendered
@@ -132,6 +135,6 @@ with tempfile.TemporaryDirectory() as directory:
             "viewPanel": [str(history["id"])],
             "var-network": [labels["chain"]],
             "var-provider": [labels["provider"]],
-            "from": ["1735689600000"],
+            "from": ["1735689600371"],
             "to": [end],
         }, rendered

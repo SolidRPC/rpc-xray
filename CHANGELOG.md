@@ -5,8 +5,8 @@
 Update both dashboards, the Prometheus rules and the Alertmanager configuration together. Keep the 30-second incident interval. Existing 0.4.3 exporters work with the new monitoring files.
 
 - Show network, provider and status labels even with a single bar. Show the last rate for overlapping failure series and distinguish stale heads from missing measurements.
-- Mark missed incident checks in history and show the selected end time. The new `rpc_xray:incident_evaluation_timestamp_seconds` recording rule supplies the count.
-- Link every opening and clearance to the corresponding threshold chart. Include HTTP codes for failing requests and UTC time for clearances.
+- Allow 15 seconds for each incident check to finish. Use `rpc_xray:incident_evaluation_timestamp_seconds` to flag ongoing gaps for up to an hour and count missing checks between recorded evaluations. Show the UTC offset beside the history end time.
+- Link every opening and clearance to the corresponding threshold chart. Pin clearance charts and HTTP error codes to the 15 minutes ending at clearance. Keep the recent successful calls link live.
 - Share Prometheus HELP descriptions across all four SDKs and expand guidance on retries, probes, response bodies, serving metrics and shutdown. Metric names and labels are unchanged.
 
 ## 0.4.3

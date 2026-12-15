@@ -1941,14 +1941,14 @@
     {
       "type": "stat",
       "title": "Status",
-      "description": "Firing takes precedence over pending. Rule gap means the last incident evaluation is at least 30 seconds old. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
+      "description": "Firing takes precedence over pending. Rule gap means the latest check in the past hour is at least 45 seconds old. This allows 15 seconds for the next check to finish. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(2 + 0 * count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30)))) or (1 + 0 * count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30)))) or (5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) >= 30))) or (4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30))) or (3 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}))",
+          "expr": "(2 + 0 * count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds))))))) or (1 + 0 * count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds))))))) or (5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) >= 45))) or (4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45))) or (3 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "Status",
           "refId": "A",
           "instant": true,
@@ -2035,7 +2035,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)))",
+          "expr": "count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds)))))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45)))",
           "legendFormat": "Firing",
           "refId": "A",
           "instant": true,
@@ -2148,7 +2148,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)))",
+          "expr": "count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds)))))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45)))",
           "legendFormat": "Pending",
           "refId": "A",
           "instant": true,
@@ -2558,14 +2558,14 @@
     {
       "type": "state-timeline",
       "title": "Incident history",
-      "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+      "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(label_replace(max by (alertname) ((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or label_replace(max by (alertname) (((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds} and (${__to:date:seconds} - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds}) < 30)) unless (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) and on () (vector(time()) > ${__to:date:seconds} - scalar(clamp_min(vector($__interval_ms / 1000), 15)))), \"incident\", \"Firing at range end \u00b7 $1\", \"alertname\", \"(?:RpcXray)?(.+)\")) or on () label_replace(5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) >= 30)), \"incident\", \"Rule gap\", \"__name__\", \".*\") or on () label_replace(4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))), \"incident\", \"Missing heads\", \"__name__\", \".*\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
+          "expr": "(label_replace(max by (alertname) ((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds)))))), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or label_replace(max by (alertname) (((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds} and (${__to:date:seconds} - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds}) < 45) unless (timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds @ ${__to:date:seconds}))))) unless (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 45) unless (timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < scalar(min(timestamp(rpc_xray:incident_evaluation_timestamp_seconds)))))) and on () (vector(time()) > ${__to:date:seconds} - scalar(clamp_min(vector($__interval_ms / 1000), 15)))), \"incident\", \"Firing at range end \u00b7 $1\", \"alertname\", \"(?:RpcXray)?(.+)\")) or on () label_replace(5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) >= 45)), \"incident\", \"Rule gap\", \"__name__\", \".*\") or on () label_replace(4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))), \"incident\", \"Missing heads\", \"__name__\", \".*\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - (last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[1h]) or timestamp(rpc_xray:incident_any))) < 45)), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
           "legendFormat": "{{incident}}",
           "refId": "A",
           "instant": false,
@@ -2639,14 +2639,14 @@
     {
       "type": "stat",
       "title": "Missed checks",
-      "description": "Missing 30-second incident checks from the first observed evaluation through the selected end time. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
+      "description": "Missing 30-second incident checks between the first and last recorded evaluations in the selected range. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(clamp_min(floor((time() - first_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range])) / 30) + 1 - (count_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range]) >= 2), 0))",
+          "expr": "max(clamp_min(floor((last_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range]) - first_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range])) / 30) + 1 - (count_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range]) >= 2), 0))",
           "legendFormat": "Missed checks",
           "refId": "A",
           "instant": true,
@@ -2729,7 +2729,7 @@
     {
       "type": "stat",
       "title": "History end",
-      "description": "Right edge of the selected history in dashboard time. A cleared Slack notification links to history ending at clearance.",
+      "description": "End of the selected history in dashboard time with its UTC offset. Slack shows UTC. A cleared Slack notification links to history ending at clearance.",
       "targets": [
         {
           "datasource": {
@@ -2745,7 +2745,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "time:HH:mm:ss",
+          "unit": "time:HH:mm:ss Z",
           "color": {
             "mode": "fixed",
             "fixedColor": "text"

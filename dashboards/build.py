@@ -313,13 +313,28 @@ def p95(labels="", window="$__range"):
 
 
 latency_range = p95()
-live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
-live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 30))"
-pending = live_alerts.replace('"firing"', '"pending"')
+incident_freshness = 45
+evaluation_timestamp = "rpc_xray:incident_evaluation_timestamp_seconds"
+
+
+def current_alerts(state, at=None):
+    suffix = f" @ {at}" if at else ""
+    alerts = f'ALERTS{{alertstate="{state}", rpc_xray="incident", {SEL}}}{suffix}'
+    observed = f"timestamp({alerts})"
+    completed = f"scalar(min(timestamp({evaluation_timestamp}{suffix})))"
+    return (
+        f"({alerts} and ({at or 'time()'} - {observed} < {incident_freshness}) "
+        f"unless ({observed} < {completed}))"
+    )
+
+
+live_alerts = current_alerts("firing")
+pending = current_alerts("pending")
 signal = f"count({TRAFFIC})"
-rule_age = "(time() - timestamp(rpc_xray:incident_any))"
-monitored = f"({signal} and on () ({rule_age} < 30))"
-rule_gap = f"({signal} and on () ({rule_age} >= 30))"
+last_check = f"(last_over_time({evaluation_timestamp}[1h]) or timestamp(rpc_xray:incident_any))"
+rule_age = f"(time() - {last_check})"
+monitored = f"({signal} and on () ({rule_age} < {incident_freshness}))"
+rule_gap = f"({signal} and on () ({rule_age} >= {incident_freshness}))"
 
 
 def kpi(
@@ -1697,7 +1712,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Firing takes precedence over pending. Rule gap means the last incident evaluation is at least 30 seconds old. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
+    "Firing takes precedence over pending. Rule gap means the latest check in the past hour is at least 45 seconds old. This allows 15 seconds for the next check to finish. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
     0,
     "No samples",
 )
@@ -1801,9 +1816,9 @@ kpi(
 )
 
 
-evaluation_samples = "rpc_xray:incident_evaluation_timestamp_seconds[$__range]"
+evaluation_samples = f"{evaluation_timestamp}[$__range]"
 evaluation_count = f"count_over_time({evaluation_samples})"
-evaluation_span = f"time() - first_over_time({evaluation_samples})"
+evaluation_span = f"last_over_time({evaluation_samples}) - first_over_time({evaluation_samples})"
 kpi(
     120,
     "Missed checks",
@@ -1813,7 +1828,7 @@ kpi(
     60,
     4,
     NEUTRAL,
-    "Missing 30-second incident checks from the first observed evaluation through the selected end time. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
+    "Missing 30-second incident checks between the first and last recorded evaluations in the selected range. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
     0,
     "Need samples",
 )
@@ -1824,12 +1839,12 @@ kpi(
     121,
     "History end",
     "vector(time() * 1000)",
-    "time:HH:mm:ss",
+    "time:HH:mm:ss Z",
     20,
     63,
     4,
     NEUTRAL,
-    "Right edge of the selected history in dashboard time. A cleared Slack notification links to history ending at clearance.",
+    "End of the selected history in dashboard time with its UTC offset. Slack shows UTC. A cleared Slack notification links to history ending at clearance.",
 )
 
 
@@ -1839,10 +1854,10 @@ def history_state(expr, label):
 
 history_firing = f'label_replace(max by (alertname) ({live_alerts}), "incident", "$1", "alertname", "(?:RpcXray)?(.+)")'
 range_end = "${__to:date:seconds}"
-end_alerts = f'ALERTS{{alertstate="firing", rpc_xray="incident", {SEL}}} @ {range_end}'
+end_alerts = current_alerts("firing", range_end)
 last_interval = "scalar(clamp_min(vector($__interval_ms / 1000), 15))"
 new_at_end = (
-    f'(({end_alerts} and ({range_end} - timestamp({end_alerts}) < 30)) unless {live_alerts}) '
+    f'({end_alerts} unless {live_alerts}) '
     f'and on () (vector(time()) > {range_end} - {last_interval})'
 )
 end_marker = f'label_replace(max by (alertname) ({new_at_end}), "incident", "Firing at range end · $1", "alertname", "(?:RpcXray)?(.+)")'
@@ -1862,7 +1877,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+        "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {
