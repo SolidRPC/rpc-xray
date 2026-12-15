@@ -8,6 +8,8 @@ Start with the [runnable example and its `/metrics` endpoint](https://github.com
 
 ## Monitoring
 
+[Already have `/metrics`?](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#already-have-metrics) Serve rpc-xray on a second path or combine compatible Prometheus text responses.
+
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
 
 [Reply classification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#outcomes) defines how the SDKs match IDs, validate results and classify errors.
