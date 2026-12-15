@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
-Update RPC Performance and the Alertmanager configuration. Existing 0.4.2 SDKs and alert rules work unchanged.
+Update RPC Performance and the Alertmanager configuration. The 0.4.3 packages include updated integration guides. SDK behavior and alert rules are unchanged. Existing 0.4.2 installations can use the updated stack.
 
 - Network status codes and provider HTTP errors now show a labeled bar and count for each group.
 - Slack clearance messages for stale, lagging and slow endpoints link to recent head age, lag or p95 latency.
