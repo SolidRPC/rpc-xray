@@ -48,8 +48,11 @@ export async function serveMetrics(options?: { port?: number; host?: string }): 
     });
   } catch (error) {
     try {
-      const code = (error as NodeJS.ErrnoException)?.code ?? "UNKNOWN";
-      await shared[logLine](`rpc-xray: metrics server failed on ${host}:${port}: ${code}`);
+      const cause =
+        (error as NodeJS.ErrnoException)?.code ||
+        (error instanceof Error ? error.message : String(error));
+      const detail = cause.replace(/[\r\n]+/g, " ").trim() || "UNKNOWN";
+      await shared[logLine](`rpc-xray: metrics server failed on ${host}:${port}: ${detail}`);
     } catch {
       return;
     }

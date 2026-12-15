@@ -35,6 +35,24 @@ test("serveMetrics reports an occupied port before resolving", async (t) => {
   await assert.doesNotReject(serveMetrics({ host, port }));
 });
 
+test("serveMetrics reports a single line when a listen failure has no code", async (t) => {
+  const http = await import("node:http");
+  const lines: string[] = [];
+  configure({ logger: (line) => lines.push(line) });
+  t.after(() => configure({ logger: console.info }));
+  let failure: unknown = new Error("could not bind\r\naddress unavailable");
+  t.mock.method(http.Server.prototype, "listen", () => {
+    throw failure;
+  });
+  await serveMetrics({ host });
+  failure = "listener unavailable";
+  await serveMetrics({ host });
+  assert.deepEqual(lines, [
+    "rpc-xray: metrics server failed on 127.0.0.1:9464: could not bind address unavailable",
+    "rpc-xray: metrics server failed on 127.0.0.1:9464: listener unavailable",
+  ]);
+});
+
 test("serveMetrics resolves once the server is listening", async (t) => {
   const http = await import("node:http");
   const original = http.Server.prototype.listen;
