@@ -2,6 +2,8 @@
 
 ## 0.4.3
 
+[Examples with published 0.4.3 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/f36946e490bb675156fbe8b5a1b66fb9c9dffb48/examples)
+
 Update RPC Performance and the Alertmanager configuration. The 0.4.3 packages include updated integration guides. SDK behavior and alert rules are unchanged. Existing 0.4.2 installations can use the updated stack.
 
 - Network status codes and provider HTTP errors now show a labeled bar and count for each group.
