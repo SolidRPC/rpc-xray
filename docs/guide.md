@@ -57,6 +57,87 @@ Here `url` is your existing endpoint. Supplying the chain skips discovery. Expli
 
 Start with the [complete plain Node.js example](../examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](../js/README.md) cover ethers and existing HTTP servers.
 
+## Already have `/metrics`?
+
+Choose one of these approaches. Scraping the same rpc-xray registry twice under different jobs doubles traffic totals.
+
+### Serve a second path on the same port (recommended)
+
+Keep the app's existing handler and scrape job. Mount the SDK handler at `GET /metrics/rpc-xray`, or return the SDK text there with `Content-Type: text/plain; version=0.0.4; charset=utf-8`. Use the same registry as the wrapped client. In JavaScript use `metricsHandler()` for the shared registry. In Python return `telemetry.metrics().encode()`, in Go mount `telemetry.Handler()` and in Rust return `telemetry.metrics()`.
+
+The first job represents your existing scrape. Add only the second job to your current `scrape_configs` list. Replace `app:8080` with the address Prometheus can reach. If you use the bundled stack, edit its existing rpc-xray job instead of adding another one.
+
+```yaml
+scrape_configs:
+  - job_name: app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:8080"]
+  - job_name: rpc-xray-app
+    metrics_path: /metrics/rpc-xray
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["app:8080"]
+```
+
+The missing-metrics rule watches jobs named `rpc-xray` or starting with `rpc-xray-`. Use that name only for a job that serves `rpc_xray_info`.
+
+### Append to the existing response
+
+Use one scrape job. If it has a different name, include it in the missing-metrics rule to monitor scrape failures. Reserve the `rpc_xray_` prefix for the SDK so metric families do not collide. Combine only uncompressed [Prometheus text](https://prometheus.io/docs/instrumenting/exposition_formats/) compatible with version 0.0.4. Check your registry's format and names first. A nonempty first body must end in a newline. Send the combined body with the text content type above, set any content length from the final bytes and apply compression last. Do not append to protobuf, gzip data or an OpenMetrics stream ending in `# EOF`. Use the separate path if your handler negotiates formats you cannot control.
+
+**JavaScript** with `register` from prom-client in Prometheus text mode and the shared SDK registry
+
+```js
+import { metrics } from "@solidrpc/rpc-xray";
+
+const app = await register.metrics();
+const body = app + (app && !app.endsWith("\n") ? "\n" : "") + metrics();
+```
+
+**Python** with prometheus_client and the instrumented `Xray` instance. Some releases advertise text version 1.0.0. Use this example only for metric families compatible with 0.0.4.
+
+```python
+from prometheus_client import generate_latest
+
+app = generate_latest()
+body = app + (b"\n" if app and not app.endswith(b"\n") else b"") + telemetry.metrics().encode()
+```
+
+**Go** with client_golang. Encode the gathered families into a buffer before writing the response. Import `bytes`, `github.com/prometheus/client_golang/prometheus` and `github.com/prometheus/common/expfmt`. The enclosing function returns `([]byte, error)`.
+
+```go
+families, err := prometheus.DefaultGatherer.Gather()
+if err != nil {
+    return nil, err
+}
+var body bytes.Buffer
+for _, family := range families {
+    if _, err := expfmt.MetricFamilyToText(&body, family); err != nil {
+        return nil, err
+    }
+}
+body.WriteString(telemetry.Metrics())
+return body.Bytes(), nil
+```
+
+If you buffer an existing `promhttp.HandlerFor` response, use [`promhttp.HandlerOpts{DisableCompression: true}`](https://pkg.go.dev/github.com/prometheus/client_golang/prometheus/promhttp#HandlerOpts) and verify the negotiated format. Disabling compression alone does not force plain text.
+
+**Rust** with the prometheus crate. Propagate encoding errors from the handler.
+
+```rust
+use prometheus::{Encoder, TextEncoder};
+
+let mut body = Vec::new();
+TextEncoder::new().encode(&prometheus::gather(), &mut body)?;
+if !body.is_empty() && !body.ends_with(b"\n") {
+    body.push(b'\n');
+}
+body.extend_from_slice(telemetry.metrics().as_bytes());
+```
+
+Check each endpoint with `curl -fsS URL | promtool check metrics`. Confirm that Prometheus sees one `rpc_xray_info` series per expected target and that the app's metrics are still present.
+
 ## Add it with a coding agent
 
 Paste this prompt into your coding agent, in your project:
