@@ -4,6 +4,8 @@ A standard-library HTTP transport wrapper with Prometheus metrics. Go 1.23 or ne
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-go). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
+[net/http](#integrate) · [go-ethereum example](https://github.com/SolidRPC/rpc-xray/tree/main/examples/go-ethereum) · [Metrics and probes](#metrics-and-optional-probes)
+
 ## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -60,7 +62,7 @@ For `go-ethereum`, pass the matching HTTP client to `rpc.DialOptions(ctx, url, r
 
 The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/go-ethereum/README.md) includes a runnable `ethclient` app, `/metrics`, graceful shutdown, local integration tests, and matching Prometheus configuration. It uses a separate module, so the SDK itself keeps its standard-library-only dependency footprint.
 
-The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, without reading ahead. Always close response bodies. Separate [head probes](#metrics-and-optional-probes) run by default when your app has not read a valid head in 15 seconds. Use `rpcxray.Options{DisableProbes: true}` for zero extra calls.
+The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, without reading ahead. Always close response bodies. Separate [head probes](#metrics-and-optional-probes) run by default when your app has not read a valid head in 15 seconds. If your app only calls `eth_getBalance`, expect the first head after one probe interval and the next scrape. Use `rpcxray.Options{DisableProbes: true}` for zero extra calls.
 
 go-ethereum v1.17.5 drains the remaining HTTP body when closing a successful response. A custom JSON decoder can stop after the first value while chunks remain. For a trusted, bounded response you can finish reading with `_, err := io.Copy(io.Discard, resp.Body)` before closing. Check the error and keep application timeouts and size limits in place.
 

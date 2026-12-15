@@ -16,8 +16,12 @@ Use the same consumer checks before and after publishing. Record the commit, ins
 | One call after a baseline, then idle | Check totals after scraping and trends after the next chart interval |
 | Change time range, provider and network | Both dashboards retain the selected scope when switching |
 | Stale, lagging, failing, JSON-RPC error and slow fixtures | Use normal rule timings. Check opening and recovery payloads. Open each clearance immediately. Check its provider, network and firing interval. The link must end at the recorded clearance time. Check Grafana response timestamps for future samples |
-| Eleven providers at 1440 × 960 with the sidebar open | Read every digit in Calls/s, the latest block, both provider pie counts and all five alert limits without expanding panels. Repeat at 1280 and 1920 px |
+| Clearance links | Check five minutes of recent calls for all five alerts. For stale, lagging and slow alerts, also check the matching 15-minute chart, provider, network and threshold. Keep calls successful during these three faults |
+| Repeated statuses | Use two providers with equal 503 counts and three networks with 200s. Read each label and count without relying on color |
+| Eleven providers at 1440 × 960 with the sidebar open | Read every digit in Calls/s, the latest block, provider load counts, provider error classes and network status codes and all five alert limits without expanding panels. Repeat at 1280 and 1920 px |
 | Idle HTTP client with no application head reads | Compare the actual head calls with the documented default interval. Repeat with probes disabled |
+
+Record Prometheus alert state transitions and Alertmanager opening and clearance times alongside the raw firing samples. Flag any missed evaluations separately and check rule health. A missing sample alone cannot establish when an alert cleared or whether the receiver got the notification.
 
 CI exercises [dashboard calculations](dashboards/test_queries.py) and [rendered incident URLs](alerts/tests/test_history_links.py). A local receiver can verify the payload. Confirm delivery in a real workspace separately when an approved test channel is available.
 

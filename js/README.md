@@ -8,6 +8,8 @@ Node.js 20 or newer. No runtime dependencies.
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
+[viem](#viem) · [ethers v6](#ethers-v6) · [Plain fetch](#plain-fetch) · [Shared registry](#share-a-custom-registry)
+
 ## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -30,7 +32,7 @@ For a runnable app without a framework, use the [complete plain Node.js example]
 
 ## First-request cost
 
-The first probe can run immediately. At each check, rpc-xray skips the probe if the app read a valid head from the same URL and network within the last interval. Set `probeIntervalSeconds` to 1 through 60 seconds, or zero to disable. Larger values are capped at 60. Supply `chain` as well for zero extra calls.
+The first probe can run immediately, even while your first application head read is in flight. At each check, rpc-xray skips the probe if the app read a valid head from the same URL and network within the last interval. Set `probeIntervalSeconds` to 1 through 60 seconds, or zero to disable. Larger values are capped at 60. Supply `chain` as well for zero extra calls.
 
 For a new endpoint, one application call has the following cost when discovery succeeds on the first attempt and the app supplies no head.
 
@@ -43,6 +45,8 @@ For a new endpoint, one application call has the following cost when discovery s
 Set the chain to match your endpoint. Discovery can take up to three attempts. Scraping `/metrics` adds zero RPC requests in all three modes. The examples below use the default probes unless explicitly disabled.
 
 ## viem
+
+One viem operation can make several HTTP attempts on retries, or none on a cache hit. Compare `rpc_xray_http_responses_total` with responses at your endpoint. A batch produces one HTTP response and a separate outcome per RPC call. For a one-call check, set `cacheTime: 0` on the client and `retryCount: 0` on the HTTP transport, then disable probes and supply `chain`.
 
 ```ts
 import { createPublicClient, http } from "viem";

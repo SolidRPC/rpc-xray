@@ -38,7 +38,9 @@ Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 6
 | Go | `ProbeIntervalSeconds: 30` | `DisableProbes: true` (zero interval selects the default) |
 | Rust | `probe_interval_seconds: 30` | `probe_interval_seconds: 0` |
 
-For zero extra requests, also supply `chain` in JavaScript to skip `eth_chainId` discovery. Python, Go and Rust require a chain label and do no discovery.
+JavaScript can probe immediately, even if your first request reads the head. For zero extra calls, disable probes and supply `chain` to skip `eth_chainId` discovery.
+
+Python, Go and Rust wait one interval before the first probe. A balance-only app can show **Missing heads** until that probe succeeds and Prometheus scrapes it. These SDKs do no network discovery. Rust takes an explicit chain argument. Python and Go use `unknown` when you omit the label. Set a distinct label for each network so Grafana and the lag comparison keep networks separate.
 
 With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest", …)` calls still measure heads. Without a recent observation, Grafana shows **Missing heads** and leaves unavailable measurements unmeasured. Stale detection needs continued observations. Lag needs two measured providers on the same network in one registry and a measured block rate. Request errors and latency remain monitored.
 
@@ -72,7 +74,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 
 ![Head age, lag and latency against their alert thresholds](assets/incident-thresholds.png)
 
-These Slack previews show local Alertmanager messages for an HTTP 503 incident and a separate missing metrics test. In the clearance message, the title opens incident history. The second link shows successful calls in the last five minutes.
+These Slack previews show local Alertmanager messages for an HTTP 503 incident and a separate missing metrics test. In the clearance message, the title opens incident history. The second link shows successful calls in the last five minutes. Stale, lagging and slow alerts also link to the last 15 minutes of [head age, head lag or p95 latency](docs/guide.md#checking-recovery).
 
 ![HTTP failure alert](assets/slack-incident.png)
 
@@ -117,7 +119,7 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 | [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.4.2 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.4.2) | [Node.js](examples/plain-node/README.md) |
 | [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.4.2 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.4.2/) | [Python](examples/plain-python/README.md) |
 | [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.4.2](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.4.2) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.5 | [solidrpc-rpc-xray 0.4.2 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.4.2) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.x from 2.5 | [solidrpc-rpc-xray 0.4.2 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.4.2) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 <a id="development-and-release-testing"></a>
 

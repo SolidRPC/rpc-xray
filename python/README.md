@@ -4,6 +4,8 @@ Prometheus metrics for HTTPX sync and async clients, requests, and web3.py's syn
 
 Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-python). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
+[Sync HTTPX](#integrate) · [Async HTTPX](#async-httpx) · [requests](#requests-without-web3py) · [web3.py](#requests-and-web3py)
+
 ## Monitoring
 
 Use [RPC Performance](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray.json) to compare traffic, response bytes and latency. Open [Errors and Incidents](https://github.com/SolidRPC/rpc-xray/blob/main/dashboards/rpc-xray-errors.json) to see errors per second, exact HTTP status codes and incident thresholds.
@@ -75,6 +77,8 @@ with closing(telemetry), client, ThreadingHTTPServer((host, port), Metrics) as s
 
 ### Async HTTPX
 
+The first call buffers the response with `client.post()`. The optional second call streams it and reads the body before closing. Set `chain` on each transport to distinguish networks. The default label is `unknown`.
+
 Set `RPC_URL` to an Ethereum endpoint. Optionally set `BASE_RPC_URL` to include a second network. Both transports share one registry. In a service, put the polling loop inside the client contexts and serve `telemetry.metrics()` through the handler above. Close clients first and the registry last, while the event loop is still running. The stream context closes the response even on cancellation. If you use manual streaming, call `await response.aclose()` in a `finally` block.
 
 ```python
@@ -85,8 +89,11 @@ from rpc_xray import AsyncTransport, Xray
 
 telemetry = Xray()
 
-async def read_head(client, url):
+async def read_head(client, url, *, stream=False):
     payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
+    if not stream:
+        response = await client.post(url, json=payload)
+        return response.json()
     async with client.stream("POST", url, json=payload) as response:
         await response.aread()
         return response.json()
@@ -99,7 +106,7 @@ async def main():
             if "BASE_RPC_URL" in os.environ:
                 base = AsyncTransport(telemetry, chain="base")
                 async with httpx.AsyncClient(transport=base, timeout=4.5) as second:
-                    print(await read_head(second, os.environ["BASE_RPC_URL"]))
+                    print(await read_head(second, os.environ["BASE_RPC_URL"], stream=True))
             print(telemetry.metrics())
     finally:
         telemetry.close()
@@ -134,11 +141,14 @@ from rpc_xray import Xray
 from rpc_xray.requests import instrument_requests
 
 telemetry = Xray()
-with instrument_requests(requests.Session(), telemetry, chain="ethereum") as session:
-    payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
-    with session.post(os.environ["RPC_URL"], json=payload, timeout=5) as response:
-        print(response.json())
-print(telemetry.metrics())
+try:
+    with instrument_requests(requests.Session(), telemetry, chain="ethereum") as session:
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}
+        with session.post(os.environ["RPC_URL"], json=payload, timeout=5) as response:
+            print(response.json())
+    print(telemetry.metrics())
+finally:
+    telemetry.close()
 ```
 
 `instrument_requests` preserves the adapter’s retry policy. If it retries an HTTP 503 internally and returns HTTP 200 with a successful result, the metrics record one HTTP 200 and one successful call. A retry in your own application makes another observed call. Close the registry with `telemetry.close()` after all sessions finish.
