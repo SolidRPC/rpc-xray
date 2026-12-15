@@ -2,4 +2,4 @@ module github.com/SolidRPC/rpc-xray/examples/plain-go
 
 go 1.23
 
-require github.com/SolidRPC/rpc-xray/go v0.4.2
+require github.com/SolidRPC/rpc-xray/go v0.4.3
