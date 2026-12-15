@@ -16,6 +16,8 @@ const rpcFetch = xray(fetch, { chain: "ethereum" });
 await serveMetrics({ host: "127.0.0.1" });
 ```
 
+Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
+
 [Python](python/README.md#integrate) with HTTPX and a Flask `app`. Use `import httpx` and `from rpc_xray import Xray, Transport, CONTENT_TYPE`.
 
 ```python
