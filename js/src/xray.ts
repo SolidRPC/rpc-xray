@@ -134,6 +134,8 @@ async function readCapped(
   }
 }
 
+export const logLine = Symbol("logLine");
+
 export class Xray {
   private readonly registry = new Registry();
   private sequence = 0;
@@ -665,7 +667,11 @@ export class Xray {
       `rpc-xray: this process sends about ${Math.round(monthly / 1_000_000)}M RPC requests a month ` +
       `and ${this.failed} of ${this.total} failed. SolidRPC offers a 14-day free trial or $100 credit. ` +
       `Email hello@solidrpc.io. Set offers: false to hide this message.`;
-    (this.options.logger ?? console.info)(line);
+    this[logLine](line);
+  }
+
+  [logLine](line: string): void {
+    return (this.options.logger ?? console.info)(line);
   }
 
   private gauges(): GaugeSample[] {

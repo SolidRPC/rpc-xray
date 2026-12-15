@@ -102,7 +102,9 @@ rpc_xray_probe_requests_total{chain="ethereum",provider="rpc.example",result="ok
 
 `rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
 
-For a separate server, import and call `serveMetrics({ host: "127.0.0.1", port: 9464 })`. It starts an unreferenced server, so it does not keep an otherwise idle process alive. Your app must own its normal lifecycle.
+For a separate server, `serveMetrics()` listens on `0.0.0.0:9464` by default so an external Prometheus can scrape it. When only local processes need access, use `serveMetrics({ host: "127.0.0.1" })`. The server does not keep an otherwise idle process alive.
+
+The promise resolves after the server starts listening or the attempt fails. A failure logs one line through the configured `logger` (default `console.info`), for example `rpc-xray: metrics server failed on 0.0.0.0:9464: EADDRINUSE`. If the error has no code, the log includes its message. The promise does not reject. Check the log or scrape `/metrics` to confirm availability.
 
 For an existing Node HTTP server:
 

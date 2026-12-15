@@ -58,7 +58,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
 | `offers` | `true` | Set to `false` to disable optional offer messages |
-| `logger` | `console.info` | Where the single offer line is written |
+| `logger` | `console.info` | Receives metrics server startup errors and the optional offer line |
 
 </details>
 
