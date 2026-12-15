@@ -82,6 +82,16 @@ For graceful shutdown use the [owned HTTP server](#metrics) below in place of `s
 
 ## Plain fetch
 
+For a running Node.js service, wrap fetch and start a local metrics listener. Use `rpcFetch` for JSON-RPC requests.
+
+```js
+import { xray, serveMetrics } from "@solidrpc/rpc-xray";
+const rpcFetch = xray(fetch, { chain: "ethereum" });
+await serveMetrics({ host: "127.0.0.1" });
+```
+
+Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
+
 Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
 
 ```ts

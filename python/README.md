@@ -26,6 +26,18 @@ pip install solidrpc-rpc-xray
 
 ## Integrate
 
+For a Flask app named `app`, import `httpx` and run `from rpc_xray import Xray, Transport, CONTENT_TYPE`. Use `client` for RPC calls and close it before closing `telemetry` at shutdown.
+
+```python
+telemetry = Xray()
+client = httpx.Client(transport=Transport(telemetry, chain="ethereum"))
+@app.get("/metrics")
+def metrics():
+    return telemetry.metrics(), 200, {"Content-Type": CONTENT_TYPE}
+```
+
+For an HTTPX client without Flask, start with the following setup.
+
 ```python
 import httpx
 from rpc_xray import Xray, Transport

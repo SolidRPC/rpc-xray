@@ -97,6 +97,15 @@ fn metrics_router(telemetry: Xray) -> Router {
 }
 ```
 
+With the helper above, merge the route into an Axum router at startup. Reuse the same registry for each built reqwest request. The last two lines run in your async call path.
+
+```rust
+let telemetry = solidrpc_rpc_xray::Xray::default();
+let app = app.merge(metrics_router(telemetry.clone()));
+let response = telemetry.execute(&client, request, "ethereum").await?;
+let body = response.bytes().await?;
+```
+
 ## Alloy
 
 Cargo accepts compatible versions from 2.5 up to, but excluding, 3.0 for `version = "2.5"`. Check `cargo tree -p alloy` for the version in your build.
@@ -143,7 +152,7 @@ Duration runs through completion, read failure or drop. Consume or drop the resp
 
 Supply a chain label explicitly. `Options` accepts `probe_interval_seconds`, `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 
-Background probes use a separate reqwest client and reject all redirects. Set the endpoint to its final URL. Request-level authentication headers are copied from the latest call. If your application relies on custom DNS, proxy settings, TLS roots, client certificates or client-level default headers, configure the probe client with the same settings before observing traffic, or use passive measurement. For example, if `http_settings()` returns your application's configured `reqwest::ClientBuilder`, construct the registry with `Xray::with_probe_client_builder(Options::default(), http_settings())?`. The SDK applies the no-redirect policy to that builder.
+**Upgrading Rust from 0.3.x?** Background probes use a separate reqwest client and reject all redirects. Set the endpoint to its final URL. Request-level authentication headers are copied from the latest call. If your application relies on custom DNS, proxy settings, TLS roots, client certificates or client-level default headers, configure the probe client with the same settings before observing traffic, or use passive measurement. For example, if `http_settings()` returns your application's configured `reqwest::ClientBuilder`, construct the registry with `Xray::with_probe_client_builder(Options::default(), http_settings())?`. The SDK applies the no-redirect policy to that builder.
 
 For each endpoint URL and network, the first HTTP 401, 403 or 3xx probe response triggers one diagnostic through `Options::logger` or stderr. The message identifies the provider by host and optional port and omits the URL path and query. If the default probe client fails to initialize, the registry reports the cause once and suggests `Xray::with_probe_client_builder`. An explicit builder returns initialization errors directly. Subsequent probe failures continue to increment `rpc_xray_probe_requests_total{result="error"}`.
 

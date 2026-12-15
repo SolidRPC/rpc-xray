@@ -12,6 +12,7 @@ Update both dashboards, the Prometheus rules and the Alertmanager configuration 
 - Link every opening and clearance to the corresponding threshold chart. Pin clearance charts and HTTP error codes to the 15 minutes ending at clearance. Keep the recent successful calls link live.
 - Document serving rpc-xray alongside existing Prometheus metrics on a second path or in the same response for all four SDKs.
 - Share Prometheus HELP descriptions across all four SDKs and expand guidance on retries, probes, response bodies, serving metrics and shutdown. Metric names and labels are unchanged.
+- Show a client wrapper and metrics endpoint for each SDK at the start of the README. Move the Rust 0.3.x upgrade guidance to the Rust guide and the 0.4.0 entry.
 
 ## 0.4.3
 
@@ -49,7 +50,7 @@ Update the dashboards and Alertmanager configuration together to pick up these f
 
 [Examples with published 0.4.0 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/2b17178ba71fd8195fb5f58a859df9a8f03e9788/examples)
 
-**Breaking change for Rust probes.** Reqwest and Alloy probes use a separate redirect-disabled client. If the application uses `ClientBuilder::default_headers` for authentication, custom DNS, proxy settings, TLS roots or client certificates, pass the same settings to `Xray::with_probe_client_builder`. Set `probe_interval_seconds: 0` for passive monitoring. Each endpoint and network logs its first HTTP 401, 403 or 3xx probe response with the provider host. A default client initialization failure reports its cause once per registry. [Rust setup](rust/README.md#metrics-and-optional-probes)
+**Breaking change for Rust probes when upgrading from 0.3.x.** Reqwest and Alloy probes use a separate redirect-disabled client. If the application uses `ClientBuilder::default_headers` for authentication, custom DNS, proxy settings, TLS roots or client certificates, pass the same settings to `Xray::with_probe_client_builder`. Set `probe_interval_seconds: 0` for passive monitoring. Each endpoint and network logs its first HTTP 401, 403 or 3xx probe response with the provider host. A default client initialization failure reports its cause once per registry. [Rust setup](rust/README.md#metrics-and-optional-probes)
 
 - JavaScript snapshots probe credentials at dispatch. JavaScript discovery and head probes reject redirects.
 - Python clients sharing a registry, endpoint and network keep one polling schedule as requests alternate between clients.
