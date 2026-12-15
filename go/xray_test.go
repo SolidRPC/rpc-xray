@@ -549,3 +549,24 @@ func TestRawResultHeadAndDuplicateKeys(t *testing.T) {
 		}
 	}
 }
+
+func FuzzClassify(f *testing.F) {
+	f.Add(requestBody, successBody)
+	f.Add(`{"id":1,"method":"eth_getBlockByNumber","params":["latest",true]}`, `{"jsonrpc":"2.0","id":1,"result":{"number":"0x10","transactions":[{"data":"},[\"]"}]}}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"id":2,"result":"0x10"}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"res\u0075lt":null}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"result":[`)
+	f.Add("["+requestBody+"]", "["+successBody+"]")
+	f.Fuzz(func(t *testing.T, requestText, replyText string) {
+		req := parseRequest([]byte(requestText))
+		if req == nil {
+			return
+		}
+		reply := []byte(replyText)
+		entries := classify(req, 200, reply, "")
+		if len(entries) != len(req.calls) {
+			t.Fatalf("got %d outcomes for %d calls", len(entries), len(req.calls))
+		}
+		headFrom(req, reply)
+	})
+}
