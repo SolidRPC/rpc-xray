@@ -1,4 +1,4 @@
-import { Xray, type FetchLike, type WrapOptions, type XrayOptions } from "./xray.js";
+import { Xray, logLine, type FetchLike, type WrapOptions, type XrayOptions } from "./xray.js";
 
 export { Xray, VERSION } from "./xray.js";
 export type { FetchLike, WrapOptions, XrayOptions } from "./xray.js";
@@ -37,14 +37,22 @@ export function metricsHandler(): (request: unknown, response: NodeResponse) => 
 }
 
 export async function serveMetrics(options?: { port?: number; host?: string }): Promise<void> {
+  const { port = 9464, host = "0.0.0.0" } = options ?? {};
   try {
     const http = await import("node:http");
     const server = http.createServer(metricsHandler());
-    server.on("error", () => undefined);
-    server.listen(options?.port ?? 9464, options?.host ?? "0.0.0.0");
-    server.unref();
-  } catch {
-    return;
+    await new Promise<void>((resolve, reject) => {
+      server.on("error", reject);
+      server.listen(port, host, resolve);
+      server.unref();
+    });
+  } catch (error) {
+    try {
+      const code = (error as NodeJS.ErrnoException)?.code ?? "UNKNOWN";
+      await shared[logLine](`rpc-xray: metrics server failed on ${host}:${port}: ${code}`);
+    } catch {
+      return;
+    }
   }
 }
 
