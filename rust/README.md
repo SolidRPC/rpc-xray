@@ -51,6 +51,18 @@ Create `let telemetry = Xray::default();` once at application startup. Pass `&te
 
 `execute` uses your existing client and request unchanged. It returns an explicit `solidrpc_rpc_xray::Response` wrapper, with `status()`, `headers()`, and `url()` available through dereferencing. Consume it through `bytes()`, `json()`, `chunk()`, or `bytes_stream()`. Transport and body errors remain the original reqwest errors. `json()` returns a boxed transport or serde error. The wrapper does not provide every consuming method on reqwest's Response.
 
+When streaming, read until `chunk()` returns `None` if you need a confirmed outcome and measured size. A parser can finish before the body ends. Dropping the response at that point can leave the call `unverified`. This example counts consumed bytes without storing the body.
+
+```rust,no_run
+async fn consume(mut response: solidrpc_rpc_xray::Response) -> Result<usize, reqwest::Error> {
+    let mut size = 0;
+    while let Some(bytes) = response.chunk().await? {
+        size += bytes.len();
+    }
+    Ok(size)
+}
+```
+
 Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper does not read ahead, retry application calls or change timeouts. Cancellation before headers counts as `timeout`. Dropping an unread response can leave a call `unverified`. This SDK does not install a panic hook or catch application panics.
 
 **Background calls.** By default, every 15 seconds the registry sends `eth_blockNumber` to each endpoint and network where the app has not read a valid head during that interval. These calls use a [separate probe client](#metrics-and-optional-probes). If your app configures authentication on the client, configure that client too. For zero extra RPC calls, create one passive registry instead of `Xray::default()` and share its clones.
@@ -100,17 +112,15 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 use alloy::{providers::ProviderBuilder, rpc::client::ClientBuilder};
 use solidrpc_rpc_xray::{Xray, XrayHttp};
 
-fn integrate(existing_http: reqwest::Client, url: reqwest::Url) {
-    let telemetry = Xray::default();
+fn integrate(existing_http: reqwest::Client, url: reqwest::Url, telemetry: &Xray) -> impl alloy::providers::Provider {
     let transport = XrayHttp::new(existing_http, url, telemetry.clone(), "ethereum");
     let is_local = transport.guess_local();
     let client = ClientBuilder::default().transport(transport, is_local);
-    let provider = ProviderBuilder::new().connect_client(client);
-    let _ = (provider, telemetry);
+    ProviderBuilder::new().connect_client(client)
 }
 ```
 
-Expose the same `telemetry.metrics()` at `/metrics`. The [complete Alloy example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/alloy/README.md) includes the provider, HTTP server, shutdown handling, and matching Prometheus configuration. Its build and mock integration test run in CI.
+Create `let telemetry = Xray::default();` once. Pass `&telemetry` to `integrate` for both Ethereum URLs so lag compares the two providers. Expose the same `telemetry.metrics()` at `/metrics` and close the registry once after both providers finish. The [complete Alloy example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/alloy/README.md) includes the provider, HTTP server, shutdown handling, and matching Prometheus configuration. Its build and mock integration test run in CI.
 
 `XrayHttp` observes HTTP status before Alloy decodes JSON-RPC errors. HTTP 500 is `http_error` and HTTP 429 is `rate_limited`, even when the body is a valid JSON-RPC error or success packet. The packets and errors returned to Alloy callers match its HTTP transport, including error bodies and `Retry-After`. Inspection is bounded by `max_body_bytes`. Like Alloy's HTTP transport, it reads the full response body for decoding, with no additional reads for telemetry. Application calls keep your client settings. Head probes use the separate client described below.
 

@@ -74,7 +74,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 
 ![Head age, lag and latency against their alert thresholds](assets/incident-thresholds.png)
 
-These Slack previews show local Alertmanager messages for an HTTP 503 incident and a separate missing metrics test. In the clearance message, the title opens incident history. The second link shows successful calls in the last five minutes. Stale, lagging and slow alerts also link to the last 15 minutes of [head age, head lag or p95 latency](docs/guide.md#checking-recovery).
+These Slack previews show local Alertmanager messages for an HTTP 503 incident and a separate missing metrics test. Open the incident title for history or follow the first link in the message to check the last 15 minutes against the alert threshold. A clearance includes its UTC time and a link to [check recent successful calls](docs/guide.md#checking-recovery).
 
 ![HTTP failure alert](assets/slack-incident.png)
 

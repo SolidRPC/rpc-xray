@@ -3,7 +3,7 @@
     "rpc-xray"
   ],
   "schemaVersion": 39,
-  "version": 13,
+  "version": 14,
   "editable": true,
   "graphTooltip": 1,
   "time": {
@@ -96,7 +96,7 @@
     {
       "type": "stat",
       "title": "Errors/s",
-      "description": "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
+      "description": "Average failed RPC calls per second over the selected time range. Retries visible to the adapter count separately, even when the operation eventually succeeds. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
       "targets": [
         {
           "datasource": {
@@ -569,7 +569,7 @@
     {
       "type": "stat",
       "title": "Unverified",
-      "description": "Calls with a known outcome divided by all calls. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1.",
+      "description": "Calls with a known outcome divided by observed calls. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1.",
       "targets": [
         {
           "datasource": {
@@ -1100,13 +1100,40 @@
           },
           "min": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Zero baseline"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": true
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
         },
         "tooltip": {
           "mode": "multi",
@@ -1914,14 +1941,14 @@
     {
       "type": "stat",
       "title": "Status",
-      "description": "Firing takes precedence over pending. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
+      "description": "Firing takes precedence over pending. Rule gap means the last incident evaluation is at least 30 seconds old. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(2 + 0 * count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90)))) or (1 + 0 * count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90)))) or (4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90))) or (3 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}))",
+          "expr": "(2 + 0 * count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30)))) or (1 + 0 * count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30)))) or (5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) >= 30))) or (4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"})))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30))) or (3 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "Status",
           "refId": "A",
           "instant": true,
@@ -1957,6 +1984,10 @@
                 },
                 "4": {
                   "text": "Missing heads",
+                  "color": "orange"
+                },
+                "5": {
+                  "text": "Rule gap",
                   "color": "orange"
                 }
               }
@@ -2004,7 +2035,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90)))",
+          "expr": "count((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)))",
           "legendFormat": "Firing",
           "refId": "A",
           "instant": true,
@@ -2117,7 +2148,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90)))",
+          "expr": "count((ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"pending\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) or (0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)))",
           "legendFormat": "Pending",
           "refId": "A",
           "instant": true,
@@ -2527,14 +2558,14 @@
     {
       "type": "state-timeline",
       "title": "Incident history",
-      "description": "Each row shows when a rule fired on any selected provider. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+      "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(label_replace(max by (alertname) ((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90))), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or label_replace(max by (alertname) (((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds} and (${__to:date:seconds} - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds}) < 90)) unless (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 90))) and on () (vector(time()) > ${__to:date:seconds} - scalar(clamp_min(vector($__interval_ms / 1000), 15)))), \"incident\", \"Firing at range end \u00b7 $1\", \"alertname\", \"(?:RpcXray)?(.+)\")) or on () label_replace(4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))), \"incident\", \"Missing heads\", \"__name__\", \".*\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () (time() - timestamp(rpc_xray:incident_any) < 90)), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
+          "expr": "(label_replace(max by (alertname) ((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))), \"incident\", \"$1\", \"alertname\", \"(?:RpcXray)?(.+)\") or label_replace(max by (alertname) (((ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds} and (${__to:date:seconds} - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} @ ${__to:date:seconds}) < 30)) unless (ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"} and (time() - timestamp(ALERTS{alertstate=\"firing\", rpc_xray=\"incident\", chain=~\"$network\", provider=~\"$provider\"}) < 30))) and on () (vector(time()) > ${__to:date:seconds} - scalar(clamp_min(vector($__interval_ms / 1000), 15)))), \"incident\", \"Firing at range end \u00b7 $1\", \"alertname\", \"(?:RpcXray)?(.+)\")) or on () label_replace(5 + 0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) >= 30)), \"incident\", \"Rule gap\", \"__name__\", \".*\") or on () label_replace(4 + 0 * ((count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)) and on() count((rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{chain=~\"$network\", provider=~\"$provider\"}))), \"incident\", \"Missing heads\", \"__name__\", \".*\") or on () label_replace(0 * (count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}) and on () ((time() - timestamp(rpc_xray:incident_any)) < 30)), \"incident\", \"Quiet\", \"__name__\", \".*\") or on () label_replace(2 + 0 * count(rpc_xray_requests_total{chain=~\"$network\", provider=~\"$provider\"}), \"incident\", \"Awaiting rules\", \"__name__\", \".*\") or on () label_replace(vector(3), \"incident\", \"No samples\", \"__name__\", \".*\")",
           "legendFormat": "{{incident}}",
           "refId": "A",
           "instant": false,
@@ -2558,6 +2589,10 @@
                 },
                 "4": {
                   "text": "Missing heads",
+                  "color": "orange"
+                },
+                "5": {
+                  "text": "Rule gap",
                   "color": "orange"
                 },
                 "1": {
@@ -2593,8 +2628,175 @@
       "gridPos": {
         "x": 0,
         "y": 46,
-        "w": 24,
+        "w": 20,
         "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Missed checks",
+      "description": "Missing 30-second incident checks from the first observed evaluation through the selected end time. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(clamp_min(floor((time() - first_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range])) / 30) + 1 - (count_over_time(rpc_xray:incident_evaluation_timestamp_seconds[$__range]) >= 2), 0))",
+          "legendFormat": "Missed checks",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Need samples",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            }
+          ],
+          "decimals": 0,
+          "noValue": "Need samples",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 120,
+      "gridPos": {
+        "x": 20,
+        "y": 46,
+        "w": 4,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "History end",
+      "description": "Right edge of the selected history in dashboard time. A cleared Slack notification links to history ending at clearance.",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector(time() * 1000)",
+          "legendFormat": "History end",
+          "refId": "A",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "time:HH:mm:ss",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "Unmeasured",
+                  "color": "text"
+                }
+              }
+            }
+          ],
+          "noValue": "Unmeasured"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "id": 121,
+      "gridPos": {
+        "x": 20,
+        "y": 49,
+        "w": 4,
+        "h": 3
       },
       "datasource": {
         "type": "prometheus",

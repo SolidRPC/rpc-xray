@@ -1,7 +1,9 @@
-import { BUCKETS } from "./contract.js";
+import { BUCKETS, METRIC_HELP } from "./contract.js";
 export { BUCKETS } from "./contract.js";
 
 const MAX_SERIES = 5000;
+
+export type MetricName = keyof typeof METRIC_HELP;
 
 type Labels = Record<string, string>;
 
@@ -28,21 +30,20 @@ function keyOf(labels: Labels): string {
 }
 
 export interface GaugeSample {
-  name: string;
-  help: string;
+  name: MetricName;
   labels: Labels;
   value: number;
 }
 
 export class Registry {
-  private counters = new Map<string, { help: string; series: Map<string, [Labels, number]> }>();
-  private histograms = new Map<string, { help: string; series: Map<string, Histogram> }>();
+  private counters = new Map<MetricName, { series: Map<string, [Labels, number]> }>();
+  private histograms = new Map<MetricName, { series: Map<string, Histogram> }>();
   private seriesCount = 0;
 
-  inc(name: string, help: string, labels: Labels, value = 1): void {
+  inc(name: MetricName, labels: Labels, value = 1): void {
     let family = this.counters.get(name);
     if (!family) {
-      family = { help, series: new Map() };
+      family = { series: new Map() };
       this.counters.set(name, family);
     }
     const key = keyOf(labels);
@@ -56,10 +57,10 @@ export class Registry {
     family.series.set(key, [labels, value]);
   }
 
-  observe(name: string, help: string, labels: Labels, value: number): void {
+  observe(name: MetricName, labels: Labels, value: number): void {
     let family = this.histograms.get(name);
     if (!family) {
-      family = { help, series: new Map() };
+      family = { series: new Map() };
       this.histograms.set(name, family);
     }
     const key = keyOf(labels);
@@ -80,13 +81,13 @@ export class Registry {
   render(gauges: GaugeSample[]): string {
     const lines: string[] = [];
     for (const [name, family] of this.counters) {
-      lines.push(`# HELP ${name} ${family.help}`, `# TYPE ${name} counter`);
+      lines.push(`# HELP ${name} ${METRIC_HELP[name]}`, `# TYPE ${name} counter`);
       for (const [labels, value] of family.series.values()) {
         lines.push(`${name}${renderLabels(labels)} ${value}`);
       }
     }
     for (const [name, family] of this.histograms) {
-      lines.push(`# HELP ${name} ${family.help}`, `# TYPE ${name} histogram`);
+      lines.push(`# HELP ${name} ${METRIC_HELP[name]}`, `# TYPE ${name} histogram`);
       for (const histogram of family.series.values()) {
         BUCKETS.forEach((bucket, index) => {
           lines.push(
@@ -104,7 +105,7 @@ export class Registry {
     for (const gauge of gauges) {
       if (!seen.has(gauge.name)) {
         seen.add(gauge.name);
-        lines.push(`# HELP ${gauge.name} ${gauge.help}`, `# TYPE ${gauge.name} gauge`);
+        lines.push(`# HELP ${gauge.name} ${METRIC_HELP[gauge.name]}`, `# TYPE ${gauge.name} gauge`);
       }
       lines.push(`${gauge.name}${renderLabels(gauge.labels)} ${gauge.value}`);
     }

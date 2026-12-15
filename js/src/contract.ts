@@ -169,3 +169,21 @@ export const PROBE_DROPPED_HEADER_PREFIXES = [
   "x-b3-",
   "x-datadog-"
 ];
+
+export const METRIC_HELP = {
+  "rpc_xray_requests_total": "Application RPC calls by outcome. Each batch member counts separately.",
+  "rpc_xray_http_responses_total": "HTTP responses by status code. Each batch counts once.",
+  "rpc_xray_response_bytes_total": "Decoded bytes in complete, measured HTTP response bodies.",
+  "rpc_xray_sized_responses_total": "HTTP responses with a measured body size.",
+  "rpc_xray_request_duration_seconds": "Duration of application HTTP exchanges in seconds.",
+  "rpc_xray_slow_seconds_total": "Seconds spent waiting beyond one second per application request.",
+  "rpc_xray_probe_requests_total": "Scheduled head probes by result, separate from application calls.",
+  "rpc_xray_head_block": "Latest block number observed on the endpoint.",
+  "rpc_xray_head_last_advance_timestamp_seconds": "Unix time in seconds of the first observed head or its last advance.",
+  "rpc_xray_head_age_seconds": "Seconds since the first observed head or its last advance. Repeated heights do not reset this timer.",
+  "rpc_xray_head_lag_blocks": "Blocks behind the highest recent head on this network in the same registry.",
+  "rpc_xray_value_per_request_usd": "Configured value of one request in USD.",
+  "rpc_xray_revenue_per_hour_usd": "Configured revenue per hour in USD.",
+  "rpc_xray_offers_enabled": "1 when offer messages are enabled.",
+  "rpc_xray_info": "SDK version, language and reply classification support."
+};

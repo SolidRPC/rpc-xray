@@ -10,6 +10,7 @@ import (
 )
 
 type sdkContract struct {
+	MetricHelp                 map[string]string
 	Methods                    []string
 	Chains                     map[string]string
 	Buckets                    []float64

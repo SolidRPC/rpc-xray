@@ -58,6 +58,8 @@ const client = createPublicClient({
 await serveMetrics();
 ```
 
+For several networks with one [custom registry](#share-a-custom-registry), pass `http(url, { fetchFn: telemetry.wrap(fetch, { chain: "ethereum" }) })` to viem. Reuse `telemetry` for the other transports and the metrics route.
+
 ## ethers v6
 
 ```ts
@@ -72,6 +74,10 @@ await serveMetrics();
 
 `xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. rpc-xray records the redirect status and leaves the final RPC outcome uncounted.
 
+The `chain` label does not control ethers network discovery. ethers can call `eth_chainId` and batch multiple calls in a single exchange. For an endpoint with a fixed, known network, ethers supports `new JsonRpcProvider(request, 1, { staticNetwork: true, batchMaxCount: 1 })` to test Ethereum mainnet without discovery or batching. Keep normal network checks for endpoints that can change networks.
+
+For graceful shutdown use the [owned HTTP server](#metrics) below in place of `serveMetrics()`. Stop polling, finish outstanding calls, then run `provider.destroy()`, `configure({ probeIntervalSeconds: 0 })` and `server.close()`. Import `configure` from this package. This stops scheduled probes for **all** clients using the default registry.
+
 ## Plain fetch
 
 Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
@@ -83,7 +89,14 @@ const rpcFetch = xray(fetch, { chain: "ethereum" });
 const response = await rpcFetch(url, { method: "POST", body: JSON.stringify(call) });
 ```
 
-Requests that are not JSON-RPC pass through and are not recorded.
+Requests that are not JSON-RPC pass through and are not recorded. See [the metrics handler](#metrics) or [a shared custom registry](#share-a-custom-registry).
+
+For a first successful balance call with a supplied chain, the initial probe can complete before the first scrape. Check the two counters separately.
+
+```text
+rpc_xray_requests_total{chain="ethereum",provider="rpc.example",method="eth_getBalance",outcome="ok"} 1
+rpc_xray_probe_requests_total{chain="ethereum",provider="rpc.example",result="ok"} 1
+```
 
 ## Metrics
 
@@ -98,7 +111,7 @@ import { createServer } from "node:http";
 import { metricsHandler } from "@solidrpc/rpc-xray";
 
 const handleMetrics = metricsHandler();
-createServer((request, response) => {
+const server = createServer((request, response) => {
   if (request.method === "GET" && request.url === "/metrics") {
     handleMetrics(request, response);
     return;

@@ -298,7 +298,7 @@ selected_sources = f"present_over_time({TRAFFIC}[$__range])"
 capable = 'present_over_time(rpc_xray_info{classification="verified"}[$__range])'
 legacy = 'present_over_time(rpc_xray_info{classification!="verified"}[$__range])'
 missing_coverage = f"({selected_sources} unless on(job,instance) ({capable} unless on(job,instance) {legacy}))"
-coverage_help = "Calls with a known outcome divided by all calls. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
+coverage_help = "Calls with a known outcome divided by observed calls. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
 response_bytes = f"rpc_xray_response_bytes_total{{{SEL}}}"
 http_responses = f"rpc_xray_http_responses_total{{{SEL}}}"
 rate_window = "$__rate_interval"
@@ -314,10 +314,12 @@ def p95(labels="", window="$__range"):
 
 latency_range = p95()
 live_alerts = 'ALERTS{alertstate="firing", rpc_xray="incident", ' + SEL + "}"
-live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 90))"
+live_alerts = f"({live_alerts} and (time() - timestamp({live_alerts}) < 30))"
 pending = live_alerts.replace('"firing"', '"pending"')
 signal = f"count({TRAFFIC})"
-monitored = f"({signal} and on () (time() - timestamp(rpc_xray:incident_any) < 90))"
+rule_age = "(time() - timestamp(rpc_xray:incident_any))"
+monitored = f"({signal} and on () ({rule_age} < 30))"
+rule_gap = f"({signal} and on () ({rule_age} >= 30))"
 
 
 def kpi(
@@ -600,7 +602,7 @@ kpi(
     1,
     5,
     None,
-    "Estimated RPC calls including failures. Uses a baseline less than one minute before the range or the first reading inside it. Without a baseline, one reading is unmeasured. An earlier successful scrape can establish zero for a new counter. A batch of five counts as five calls. Background probes are excluded.",
+    "Estimated RPC calls including failures. Client retries can add attempts or hide intermediate failures. Cache hits may skip the adapter. Uses a baseline less than one minute before the range or the first reading inside it. Without a baseline, one reading is unmeasured. An earlier successful scrape can establish zero for a new counter. A batch of five counts as five calls. Background probes are excluded.",
     0,
     height=3,
 )
@@ -1058,7 +1060,9 @@ def distribution(
     )
 
 
-def status_bars(panel_id, title, description, expr, legend, x, y, h):
+def status_bars(panel_id, title, description, expr, labels, x, y, h):
+    legend = " · ".join("{{" + label + "}}" for label in labels)
+    display_name = " · ".join("${__field.labels." + label + "}" for label in labels)
     add(
         panel_id,
         {
@@ -1068,6 +1072,7 @@ def status_bars(panel_id, title, description, expr, legend, x, y, h):
             "targets": [target(f"sort_desc(({expr}) > 0)", legend, "A", True)],
             "fieldConfig": {
                 "defaults": {
+                    "displayName": display_name,
                     "min": 0,
                     "decimals": 0,
                     "unit": "locale",
@@ -1100,7 +1105,7 @@ status_bars(
     "Status Code Distribution per Network",
     "HTTP exchanges grouped by network and exact response code for the selected range. A batch produces one response.",
     grouped(http_responses, "chain,status_code", "increase", "$__range"),
-    "{{chain}} · {{status_code}}",
+    ("chain", "status_code"),
     0,
     9,
     10,
@@ -1176,7 +1181,7 @@ head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
+    "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
     head_keys,
     [
         (
@@ -1210,15 +1215,33 @@ table(
     9,
     "Head age",
 )
-head_format = panels[-1]["fieldConfig"]["overrides"][0]["properties"]
+head_columns = {
+    override["matcher"]["options"]: override["properties"]
+    for override in panels[-1]["fieldConfig"]["overrides"]
+}
+head_format = head_columns["Head data"]
 head_format.append({"id": "custom.cellOptions", "value": {"type": "color-text"}})
 head_format.append({
     "id": "mappings",
     "value": [{"type": "value", "options": {
         "0": {"text": "Missing", "color": AMBER},
-        "1": {"text": "Measured", "color": GREEN},
+        "1": {"text": "Measured", "color": NEUTRAL},
     }}],
 })
+
+
+head_columns["Head age"].extend(
+    threshold_override("Head age", [(NEUTRAL, None), (RED, 180.000001)])["properties"]
+)
+head_columns["Head age"].append({"id": "custom.cellOptions", "value": {"type": "color-text"}})
+head_columns["Probes/s"].extend([
+    {"id": "noValue", "value": "No samples"},
+    {"id": "mappings", "value": [
+        {"type": "special", "options": {
+            "match": kind, "result": {"text": "No samples", "color": NEUTRAL}
+        }} for kind in ("null", "nan")
+    ]},
+])
 
 
 distribution(
@@ -1241,7 +1264,7 @@ status_bars(
     "HTTP errors by provider",
     "HTTP error responses grouped by provider and status class (4xx or 5xx) in the selected range. JSON-RPC errors returned with HTTP 200 appear in Error analytics.",
     f'sum by (provider,status_class) (label_replace({errors_by_code} > 0, "status_class", "${{1}}xx", "status_code", "([45])[0-9][0-9]"))',
-    "{{provider}} · {{status_class}}",
+    ("provider", "status_class"),
     12,
     29,
     15,
@@ -1343,7 +1366,7 @@ kpi(
     32,
     6,
     NEUTRAL,
-    "Average failed RPC calls per second over the selected time range. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
+    "Average failed RPC calls per second over the selected time range. Retries visible to the adapter count separately, even when the operation eventually succeeds. Includes provider failures and request or contract errors. For example, 30 failed calls in 5 minutes average 0.1 errors per second.",
     3,
     "No samples",
 )
@@ -1528,6 +1551,12 @@ plot(
 
 failure_plot = panels[-1]
 failure_plot["maxDataPoints"] = 600
+failure_plot["options"]["legend"].update(calcs=["lastNotNull"])
+failure_plot["fieldConfig"]["overrides"].append(
+    override("Zero baseline", NEUTRAL, [
+        {"id": "custom.hideFrom", "value": {"legend": True, "tooltip": False, "viz": False}}
+    ])
+)
 last_point = f'max(timestamp({failure_plot["targets"][0]["expr"]})) * 1000'
 add(
     92,
@@ -1658,7 +1687,7 @@ ranking(
 
 row(27, "Incidents", 56)
 
-incident_status = f"(2 + 0 * count({live_alerts})) or (1 + 0 * count({pending})) or (4 + 0 * {partial}) or (0 * {monitored}) or (3 + 0 * {signal})"
+incident_status = f"(2 + 0 * count({live_alerts})) or (1 + 0 * count({pending})) or (5 + 0 * {rule_gap}) or (4 + 0 * {partial}) or (0 * {monitored}) or (3 + 0 * {signal})"
 kpi(
     42,
     "Status",
@@ -1668,7 +1697,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Firing takes precedence over pending. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
+    "Firing takes precedence over pending. Rule gap means the last incident evaluation is at least 30 seconds old. Check Prometheus before assuming recovery. Missing heads means some reporting apps lack recent block data. Enable probes or read the latest head. Quiet means no open incidents among measured signals. Lag also needs two providers on the same network.",
     0,
     "No samples",
 )
@@ -1680,6 +1709,7 @@ status_tile(
         2: ("Firing", RED),
         3: ("Awaiting rules", NEUTRAL),
         4: ("Missing heads", AMBER),
+        5: ("Rule gap", AMBER),
     },
 )
 
@@ -1771,6 +1801,38 @@ kpi(
 )
 
 
+evaluation_samples = "rpc_xray:incident_evaluation_timestamp_seconds[$__range]"
+evaluation_count = f"count_over_time({evaluation_samples})"
+evaluation_span = f"time() - first_over_time({evaluation_samples})"
+kpi(
+    120,
+    "Missed checks",
+    f"max(clamp_min(floor(({evaluation_span}) / 30) + 1 - ({evaluation_count} >= 2), 0))",
+    "short",
+    20,
+    60,
+    4,
+    NEUTRAL,
+    "Missing 30-second incident checks from the first observed evaluation through the selected end time. Counts a missed check once across all providers, even if several alerts were firing. Requires two samples. Current gaps appear in Status.",
+    0,
+    "Need samples",
+)
+ratio_colors(panels[-1], [(None, NEUTRAL), (1, AMBER)])
+
+
+kpi(
+    121,
+    "History end",
+    "vector(time() * 1000)",
+    "time:HH:mm:ss",
+    20,
+    63,
+    4,
+    NEUTRAL,
+    "Right edge of the selected history in dashboard time. A cleared Slack notification links to history ending at clearance.",
+)
+
+
 def history_state(expr, label):
     return f'label_replace({expr}, "incident", "{label}", "__name__", ".*")'
 
@@ -1780,13 +1842,14 @@ range_end = "${__to:date:seconds}"
 end_alerts = f'ALERTS{{alertstate="firing", rpc_xray="incident", {SEL}}} @ {range_end}'
 last_interval = "scalar(clamp_min(vector($__interval_ms / 1000), 15))"
 new_at_end = (
-    f'(({end_alerts} and ({range_end} - timestamp({end_alerts}) < 90)) unless {live_alerts}) '
+    f'(({end_alerts} and ({range_end} - timestamp({end_alerts}) < 30)) unless {live_alerts}) '
     f'and on () (vector(time()) > {range_end} - {last_interval})'
 )
 end_marker = f'label_replace(max by (alertname) ({new_at_end}), "incident", "Firing at range end · $1", "alertname", "(?:RpcXray)?(.+)")'
 timeline = " or on () ".join(
     [
         f"({history_firing} or {end_marker})",
+        history_state(f"5 + 0 * {rule_gap}", "Rule gap"),
         history_state(f"4 + 0 * {partial}", "Missing heads"),
         history_state(f"0 * {monitored}", "Quiet"),
         history_state(f"2 + 0 * {signal}", "Awaiting rules"),
@@ -1799,7 +1862,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
+        "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means requests arrived before the first rule sample. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {
@@ -1810,6 +1873,7 @@ add(
                         "options": {
                             "0": {"text": "Quiet", "color": "dark-green"},
                             "4": {"text": "Missing heads", "color": AMBER},
+                            "5": {"text": "Rule gap", "color": AMBER},
                             "1": {"text": "Firing", "color": RED},
                             "2": {"text": "Awaiting rules", "color": AMBER},
                             "3": {"text": "No samples", "color": "panel-bg"},
@@ -1829,7 +1893,7 @@ add(
     },
     0,
     60,
-    24,
+    20,
     6,
 )
 
@@ -2096,7 +2160,7 @@ def query_variable(name, label, query):
 defaults = {
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 13,
+    "version": 14,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},

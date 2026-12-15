@@ -278,6 +278,9 @@ func TestPassiveHeadExpiresWhenAppStopsPolling(t *testing.T) {
 		t.Fatal(x.Metrics())
 	}
 	finish()
+	if !strings.Contains(x.Metrics(), "# HELP rpc_xray_head_age_seconds Seconds since the first observed head") {
+		t.Fatal("missing head age documentation")
+	}
 	if gaugeLine(x, "rpc_xray_head_age_seconds", "rpc.example") == "" || x.staleSeen {
 		t.Fatal(x.Metrics())
 	}

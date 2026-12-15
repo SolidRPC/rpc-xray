@@ -409,7 +409,7 @@ func (x *Xray) Metrics() string {
 	sort.Strings(names)
 	var out strings.Builder
 	for _, name := range names {
-		fmt.Fprintf(&out, "# HELP %s rpc-xray %s.\n# TYPE %s %s\n", name, name, name, types[name])
+		fmt.Fprintf(&out, "# HELP %s %s\n# TYPE %s %s\n", name, contract.MetricHelp[name], name, types[name])
 		sort.Strings(families[name])
 		for _, line := range families[name] {
 			out.WriteString(line + "\n")

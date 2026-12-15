@@ -91,6 +91,10 @@ for title, legend in [
     assert bars["options"]["namePlacement"] == "left"
     assert bars["options"]["valueMode"] == "text"
     assert bars["targets"][0]["legendFormat"] == legend
+    labels = re.findall(r"{{(\w+)}}", legend)
+    assert bars["fieldConfig"]["defaults"]["displayName"] == " · ".join(
+        "${__field.labels." + label + "}" for label in labels
+    )
     assert bars["targets"][0]["instant"] and bars["targets"][0]["expr"].startswith("sort_desc(")
 
 by_id = {panel["id"]: panel for panel in panels.values()}
@@ -973,7 +977,10 @@ tests.append(
         [
             check(
                 title,
-                [('{incident="No samples"}', 3)] if title == "Incident history" else [],
+                {
+                    "Incident history": [('{incident="No samples"}', 3)],
+                    "History end": scalar(600000),
+                }.get(title, []),
                 ref=i,
             )
             for title, panel in panels.items()
@@ -1314,4 +1321,45 @@ tests.append(
         [earlier_tick, last_tick, at_end],
     )
 )
+head_formats = {
+    override["matcher"]["options"]: {
+        prop["id"]: prop["value"] for prop in override["properties"]
+    }
+    for override in panels["Latest head and probes"]["fieldConfig"]["overrides"]
+}
+assert head_formats["Head data"]["mappings"][0]["options"]["1"]["color"] == "text"
+assert head_formats["Head age"]["thresholds"]["steps"][-1] == {"value": 180.000001, "color": "red"}
+assert head_formats["Probes/s"]["noValue"] == "No samples"
+assert panels["Provider failures over time"]["options"]["legend"]["calcs"] == ["lastNotNull"]
+for description, samples, expected in [
+    ("regular", "0+30x20", scalar(0)),
+    ("startup", "_x18 540 570 600", scalar(0)),
+    ("insufficient history", "_x20 600", []),
+    ("check missing at range end", "0+30x19 _", scalar(1)),
+    ("one skipped evaluation", "0+30x17 _ 570 600", scalar(1)),
+    ("multiple gaps", "0+30x12 _ _ 450 480 _ 540 570 600", scalar(3)),
+]:
+    tests.append(test(
+        f"incident checks in range: {description}",
+        [{"series": "rpc_xray:incident_evaluation_timestamp_seconds", "values": samples}],
+        [check("Missed checks", expected)],
+    ))
+tests.append(test("history end is independent of the last available sample", [], [
+    check("History end", scalar(600000)),
+]))
+for last_value in [0, 1]:
+    tests.append(test(
+        f"missed check after incident state {last_value} does not imply firing or recovery",
+        [
+            ok,
+            {"series": "rpc_xray:incident_any", "values": f"{last_value}x19 _"},
+            *([dict(pending_alert, values="1x19 _", series=pending_alert["series"].replace("pending", "firing"))] if last_value else []),
+        ],
+        [
+            check("Status", scalar(5)),
+            check("Firing", []),
+            check("Pending", []),
+            check("Incident history", [('{incident="Rule gap"}', 5)]),
+        ],
+    ))
 print(json.dumps({"tests": tests}))

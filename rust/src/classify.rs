@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Contract {
+    pub metric_help: BTreeMap<String, String>,
     pub methods: Vec<String>,
     pub chains: BTreeMap<String, String>,
     pub buckets: Vec<f64>,

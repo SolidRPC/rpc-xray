@@ -24,15 +24,18 @@ receivers:
         title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Alert cleared · {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
         title_link: 'http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel=13&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}{{ with index .Alerts 0 }}&from={{ (.StartsAt.Add -600000000000).UnixMilli }}&to={{ if eq $.Status "resolved" }}{{ .EndsAt.UnixMilli }}{{ else }}now{{ end }}{{ end }}'
         text: >-
-          {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Fired for
-          {{ with index .Alerts 0 }}{{ .EndsAt.Sub .StartsAt }}{{ end }}. Check recent successful calls and scrape health before assuming recovery. Missing traffic or metrics can also clear this alert.
-          <http://localhost:3000/d/rpc-xray/rpc-performance?var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}&from=now-5m&to=now|Check successful calls in the last 5 minutes>
+          {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Cleared at {{ with index .Alerts 0 }}{{ .EndsAt.UTC.Format "15:04:05 UTC" }}. Fired for {{ .EndsAt.Sub .StartsAt }}{{ end }}. History ends at clearance. Missing traffic or metrics can also clear this alert. Check scrape health and recent calls.{{ end }}
           {{- $panel := "" }}{{ $metric := "" }}
           {{- if eq .CommonLabels.alertname "RpcXrayStale" }}{{ $panel = "77" }}{{ $metric = "head age" }}
           {{- else if eq .CommonLabels.alertname "RpcXrayLagging" }}{{ $panel = "78" }}{{ $metric = "head lag" }}
           {{- else if eq .CommonLabels.alertname "RpcXraySlow" }}{{ $panel = "79" }}{{ $metric = "p95 latency" }}
+          {{- else if eq .CommonLabels.alertname "RpcXrayHttpErrors" }}{{ $panel = "38" }}{{ $metric = "request failure rate" }}
+          {{- else if eq .CommonLabels.alertname "RpcXrayRpcErrors" }}{{ $panel = "39" }}{{ $metric = "JSON-RPC error rate" }}
           {{- end }}
-          {{- if $panel }} · <http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel={{ $panel }}&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}&from=now-15m&to=now|Check {{ $metric }}>{{ end }}{{ end }}
+          {{- $scope := printf "var-network=%s&var-provider=%s" (.CommonLabels.chain | urlquery) (.CommonLabels.provider | urlquery) }}
+          {{- if $panel }} <http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel={{ $panel }}&{{ $scope }}&from=now-15m&to=now|Check {{ $metric }}>{{ end }}
+          {{- if eq .CommonLabels.alertname "RpcXrayHttpErrors" }} · <http://localhost:3000/d/rpc-xray-errors/errors-and-incidents?viewPanel=81&{{ $scope }}&from=now-15m&to=now|HTTP error codes>{{ end }}
+          {{- if eq .Status "resolved" }} · <http://localhost:3000/d/rpc-xray/rpc-performance?{{ $scope }}&from=now-5m&to=now|Check successful calls in the last 5 minutes>{{ end }}
         footer: rpc-xray
   - name: rpc-xray-monitoring
     slack_configs:

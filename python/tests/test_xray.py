@@ -385,6 +385,7 @@ def test_passive_head_expires_when_app_stops_polling(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 1600)
     assert gauge(xray, "rpc_xray_head_age_seconds") is None
     xray.start("https://rpc.example", "ethereum", REQUEST).finish(200, OK)
+    assert "# HELP rpc_xray_head_age_seconds Seconds since the first observed head" in xray.metrics()
     assert gauge(xray, "rpc_xray_head_age_seconds") < 5
     assert not xray._stale_seen
 

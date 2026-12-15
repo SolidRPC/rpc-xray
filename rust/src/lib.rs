@@ -386,7 +386,8 @@ impl Xray {
         let mut text = String::new();
         for (name, (kind, lines)) in families {
             text.push_str(&format!(
-                "# HELP {name} rpc-xray {name}.\n# TYPE {name} {kind}\n"
+                "# HELP {name} {}\n# TYPE {name} {kind}\n",
+                CONTRACT.metric_help[&name]
             ));
             for line in lines {
                 text.push_str(&line);
@@ -779,6 +780,9 @@ mod metric_tests {
             200,
             r#"{"jsonrpc":"2.0","id":1,"result":"0x10"}"#,
         );
+        assert!(xray
+            .metrics()
+            .contains("# HELP rpc_xray_head_age_seconds Seconds since the first observed head"));
         assert!(xray.metrics().contains("rpc_xray_head_age_seconds"));
         assert!(!xray.state.lock().unwrap().stale_seen);
     }

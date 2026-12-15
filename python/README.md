@@ -33,6 +33,10 @@ transport = Transport(telemetry, chain="ethereum", transport=httpx.HTTPTransport
 client = httpx.Client(transport=transport, timeout=4.5)
 ```
 
+Use the same registry for multiple networks. For example, inside the lifetime of the Ethereum client, open a second client with `with httpx.Client(transport=Transport(telemetry, chain="base"), timeout=4.5) as base:` and send Base calls through it. Close both clients before closing `telemetry`. A balance-only client can show missing heads until the first scheduled probe after 15 seconds and the next scrape.
+
+### Metrics handler
+
 For a standalone process, append this handler after creating the client. Run the file with `RPC_URL` set to your Ethereum endpoint. It serves [metrics](http://127.0.0.1:9464/metrics) on loopback by default. Set `PORT` if 9464 is busy and update your scrape target to match. For local Prometheus, scrape `127.0.0.1:9464`. If Prometheus runs in Docker, use the [network setup in the full example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md). Wait until the target is **UP** and `rpc_xray_info` returns 1 for this instance. Press Enter to send one call. Leave the process running through the next scrape. Press Enter again for another call or Ctrl+C to stop. In an existing web app, register the route on your server and reuse the same telemetry instance.
 
 ```python
@@ -130,9 +134,58 @@ Completion means the HTTP client finished delivering decoded bytes normally. rpc
 
 Raw `iter_raw()` / `aiter_raw()` reads retain their original wire bytes. Compressed raw reads, unread or partially consumed responses, and bodies exceeding the decoded cap can be `unverified`. Repeated reads and closes do not count a request again. These boundaries apply equally to sync and async clients.
 
+### Headless async service
+
+This standalone process polls Ethereum and serves the same registry at `http://127.0.0.1:9464/metrics`. Set `RPC_URL` first. Use Ctrl+C to stop. The metrics server runs in a separate thread, so scrapes do not depend on the polling loop.
+
+```python
+import asyncio
+import os
+from threading import Thread
+from wsgiref.simple_server import make_server
+
+import httpx
+from rpc_xray import AsyncTransport, CONTENT_TYPE, Xray
+
+async def main():
+    url = os.environ["RPC_URL"]
+    telemetry = Xray()
+
+    def metrics(environ, start_response):
+        if environ["PATH_INFO"] != "/metrics" or environ["REQUEST_METHOD"] != "GET":
+            start_response("404 Not Found", [])
+            return []
+        start_response("200 OK", [("Content-Type", CONTENT_TYPE)])
+        return [telemetry.metrics().encode()]
+
+    with make_server("127.0.0.1", int(os.getenv("PORT", "9464")), metrics) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            transport = AsyncTransport(telemetry, chain="ethereum")
+            async with httpx.AsyncClient(transport=transport, timeout=5) as client:
+                while True:
+                    try:
+                        await client.post(url, json={
+                            "jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []
+                        })
+                    except httpx.HTTPError as error:
+                        print(type(error).__name__)
+                    await asyncio.sleep(15)
+        finally:
+            await asyncio.to_thread(server.shutdown)
+            thread.join()
+            telemetry.close()
+
+try:
+    asyncio.run(main())
+except KeyboardInterrupt:
+    pass
+```
+
 ## requests without web3.py
 
-Install `pip install 'solidrpc-rpc-xray[requests]'`. Set `RPC_URL` and run this example. In a service, keep the session open across calls and serve the same registry at `/metrics`.
+Install `pip install 'solidrpc-rpc-xray[requests]'`. This includes the SDK's HTTPX dependency. Use the [metrics handler](#metrics-handler) with the same registry. Retries inside the requests adapter expose only the final response to rpc-xray. A successful retry can hide an intermediate HTTP 503. Set `RPC_URL` and run this example. In a service, keep the session open across calls and serve the same registry at `/metrics`.
 
 ```python
 import os
