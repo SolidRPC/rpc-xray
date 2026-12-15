@@ -36,6 +36,17 @@ Releases from this subdirectory require tags such as `go/v0.4.3`.
 
 ## Integrate
 
+Import `rpcxray "github.com/SolidRPC/rpc-xray/go"`. In the function that runs your service, wrap your dedicated `*http.Client` before first use and register the handler on your `*http.ServeMux`.
+
+```go
+telemetry := rpcxray.New(rpcxray.Options{})
+defer telemetry.Close()
+client.Transport = &rpcxray.Transport{Xray: telemetry, Chain: "ethereum", Base: client.Transport}
+mux.Handle("GET /metrics", telemetry.Handler())
+```
+
+For multiple networks, give each client its own chain label.
+
 Use a replayable POST body such as `http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))`. The transport skips requests without `GetBody`. Your `Base` middleware also processes scheduled probes. It can add headers after the probe filters run, so scope per-request headers to application calls.
 
 ```go

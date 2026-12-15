@@ -4,6 +4,46 @@
 
 Wrap your existing HTTP client and expose `/metrics`. rpc-xray records traffic, latency, HTTP status codes and JSON-RPC outcomes, including errors inside HTTP 200. JavaScript, Python, Go and Rust share the same Prometheus metrics, Grafana dashboards and incident rules.
 
+## Quick start
+
+[Install your SDK](#sdk-guides-and-specification), then wrap the client and expose its metrics. Change `ethereum` to your network.
+
+[Node.js](js/README.md#plain-fetch) with fetch. Send calls through `rpcFetch`. The app must stay running.
+
+```js
+import { xray, serveMetrics } from "@solidrpc/rpc-xray";
+const rpcFetch = xray(fetch, { chain: "ethereum" });
+await serveMetrics({ host: "127.0.0.1" });
+```
+
+[Python](python/README.md#integrate) with HTTPX and a Flask `app`. Use `import httpx` and `from rpc_xray import Xray, Transport, CONTENT_TYPE`.
+
+```python
+telemetry = Xray()
+client = httpx.Client(transport=Transport(telemetry, chain="ethereum"))
+@app.get("/metrics")
+def metrics():
+    return telemetry.metrics(), 200, {"Content-Type": CONTENT_TYPE}
+```
+
+[Go](go/README.md#integrate) with an existing `*http.Client` and `*http.ServeMux`. Import `rpcxray "github.com/SolidRPC/rpc-xray/go"` and wrap the client before first use.
+
+```go
+telemetry := rpcxray.New(rpcxray.Options{})
+defer telemetry.Close()
+client.Transport = &rpcxray.Transport{Xray: telemetry, Chain: "ethereum", Base: client.Transport}
+mux.Handle("GET /metrics", telemetry.Handler())
+```
+
+[Rust](rust/README.md#axum-metrics-route) with reqwest and Axum. Use the linked `metrics_router` helper at startup. Run the last two lines for each request with the same registry.
+
+```rust
+let telemetry = solidrpc_rpc_xray::Xray::default();
+let app = app.merge(metrics_router(telemetry.clone()));
+let response = telemetry.execute(&client, request, "ethereum").await?;
+let body = response.bytes().await?;
+```
+
 ## Try the demo
 
 Try both dashboards with simulated RPC traffic. You need Git, Node.js 20 or later, npm and Docker Compose. No RPC key or Slack webhook is needed.
@@ -24,8 +64,6 @@ Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Pr
 For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/guide.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/guide.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/guide.md#start-the-monitoring-stack).
 
 ### Head monitoring
-
-**Upgrading Rust from 0.3.x?** Head probes use a separate client that rejects redirects. If you set authentication headers, TLS or proxy settings on the application client, [configure the probe client](rust/README.md#metrics-and-optional-probes) with the same settings.
 
 The 0.4.3 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
