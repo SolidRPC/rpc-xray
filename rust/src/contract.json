@@ -106,6 +106,7 @@
     5,
     10
   ],
+  "httpErrorStatuses": [401, 403],
   "callerCodes": [
     3,
     -32600,

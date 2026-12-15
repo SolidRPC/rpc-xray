@@ -1,4 +1,4 @@
-import { CALLER_CODES, RATE_PATTERNS, CALLER_PATTERNS } from "./contract.js";
+import { HTTP_ERROR_STATUSES, CALLER_CODES, RATE_PATTERNS, CALLER_PATTERNS } from "./contract.js";
 import { methodLabel } from "./methods.js";
 
 export type Outcome =
@@ -161,7 +161,7 @@ export function classifyResponse(
   body: string | undefined,
 ): Entry[] {
   if (status === 429) return all(request, "rate_limited");
-  if (status >= 500) return all(request, "http_error");
+  if (status >= 500 || HTTP_ERROR_STATUSES.has(status)) return all(request, "http_error");
   const entries = classifyBody(request, body);
   if (status >= 400) {
     for (const entry of entries) {

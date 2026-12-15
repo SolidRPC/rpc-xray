@@ -9,6 +9,7 @@ pub(crate) struct Contract {
     pub methods: Vec<String>,
     pub chains: BTreeMap<String, String>,
     pub buckets: Vec<f64>,
+    pub http_error_statuses: Vec<u16>,
     pub caller_codes: Vec<f64>,
     pub rate_patterns: Vec<String>,
     pub caller_patterns: Vec<String>,
@@ -263,7 +264,7 @@ pub(crate) fn classify(
     if status == 429 {
         return all("rate_limited");
     }
-    if status >= 500 {
+    if status >= 500 || CONTRACT.http_error_statuses.contains(&status) {
         return all("http_error");
     }
     let mut entries = classify_body(request, body, all);

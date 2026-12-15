@@ -8,6 +8,7 @@ names = {
     "methods": "METHODS",
     "chains": "CHAINS",
     "buckets": "BUCKETS",
+    "httpErrorStatuses": "HTTP_ERROR_STATUSES",
     "callerCodes": "CALLER_CODES",
     "ratePatterns": "RATE_PATTERNS",
     "callerPatterns": "CALLER_PATTERNS",
@@ -32,7 +33,7 @@ for target in ("go/testdata/vectors.json", "rust/src/vectors.json"):
 js = []
 for key, value in contract.items():
     encoded = json.dumps(value, indent=2)
-    if key in {"methods", "callerCodes", "probeDroppedHeaders"}:
+    if key in {"methods", "httpErrorStatuses", "callerCodes", "probeDroppedHeaders"}:
         encoded = "new Set(" + encoded + ")"
     annotation = ": Record<string, string>" if key == "chains" else ""
     js.append(f"export const {names[key]}{annotation} = {encoded};")

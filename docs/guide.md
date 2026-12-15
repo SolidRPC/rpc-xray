@@ -275,7 +275,7 @@ In both five-minute tables, **Error %** divides **Failed calls** by **Classified
 | Last chart sample | Time of the last sample in Provider failures over time, including zero. No samples means there is no plotted point. |
 | Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
-The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. The chart includes 4xx responses classified as caller errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
+The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. The chart includes 4xx responses classified as caller errors. HTTP 401 and 403 always count as provider failures, even if the body reports a caller mistake. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
 ![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](../assets/provider-failures.png)
 

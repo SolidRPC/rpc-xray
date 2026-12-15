@@ -192,6 +192,54 @@
     ]
   },
   {
+    "name": "HTTP 401 overrides method not found",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 401,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 401 overrides execution reverted",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 401,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"execution reverted\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 403 overrides method not found",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 403,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 403 overrides execution reverted",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 403,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"execution reverted\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
     "name": "HTTP 401 unauthorized",
     "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
     "status": 401,

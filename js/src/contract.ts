@@ -108,6 +108,11 @@ export const BUCKETS = [
   10
 ];
 
+export const HTTP_ERROR_STATUSES = new Set([
+  401,
+  403
+]);
+
 export const CALLER_CODES = new Set([
   3,
   -32600,

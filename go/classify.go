@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ type sdkContract struct {
 	Methods                    []string
 	Chains                     map[string]string
 	Buckets                    []float64
+	HTTPErrorStatuses          []int
 	CallerCodes                []float64
 	RatePatterns               []string
 	CallerPatterns             []string
@@ -327,7 +329,7 @@ func classify(r *request, status int, body []byte, failure string) []Entry {
 	if status == 429 {
 		return all("rate_limited")
 	}
-	if status >= 500 {
+	if status >= 500 || slices.Contains(contract.HTTPErrorStatuses, status) {
 		return all("http_error")
 	}
 	entries := classifyBody(r, body, all)
