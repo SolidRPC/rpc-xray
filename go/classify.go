@@ -327,9 +327,21 @@ func classify(r *request, status int, body []byte, failure string) []Entry {
 	if status == 429 {
 		return all("rate_limited")
 	}
-	if status >= 400 {
+	if status >= 500 {
 		return all("http_error")
 	}
+	entries := classifyBody(r, body, all)
+	if status >= 400 {
+		for i := range entries {
+			if entries[i].Outcome != "caller_error" {
+				entries[i].Outcome = "http_error"
+			}
+		}
+	}
+	return entries
+}
+
+func classifyBody(r *request, body []byte, all func(string) []Entry) []Entry {
 	if body == nil {
 		return all("unverified")
 	}

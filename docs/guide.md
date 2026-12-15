@@ -269,13 +269,13 @@ In both five-minute tables, **Error %** divides **Failed calls** by **Classified
 | Errors/s | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
 | Provider error rate | Provider failures divided by classified calls. |
 | Classified requests | Calls with a known outcome. This is the denominator for Provider error rate. |
-| Provider failures | Calls that hit an HTTP 4xx or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
+| Provider failures | Calls that hit an HTTP 4xx (excluding identified caller errors) or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
 | Caller errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
 | Unverified | Calls whose outcome could not be determined. Check response sizes, compression support and whether the app finishes reading each reply. |
 | Last chart sample | Time of the last sample in Provider failures over time, including zero. No samples means there is no plotted point. |
 | Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
-The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
+The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. The chart includes 4xx responses classified as caller errors. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
 ![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](../assets/provider-failures.png)
 

@@ -134,8 +134,17 @@ def classify(request, status=200, body=None, failure=None):
         return all_calls(failure)
     if status == 429:
         return all_calls("rate_limited")
-    if status >= 400:
+    if status >= 500:
         return all_calls("http_error")
+    entries = _classify_body(request, body, all_calls)
+    if status >= 400:
+        for entry in entries:
+            if entry["outcome"] != "caller_error":
+                entry["outcome"] = "http_error"
+    return entries
+
+
+def _classify_body(request, body, all_calls):
     if body is None:
         return all_calls("unverified")
     try:

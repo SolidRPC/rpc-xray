@@ -161,7 +161,17 @@ export function classifyResponse(
   body: string | undefined,
 ): Entry[] {
   if (status === 429) return all(request, "rate_limited");
-  if (status >= 400) return all(request, "http_error");
+  if (status >= 500) return all(request, "http_error");
+  const entries = classifyBody(request, body);
+  if (status >= 400) {
+    for (const entry of entries) {
+      if (entry.outcome !== "caller_error") entry.outcome = "http_error";
+    }
+  }
+  return entries;
+}
+
+function classifyBody(request: ParsedRequest, body: string | undefined): Entry[] {
   if (body === undefined) return all(request, "unverified");
   let parsed: unknown;
   try {

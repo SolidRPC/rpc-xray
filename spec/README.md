@@ -21,10 +21,10 @@ One outcome per JSON-RPC call. A batch yields one outcome per entry.
 |---|---|
 | `ok` | Inspected JSON-RPC result, including a valid null result |
 | `unverified` | No definitive outcome, for example an unread, oversized or still-encoded reply |
-| `http_error` | HTTP 4xx or 5xx, except 429 |
-| `rate_limited` | HTTP 429, or a JSON-RPC error that says the caller was throttled |
+| `http_error` | HTTP 5xx or HTTP 4xx except 429 and identified caller errors |
+| `rate_limited` | HTTP 429, or an HTTP 2xx JSON-RPC error that says the caller was throttled |
 | `rpc_error` | HTTP 2xx carrying a JSON-RPC error that is the provider's fault, or a body that is not valid JSON-RPC |
-| `caller_error` | HTTP 2xx carrying a JSON-RPC error caused by the request itself: a revert, invalid parameters, an unknown method, a rejected transaction |
+| `caller_error` | HTTP 2xx or 4xx (except 429) carrying a JSON-RPC error caused by the request itself, such as a revert, invalid parameters, an unknown method, a rejected transaction |
 | `timeout` | A transport operation was aborted or timed out, including an inspected response-body read in native adapters |
 | `network` | A transport operation failed for another reason, including an inspected response-body read in native adapters |
 
@@ -36,7 +36,7 @@ Classification order for a JSON-RPC error object `{code, message}`:
 2. `caller_error` if `code` is one of 3, -32600, -32601, -32602, -32700, or the lower-cased message contains one of: `execution reverted`, `revert`, `nonce too low`, `nonce too high`, `already known`, `insufficient funds`, `underpriced`, `intrinsic gas too low`, `gas required exceeds`, `out of gas`, `exceeds block gas limit`, `max fee per gas less than block base fee`, `invalid opcode`, `invalid sender`, `invalid params`, `method not found`, `does not exist/is not available`.
 3. `rpc_error` otherwise.
 
-HTTP status takes precedence over JSON-RPC content. HTTP 429 is `rate_limited` even when its body contains a caller error. Other HTTP 4xx and 5xx responses are `http_error` even when the body is valid JSON-RPC. The Alloy HTTP transport observes status before Alloy's packet decoding can discard it.
+HTTP 429 is always `rate_limited` and HTTP 5xx is always `http_error`. For every other HTTP 4xx, apply the same reply and ID checks as for HTTP 2xx. Keep `caller_error` for each identified caller mistake and record `http_error` for every other entry, including missing, unreadable or malformed replies. The HTTP response counter keeps the original status code. The Alloy HTTP transport observes status before Alloy's packet decoding can discard it.
 
 Batches: each request entry takes the outcome of the response entry with the same `id`. An entry with no matching response is `rpc_error`. A single error object with a null or missing ID rejects the whole batch, so each entry takes that error outcome. Any other singleton response to a batch is malformed and every entry receives `rpc_error`. Request counters count logical JSON-RPC items, while the duration histogram counts HTTP exchanges. One HTTP batch containing three calls adds three request observations and one duration observation.
 

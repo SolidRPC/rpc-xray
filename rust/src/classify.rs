@@ -263,9 +263,25 @@ pub(crate) fn classify(
     if status == 429 {
         return all("rate_limited");
     }
-    if status >= 400 {
+    if status >= 500 {
         return all("http_error");
     }
+    let mut entries = classify_body(request, body, all);
+    if status >= 400 {
+        for entry in &mut entries {
+            if entry.outcome != "caller_error" {
+                entry.outcome = "http_error".to_owned();
+            }
+        }
+    }
+    entries
+}
+
+fn classify_body(
+    request: &Request,
+    body: Option<&[u8]>,
+    all: impl Fn(&str) -> Vec<Entry>,
+) -> Vec<Entry> {
     let Some(body) = body else {
         return all("unverified");
     };

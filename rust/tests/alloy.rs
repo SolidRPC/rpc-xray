@@ -202,6 +202,9 @@ async fn real_http_transport_preserves_packets_errors_headers_and_status_priorit
         (200, OK, "ok"),
         (200, RPC_ERROR, "rpc_error"),
         (200, CALLER_ERROR, "caller_error"),
+        (400, CALLER_ERROR, "caller_error"),
+        (400, RPC_ERROR, "http_error"),
+        (400, OK, "http_error"),
         (
             200,
             r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32005,"message":"rate limit"}}"#,

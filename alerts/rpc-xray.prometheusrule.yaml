@@ -160,7 +160,7 @@ spec:
           annotations:
             incident: "Failing requests"
             summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} request failure rate on {{ $labels.provider }}"
-            description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
+            description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected. Identified caller errors are excluded."
   
         - alert: RpcXrayRpcErrors
           expr: rpc_xray:rpc_error_ratio:rate3m > 0.05 and rpc_xray:classified:rate3m > 0.1

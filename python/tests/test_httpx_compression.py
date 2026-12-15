@@ -337,7 +337,7 @@ async def test_encoded_length_above_cap_does_not_skip_small_decoded_body(mode):
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-@pytest.mark.parametrize("status,outcome", [(429, "rate_limited"), (500, "http_error")])
+@pytest.mark.parametrize("status,outcome", [(400, "caller_error"), (429, "rate_limited"), (500, "http_error")])
 async def test_http_status_precedence(mode, status, outcome):
     transport, _, response = mock(
         mode, gzip.compress(PAYLOADS["caller_error"]), status=status

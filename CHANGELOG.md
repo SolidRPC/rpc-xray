@@ -4,6 +4,7 @@
 
 Update both dashboards, the Prometheus rules and the Alertmanager configuration together. Keep the 30-second incident interval. Existing 0.4.3 exporters work with the new monitoring files.
 
+- Recognize JSON-RPC caller mistakes on HTTP 4xx except 429 in all four SDKs. These calls retain their HTTP status and no longer count as provider failures.
 - Show network, provider and status labels even with a single bar. Show the last rate for overlapping failure series and distinguish stale heads from missing measurements.
 - Allow 15 seconds for each incident check to finish. Use `rpc_xray:incident_evaluation_timestamp_seconds` to flag ongoing gaps for up to an hour and count missing checks between recorded evaluations. Show the UTC offset beside the history end time.
 - Link every opening and clearance to the corresponding threshold chart. Pin clearance charts and HTTP error codes to the 15 minutes ending at clearance. Keep the recent successful calls link live.

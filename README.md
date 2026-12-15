@@ -90,11 +90,11 @@ Prometheus evaluates each network and provider separately.
 |---|---|
 | Stale | No new block for 3 minutes |
 | Lagging | More than 2 minutes of blocks behind your best source for 5 continuous minutes |
-| Failing requests | More than 5% of classified requests over 3 minutes return HTTP 4xx or 5xx, are rate limited, time out or never connect |
+| Failing requests | More than 5% of classified requests over 3 minutes return HTTP 4xx (excluding identified caller errors) or 5xx, are rate limited, time out or never connect |
 | JSON-RPC errors | More than 5% of classified requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
 | Slow | p95 latency above 1 second for 3 minutes |
 
-- Reverts, invalid parameters and rejected transactions are your own results. They are counted as `caller_error` and never open an incident.
+- Recognized reverts, invalid parameters and rejected transactions count as `caller_error` on HTTP 2xx and 4xx except 429. They do not count toward either failure-rate incident.
 - A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
 - Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
 - With one endpoint, peer lag is unavailable and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.

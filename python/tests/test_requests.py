@@ -34,7 +34,8 @@ def rpc_server(request):
                 body = b"not JSON"
             if request.param == "gzip":
                 body = gzip.compress(body)
-            self.send_response(429 if self.path.endswith("/limited") else 200)
+            status = 429 if self.path.endswith("/limited") else 200
+            self.send_response(400 if self.path.endswith("/invalid") else status)
             self.send_header("Content-Type", "application/json")
             if self.path.endswith("/unsupported"):
                 self.send_header("Content-Encoding", "x-fixture")
@@ -57,6 +58,17 @@ def rpc_server(request):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_requests_caller_error_at_400(rpc_server):
+    url, _ = rpc_server
+    telemetry = Xray(probe_interval_seconds=0)
+    with instrument_requests(requests.Session(), telemetry, chain="ethereum") as session:
+        response = session.post(url + "/invalid", json={"id": 1, "method": "eth_call"})
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == 3
+    assert 'outcome="caller_error"} 1' in telemetry.metrics()
+    assert 'status_code="400"} 1' in telemetry.metrics()
 
 
 def test_web3_http_provider(rpc_server):
