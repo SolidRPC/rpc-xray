@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const Version = "0.4.3"
+const Version = "0.4.4"
 const ContentType = "text/plain; version=0.0.4; charset=utf-8"
 
 const (

@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.4
 
-Update both dashboards, the Prometheus rules and the Alertmanager configuration together. Keep the 30-second incident interval. Existing 0.4.3 exporters work with the new monitoring files.
+Update both dashboards, the Prometheus rules and the Alertmanager configuration together. Keep the 30-second incident interval. Existing 0.4.3 exporters work with the new monitoring files. Upgrade all SDKs to 0.4.4 for consistent HTTP error classification.
 
 - Recognize JSON-RPC caller mistakes on HTTP 4xx except 401, 403 and 429 in all four SDKs. These calls retain their HTTP status and no longer count as provider failures.
 - Show network, provider and status labels even with a single bar. Show the last rate for overlapping failure series and distinguish stale heads from missing measurements.
