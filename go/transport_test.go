@@ -365,3 +365,56 @@ resume:
 		}
 	}
 }
+
+func BenchmarkLargeReply(b *testing.B) {
+	const logEntry = `{"address":"0x1234567890123456789012345678901234567890","blockNumber":"0x12345","topics":["0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],"data":"0x0123456789abcdef"}`
+	logs := func(n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(logEntry+",", n/(len(logEntry)+1)), ",") + "]"
+	}
+	req := func(id string, method string) string {
+		return `{"jsonrpc":"2.0","id":` + id + `,"method":"` + method + `","params":[]}`
+	}
+	res := func(id string, result string) string {
+		return `{"jsonrpc":"2.0","id":` + id + `,"result":` + result + `}`
+	}
+	for _, tc := range []struct{ name, request, reply string }{
+		{"balance", req("1", "eth_getBalance"), res("1", `"0x12345"`)},
+		{"receipt", req("1", "eth_getTransactionReceipt"), res("1", `{"logs":`+logs(5000)+"}")},
+		{"latest", `{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["latest",true]}`, res("1", `{"number":"0x12345","transactions":`+logs(100000)+"}")},
+		{"logs", req("1", "eth_getLogs"), res("1", logs(200000))},
+		{"batch", "[" + req("1", "eth_getLogs") + "," + req("2", "eth_getLogs") + "]", "[" + res("2", logs(250000)) + "," + res("1", logs(250000)) + "]"},
+	} {
+		base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			r.Body.Close()
+			return &http.Response{StatusCode: 200, ContentLength: int64(len(tc.reply)), Body: io.NopCloser(struct{ io.Reader }{strings.NewReader(tc.reply)})}, nil
+		})
+		for _, mode := range []string{"plain", "wrapped"} {
+			b.Run(tc.name+"/"+mode, func(b *testing.B) {
+				var transport http.RoundTripper = base
+				if mode == "wrapped" {
+					x := New(Options{DisableProbes: true})
+					transport = &Transport{Xray: x, Chain: "ethereum", Base: base}
+				}
+				b.ReportAllocs()
+				b.SetBytes(int64(len(tc.reply)))
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					req, err := http.NewRequest("POST", "http://fixture.test", strings.NewReader(tc.request))
+					if err != nil {
+						b.Fatal(err)
+					}
+					res, err := transport.RoundTrip(req)
+					if err != nil {
+						b.Fatal(err)
+					}
+					n, err := io.Copy(io.Discard, res.Body)
+					res.Body.Close()
+					if err != nil || n != res.ContentLength {
+						b.Fatal(n, err)
+					}
+				}
+				b.ReportMetric(float64(len(tc.reply)), "reply-B")
+			})
+		}
+	}
+}
