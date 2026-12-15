@@ -37,13 +37,13 @@ with tempfile.TemporaryDirectory() as directory:
         '{{ define "xray.grafana" }}https://monitor.example/grafana{{ end }}'
     )
     cases = [
-        ("RpcXrayHttpErrors", "Failing requests", None),
-        ("RpcXrayRpcErrors", "JSON-RPC errors", None),
+        ("RpcXrayHttpErrors", "Failing requests", "request failure rate"),
+        ("RpcXrayRpcErrors", "JSON-RPC errors", "JSON-RPC error rate"),
         ("RpcXrayStale", "Stale head", "head age"),
         ("RpcXrayLagging", "Lagging head", "head lag"),
         ("RpcXraySlow", "Slow answers", "p95 latency"),
     ]
-    states = [("firing", "now"), ("resolved", "1735690800000")]
+    states = [("firing", "now"), ("resolved", "1735690800371")]
     for (alert, incident, signal), (status, end) in product(cases, states):
         labels = {"alertname": alert, "chain": "base", "provider": "rpc.example:8545"}
         data = {
@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory() as directory:
             "commonAnnotations": {"summary": incident, "description": "Check traffic", "incident": incident},
             "alerts": [
                 {
-                    "startsAt": "2025-01-01T00:10:00Z",
-                    "endsAt": "2025-01-01T00:20:00Z",
+                    "startsAt": "2025-01-01T00:10:00.371Z",
+                    "endsAt": "2025-01-01T00:20:00.371Z",
                 }
             ],
         }
@@ -93,28 +93,39 @@ with tempfile.TemporaryDirectory() as directory:
                 "from": ["now-5m"],
                 "to": ["now"],
             }
-            links = re.findall(r"<([^|]+)\|([^>]+)>", text)
-            assert len(links) == (2 if signal else 1), text
-            if signal:
-                href, caption = links[1]
-                assert caption == f"Check {signal}"
-                panel = next(
-                    p for p in dashboard["panels"]
-                    if p["title"].lower().startswith(signal + " · ")
-                )
-                chart = urlsplit(href)
-                assert chart.scheme == "https" and chart.netloc == "monitor.example"
-                assert chart.path == f"/grafana/d/{dashboard['uid']}/errors-and-incidents"
-                assert parse_qs(chart.query) == {
-                    "viewPanel": [str(panel["id"])],
-                    "var-network": [labels["chain"]],
-                    "var-provider": [labels["provider"]],
-                    "from": ["now-15m"],
-                    "to": ["now"],
-                }
+            assert "Cleared at 00:20:00 UTC" in text
+            assert "History and charts end at clearance" in text
+            chart_start = str(int(end) - 15 * 60 * 1000)
         else:
             assert color == "danger" and title == f"RPC incident: {incident}"
-            assert text == "Check traffic"
+            assert text.startswith("Check traffic ")
+            chart_start = "now-15m"
+        links = re.findall(r"<([^|]+)\|([^>]+)>", text)
+        expected = [("Check " + signal, {
+            "request failure rate": "HTTP errors, rate limits and connection failures",
+            "JSON-RPC error rate": "JSON-RPC errors",
+        }.get(signal, signal))]
+        if alert == "RpcXrayHttpErrors":
+            expected.append(("HTTP error codes", "HTTP errors by code"))
+        assert len(links) == len(expected) + (status == "resolved"), text
+        if status == "resolved":
+            assert links[-1][0] == recent[1]
+        for (href, caption), (label, prefix) in zip(links, expected):
+            assert caption == label
+            panel = next(
+                p for p in dashboard["panels"]
+                if p["type"] in ("timeseries", "piechart") and p["title"].split(" · ")[0].lower() == prefix.lower()
+            )
+            chart = urlsplit(href)
+            assert chart.scheme == "https" and chart.netloc == "monitor.example"
+            assert chart.path == f"/grafana/d/{dashboard['uid']}/errors-and-incidents"
+            assert parse_qs(chart.query) == {
+                "viewPanel": [str(panel["id"])],
+                "var-network": [labels["chain"]],
+                "var-provider": [labels["provider"]],
+                "from": [chart_start],
+                "to": [end],
+            }
         url = urlsplit(target)
         assert url.scheme == "https" and url.netloc == "monitor.example", rendered
         assert (
@@ -124,6 +135,6 @@ with tempfile.TemporaryDirectory() as directory:
             "viewPanel": [str(history["id"])],
             "var-network": [labels["chain"]],
             "var-provider": [labels["provider"]],
-            "from": ["1735689600000"],
+            "from": ["1735689600371"],
             "to": [end],
         }, rendered

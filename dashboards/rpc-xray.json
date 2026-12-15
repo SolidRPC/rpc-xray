@@ -3,7 +3,7 @@
     "rpc-xray"
   ],
   "schemaVersion": 39,
-  "version": 13,
+  "version": 14,
   "editable": true,
   "graphTooltip": 1,
   "time": {
@@ -96,7 +96,7 @@
     {
       "type": "stat",
       "title": "Est. requests",
-      "description": "Estimated RPC calls including failures. Uses a baseline less than one minute before the range or the first reading inside it. Without a baseline, one reading is unmeasured. An earlier successful scrape can establish zero for a new counter. A batch of five counts as five calls. Background probes are excluded.",
+      "description": "Estimated RPC calls including failures. Client retries can add attempts or hide intermediate failures. Cache hits may skip the adapter. Uses a baseline less than one minute before the range or the first reading inside it. Without a baseline, one reading is unmeasured. An earlier successful scrape can establish zero for a new counter. A batch of five counts as five calls. Background probes are excluded.",
       "targets": [
         {
           "datasource": {
@@ -815,7 +815,7 @@
     {
       "type": "stat",
       "title": "Classification coverage",
-      "description": "Calls with a known outcome divided by all calls. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1.",
+      "description": "Calls with a known outcome divided by observed calls. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1.",
       "targets": [
         {
           "datasource": {
@@ -2070,6 +2070,7 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "displayName": "${__field.labels.chain} \u00b7 ${__field.labels.status_code}",
           "min": 0,
           "decimals": 0,
           "unit": "locale",
@@ -3208,7 +3209,7 @@
     {
       "type": "table",
       "title": "Latest head and probes",
-      "description": "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. Unmeasured in the probe column means no probe samples.",
+      "description": "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
       "targets": [
         {
           "datasource": {
@@ -3353,7 +3354,7 @@
                       },
                       "1": {
                         "text": "Measured",
-                        "color": "green"
+                        "color": "text"
                       }
                     }
                   }
@@ -3390,6 +3391,34 @@
               {
                 "id": "decimals",
                 "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 180.000001
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
               }
             ]
           },
@@ -3406,6 +3435,35 @@
               {
                 "id": "decimals",
                 "value": 2
+              },
+              {
+                "id": "noValue",
+                "value": "No samples"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "No samples",
+                        "color": "text"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "text": "No samples",
+                        "color": "text"
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -3526,6 +3584,7 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "displayName": "${__field.labels.provider} \u00b7 ${__field.labels.status_class}",
           "min": 0,
           "decimals": 0,
           "unit": "locale",

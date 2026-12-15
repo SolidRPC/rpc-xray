@@ -9,6 +9,10 @@ contract = json.loads((root / "spec/contract.json").read_text())
 text = Path(sys.argv[1]).read_text()
 types = dict(re.findall(r"^# TYPE (\w+) (\w+)$", text, re.M))
 assert types == {name: value[0] for name, value in schema.items()}, types
+help_lines = re.findall(r"^# HELP (\w+) (.+)$", text, re.M)
+assert set(contract["metricHelp"]) == set(schema), "HELP descriptions must cover every metric"
+assert len(help_lines) == len(schema), "expected one HELP line per metric"
+assert dict(help_lines) == contract["metricHelp"], help_lines
 seen, buckets = set(), set()
 for line in text.splitlines():
     if line.startswith("#") or not line:
@@ -33,5 +37,5 @@ for line in text.splitlines():
 assert buckets == {str(v) for v in contract["buckets"]} | {"+Inf"}, buckets
 assert {key[0] for key in seen} >= set(schema) - {"rpc_xray_request_duration_seconds"}
 print(
-    f"{sys.argv[1]}: all {len(schema)} metric families, labels, buckets, and unique samples match"
+    f"{sys.argv[1]}: all {len(schema)} metric families, HELP descriptions, labels, buckets, and unique samples match"
 )

@@ -36,6 +36,8 @@ Releases from this subdirectory require tags such as `go/v0.4.3`.
 
 ## Integrate
 
+Use a replayable POST body such as `http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))`. The transport skips requests without `GetBody`. Your `Base` middleware also processes scheduled probes. It can add headers after the probe filters run, so scope per-request headers to application calls.
+
 ```go
 telemetry := rpcxray.New(rpcxray.Options{})
 defer telemetry.Close()
@@ -58,7 +60,7 @@ mux.Handle("GET /metrics", telemetry.Handler())
 
 Import `rpcxray "github.com/SolidRPC/rpc-xray/go"`, `net/http`, and `time`. Put this code in `main` or the function that runs your service, with your existing `http.ServeMux` named `mux`. Use `ethereum` and `base` for the corresponding calls. Both clients share a connection pool and one registry. For two providers on one network, use the same chain label and registry so lag can be measured. Preserve your transport and timeout settings. Close the registry once after the clients finish. A short-lived client factory would run the deferred close too early.
 
-For `go-ethereum`, pass the matching HTTP client to `rpc.DialOptions(ctx, url, rpc.WithHTTPClient(ethereum))`, then construct `ethclient.NewClient(rpcClient)`. JSON-RPC calls made by that client flow through the wrapper.
+The standalone SDK requires Go 1.23 or later. The go-ethereum example uses Go 1.24 or later. For `go-ethereum`, pass the matching HTTP client to `rpc.DialOptions(ctx, url, rpc.WithHTTPClient(ethereum))`, then construct `ethclient.NewClient(rpcClient)`. JSON-RPC calls made by that client flow through the wrapper.
 
 The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/go-ethereum/README.md) includes a runnable `ethclient` app, `/metrics`, graceful shutdown, local integration tests, and matching Prometheus configuration. It uses a separate module, so the SDK itself keeps its standard-library-only dependency footprint.
 

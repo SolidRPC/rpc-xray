@@ -121,6 +121,7 @@ groups:
           summary: "RPC metrics missing for {{ $labels.job }}{{ with $labels.instance }} / {{ . }}{{ end }}"
           description: "Check the Prometheus target, /metrics and rpc_xray_info. Provider health is unknown while observations are missing."
   - name: rpc-xray.incidents
+    interval: 30s
     rules:
       - alert: RpcXrayStale
         expr: time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds) > 180
@@ -151,7 +152,7 @@ groups:
           rpc_xray: incident
         annotations:
           incident: "Failing requests"
-          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified requests to {{ $labels.provider }} hit HTTP errors, rate limits, timeouts or connection failures"
+          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} request failure rate on {{ $labels.provider }}"
           description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
 
       - alert: RpcXrayRpcErrors
@@ -162,7 +163,7 @@ groups:
           rpc_xray: incident
         annotations:
           incident: "JSON-RPC errors"
-          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} of classified calls to {{ $labels.provider }} contained provider errors or invalid JSON-RPC replies"
+          summary: "{{ $labels.chain }}: {{ $value | humanizePercentage }} JSON-RPC error rate on {{ $labels.provider }}"
           description: "More than 5% of classified requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
 
       - alert: RpcXraySlow
@@ -177,6 +178,8 @@ groups:
           description: "Estimated p95 latency has stayed above 1 second for 3 minutes. Check the latency chart and request volume."
 
 
+      - record: rpc_xray:incident_evaluation_timestamp_seconds
+        expr: time()
       - record: rpc_xray:incident_any
         expr: |
           clamp_max(count(time() - timestamp(ALERTS{alertstate="firing", rpc_xray="incident"}) < 90), 1) or vector(0)

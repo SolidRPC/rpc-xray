@@ -9,7 +9,7 @@ import {
   passiveHead,
   type ParsedRequest,
 } from "./classify.js";
-import { Registry, type GaugeSample } from "./registry.js";
+import { Registry, type GaugeSample, type MetricName } from "./registry.js";
 
 export const VERSION = "0.4.3";
 
@@ -498,12 +498,12 @@ export class Xray {
       const head = (await this.call(endpoint, "eth_blockNumber")) as number;
       if (!Number.isFinite(head)) throw new Error("bad head");
       this.observeHead(endpoint, head);
-      this.registry.inc("rpc_xray_probe_requests_total", "Head probe calls by result.", {
+      this.registry.inc("rpc_xray_probe_requests_total", {
         ...labels,
         result: "ok",
       });
     } catch {
-      this.registry.inc("rpc_xray_probe_requests_total", "Head probe calls by result.", {
+      this.registry.inc("rpc_xray_probe_requests_total", {
         ...labels,
         result: "error",
       });
@@ -622,7 +622,7 @@ export class Xray {
   private write(endpoint: Endpoint, chain: string, item: Pending): void {
     const base = { chain, provider: endpoint.provider };
     for (const entry of item.entries) {
-      this.registry.inc("rpc_xray_requests_total", "JSON-RPC calls by outcome.", {
+      this.registry.inc("rpc_xray_requests_total", {
         ...base,
         method: entry.method,
         outcome: entry.outcome,
@@ -632,42 +632,23 @@ export class Xray {
     }
     if (Number.isInteger(item.status) && item.status >= 100 && item.status <= 599) {
       if (item.bytes !== undefined) {
-        this.registry.inc(
-          "rpc_xray_response_bytes_total",
-          "Observed HTTP response body bytes.",
-          base,
-          item.bytes,
-        );
-        this.registry.inc(
-          "rpc_xray_sized_responses_total",
-          "HTTP responses with a measured size.",
-          base,
-        );
+        this.registry.inc("rpc_xray_response_bytes_total", base, item.bytes);
+        this.registry.inc("rpc_xray_sized_responses_total", base);
       }
-      this.registry.inc(
-        "rpc_xray_http_responses_total",
-        "Observed HTTP responses by status code.",
-        {
-          ...base,
-          status_code: String(item.status),
-        },
-      );
+      this.registry.inc("rpc_xray_http_responses_total", {
+        ...base,
+        status_code: String(item.status),
+      });
     }
     const first = item.entries[0];
     if (!first) return;
     this.registry.observe(
       "rpc_xray_request_duration_seconds",
-      "Duration of JSON-RPC HTTP requests.",
       { ...base, method: item.batch ? "batch" : first.method },
       item.seconds,
     );
     if (item.seconds > 1) {
-      this.registry.inc(
-        "rpc_xray_slow_seconds_total",
-        "Seconds spent waiting beyond one second per request.",
-        base,
-        item.seconds - 1,
-      );
+      this.registry.inc("rpc_xray_slow_seconds_total", base, item.seconds - 1);
     }
     if (this.total % 10_000 < item.entries.length) this.maybeOffer();
   }
@@ -702,41 +683,29 @@ export class Xray {
       const chain = endpoint.chain as string;
       best.set(chain, Math.max(best.get(chain) ?? 0, endpoint.head as number));
     }
-    const perEndpoint = (
-      name: string,
-      help: string,
-      value: (endpoint: Endpoint) => number,
-    ): GaugeSample[] =>
+    const perEndpoint = (name: MetricName, value: (endpoint: Endpoint) => number): GaugeSample[] =>
       known.map((endpoint) => ({
         name,
-        help,
         labels: { chain: endpoint.chain as string, provider: endpoint.provider },
         value: value(endpoint),
       }));
     const samples: GaugeSample[] = [
-      ...perEndpoint(
-        "rpc_xray_head_block",
-        "Latest block reported by the endpoint.",
-        (e) => e.head as number,
-      ),
+      ...perEndpoint("rpc_xray_head_block", (e) => e.head as number),
       ...perEndpoint(
         "rpc_xray_head_last_advance_timestamp_seconds",
-        "Unix time the head last advanced.",
         (e) => (e.lastAdvance as number) / 1000,
       ),
-      ...perEndpoint("rpc_xray_head_age_seconds", "Seconds since the head last advanced.", (e) =>
+      ...perEndpoint("rpc_xray_head_age_seconds", (e) =>
         Math.max(0, (now - (e.lastAdvance as number)) / 1000),
       ),
       ...perEndpoint(
         "rpc_xray_head_lag_blocks",
-        "Blocks behind the best endpoint of the same chain.",
         (e) => (best.get(e.chain as string) as number) - (e.head as number),
       ),
     ];
     if (this.options.valuePerRequest !== undefined) {
       samples.push({
         name: "rpc_xray_value_per_request_usd",
-        help: "Configured value of one request in USD.",
         labels: {},
         value: this.options.valuePerRequest,
       });
@@ -744,7 +713,6 @@ export class Xray {
     if (this.options.revenuePerHour !== undefined) {
       samples.push({
         name: "rpc_xray_revenue_per_hour_usd",
-        help: "Configured revenue per hour in USD.",
         labels: {},
         value: this.options.revenuePerHour,
       });
@@ -752,13 +720,11 @@ export class Xray {
     samples.push(
       {
         name: "rpc_xray_offers_enabled",
-        help: "1 when offer messages are enabled.",
         labels: {},
         value: this.options.offers ? 1 : 0,
       },
       {
         name: "rpc_xray_info",
-        help: "Package information.",
         labels: { version: VERSION, lang: "js", classification: "verified" },
         value: 1,
       },

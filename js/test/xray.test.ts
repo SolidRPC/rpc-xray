@@ -309,6 +309,9 @@ test("the configured head probe reports head, age and lag", async () => {
   assert.match(text, /rpc_xray_head_block\{chain="ethereum",[^}]*\} 90/);
   assert.match(text, /rpc_xray_head_lag_blocks\{[^}]*\} 0/);
   assert.match(text, /rpc_xray_probe_requests_total\{[^}]*result="ok"\} \d+/);
+  assert.ok(
+    text.includes("# HELP rpc_xray_head_age_seconds Seconds since the first observed head"),
+  );
   assert.match(text, /rpc_xray_head_age_seconds\{/);
   assert.doesNotMatch(text, /method="eth_blockNumber"/);
   mock.head = 85;

@@ -153,21 +153,23 @@ Open [Prometheus alerts](http://localhost:9090/alerts) to see the five incident 
 
 ### Checking recovery
 
-**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message includes the time spent firing. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or at the recorded clearance time once resolved. The last red bar can touch the edge of a cleared chart. Grafana needs access to the original Prometheus history.
+**Alert cleared** means the rule stopped firing. Check recent successful calls and scrape health before treating the endpoint as recovered. A quiet app or a failed scrape can also clear the rule. The message gives the clearance time in UTC and the time spent firing. The bundled route waits 10 seconds before the first notification and groups updates every two minutes. A clearance can arrive almost two minutes after the rule clears. Click the message title to see **Incident history** for that network and provider. **Firing at range end** marks an incident that opened between the last plotted sample and the selected end time. The link starts ten minutes before the alert and ends at the current time while firing or at the recorded clearance time once resolved. The last red bar can touch the edge of a cleared chart. In the full dashboard, **History end** shows local time and its UTC offset. For example, `14:59:00 +01:00` matches `13:59:00 UTC` in Slack. Grafana needs access to the original Prometheus history.
 
-Select **Check successful calls in the last 5 minutes** in a clearance message to open RPC Performance for the same provider and network. This second link follows the current time. Compare **Successful calls**, **Est. errors** and **Request rate over time** with the clearance time. Check the [scrape target](http://localhost:9090/targets) if recent traffic is missing. Calls before clearance can still be in the five-minute view.
+Select **Check successful calls in the last 5 minutes** in a clearance message to open RPC Performance for the same provider and network. This link follows the current time. Compare **Successful calls**, **Est. errors** and **Request rate over time** with the clearance time. Check the [scrape target](http://localhost:9090/targets) if recent traffic is missing. Calls before clearance can still be in the five-minute view.
 
-Successful calls can return a frozen block or arrive late. For these alerts, use the additional link to check the last 15 minutes for the same provider and network. Look for fresh samples after clearance.
+Successful calls can return a frozen block or arrive late. For all five incidents, the first link in the message body opens the matching threshold chart for the same provider and network. Firing messages show the 15 minutes before you open the link. Clearance messages preserve the 15 minutes ending at clearance, even when opened hours later. The same windows apply to **HTTP error codes**. To verify the endpoint after clearance, switch the chart to **Last 15 minutes** and check for fresh samples.
 
 | Alert | What to check |
 | --- | --- |
+| Failing requests | **Check request failure rate** for a return to 5% or less. **HTTP error codes** breaks down 4xx and 5xx responses. A connection failure has no HTTP code, and a rate limit can arrive inside HTTP 200. |
+| JSON-RPC errors | **Check JSON-RPC error rate** for a return to 5% or less. Check for provider errors and invalid replies even if HTTP requests succeeded. |
 | Stale | **Check head age**. The age should drop below 180 seconds as blocks advance. |
 | Lagging | **Check head lag**. The gap should return to 120 seconds or less. The comparison still uses the best measured head on the network in the same registry, even with one provider selected. |
 | Slow | **Check p95 latency**. The line should return to one second or less. |
 
 ![Local Slack preview for a cleared lag alert with links to successful calls and head lag](../assets/slack-lag-resolved.png)
 
-A gap in the chart leaves recovery unconfirmed. If you open the message later, use the title to find the incident time and select a range around it in the metric chart.
+A gap in the chart leaves recovery unconfirmed. For a longer incident, open the title to see the full history and expand the time range on the threshold chart.
 
 **Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also tracks exporters previously observed under custom job names. Discovered targets warn individually. If all monitored targets disappear, one job warning lasts until a healthy replacement reports or the last observation ages out of the 24-hour window. Silence deliberately retired jobs during that window. For custom jobs that have never reported, extend the job matcher in the rule. A reachable idle exporter still exposes `rpc_xray_info`.
 
@@ -204,7 +206,7 @@ A local Node.js app called a simulated endpoint that began returning HTTP 503. T
 
 ![Grafana shows the failure rate reaching 50%, then falling below the dashed 5% threshold shortly after 12:02 UTC.](../assets/alert-threshold.png)
 
-**Slack notifications.** These previews use messages captured from Alertmanager during a separate local HTTP 503 test. The first names the failure category so you can distinguish it from errors inside HTTP 200.
+**Slack notifications.** These previews use messages captured from Alertmanager during a separate local HTTP 503 test. Follow **HTTP error codes** to see how many responses returned 503.
 
 ![HTTP failure alert](../assets/slack-incident.png)
 
@@ -226,7 +228,9 @@ For accurate range totals, keep Prometheus at its default five-minute lookback (
 
 Start in **Overview** and select a network, provider and time range. **Request rate** divides total calls by the full selected duration. For example, 600 calls in the last minute average 2 calls/s over five minutes, even if the app just started.
 
-**Classification coverage** shows the share of calls with a known outcome. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
+The SDK counts calls that reach the wrapped client. A viem retry can produce two attempts and a cache hit can produce none. Retries inside a requests adapter can hide intermediate failures. Compare these counts with your application operations and provider billing separately.
+
+**Classification coverage** shows the share of observed calls with a known outcome. Even 100% coverage can exclude calls before the first baseline or after the last scrape. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
 
 Success stays neutral when coverage is partial or unknown. A low provider error rate also stays neutral with incomplete coverage. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata.
 
@@ -252,9 +256,11 @@ The **HTTP classes · est.** chart counts one response per HTTP exchange. A batc
 
 ![HTTP error counts by provider and status class for twelve simulated providers](../assets/provider-http-errors.png)
 
+**Latest head and probes** separates data availability from freshness. **Measured** means the app has a recent observation, even if the height stayed flat. **Head age** turns red after 180 seconds without an advance. **No samples** under **Probes/s** means there is no measurable probe rate. An app that reads the latest block can keep head data current without sending a separate probe. A measured rate of zero means the counter stayed flat.
+
 ### Errors and Incidents
 
-**Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series.
+**Error analytics** groups failures by network, provider, method, outcome and exact HTTP status. The summary totals cover the selected range. Diagnostic tables marked **5m** use the final five minutes so you can see which endpoint is failing now. HTTP 429s and 503s have separate series. If two lines overlap in **Provider failures over time**, compare the last reported rate for each outcome in the legend.
 
 In both five-minute tables, **Error %** divides **Failed calls** by **Classified**. Grafana rounds the displayed counts to whole calls. The percentage uses the unrounded estimates, so dividing the displayed numbers can give a slightly different result.
 
@@ -273,9 +279,9 @@ The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx o
 
 ![Errors per second and provider error percentage with HTTP errors grouped by code during a simulated incident](../assets/provider-failures.png)
 
-**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Missing heads** means at least one selected app and provider lacks recent block data. **Quiet** means the rules evaluated without an open incident and the reporting targets have heads. A single measured provider still cannot establish peer lag, **Awaiting rules** means request data arrived before the first incident-rule sample, and **No samples** means there was no matching request telemetry.
+**Incidents.** The status card shows **Firing** if any selected incident is firing, then **Pending** if any is waiting for its hold time. Compare the two error charts with the dashed 5% line. The first counts HTTP failures, rate limits, timeouts and network failures. The second counts provider JSON-RPC errors and invalid responses, including failures inside HTTP 200. A rate limit inside HTTP 200 goes in the first chart. Each rule fires after its own three-minute ratio exceeds 5% for one minute at more than 0.1 classified calls/s. **Missing heads** means at least one selected app and provider lacks recent block data. **Quiet** means the rules evaluated without an open incident and the reporting targets have heads. A single measured provider still cannot establish peer lag. **Awaiting rules** means there is traffic but no incident check in the last hour. **No samples** means there was no matching request telemetry.
 
-In this local simulation, all five alerts fired for one endpoint. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
+This local replay uses five simulated incidents across five endpoints. Head age and estimated lag crossed their thresholds. The block count stays neutral because the time represented by a block varies by network.
 
 ![Five firing incidents, head age and estimated lag in red, and the matching threshold charts](../assets/incidents-firing.png)
 
@@ -285,7 +291,19 @@ For a **Stale**, **Lagging**, or **Slow** incident, select its network and provi
 
 **Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Coverage · 7d** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For gaps, check [Prometheus Rules](http://localhost:9090/rules) and `increase(prometheus_rule_evaluation_failures_total[1h])`. The bundled stack scrapes itself. An empty result means the query has no samples. Check [targets](http://localhost:9090/targets) or look for `prometheus_rule_evaluation_failures_total` directly in [Prometheus metrics](http://localhost:9090/metrics).
 
-Incident indicators ignore alert samples older than 90 seconds. Keep incident evaluations at the supplied 30-second interval. If recording stops, the dashboard shows **Awaiting rules** while request samples remain.
+### Gaps in incident history
+
+The incident rules run every 30 seconds. Grafana allows 15 more seconds for each check to finish. A newer check supersedes the previous alert state as soon as it arrives. Keep the browser and Prometheus clocks synchronized. Clock differences larger than the grace period can still cause false gaps.
+
+With request samples present, **Rule gap** means the last check is at least 45 seconds old. Grafana looks back one hour for the latest recorded check, even when the ordinary Prometheus lookback is shorter. If it finds no check in that hour, the dashboard shows **Awaiting rules**. A break in history leaves recovery unconfirmed.
+
+**Missed checks** counts missing 30-second intervals between the first and last checks recorded in the selected range. It needs two samples and counts each missing interval once across the entire rule group, regardless of provider filters. An ongoing gap appears in **Status** before it contributes to the count. The count updates when checks resume, provided the selected range still includes both sides of the gap. Zoom in to see short gaps between chart points.
+
+In this local replay, two missed checks interrupt the red bar. The alert is still firing when the next check arrives.
+
+![Incident history showing two amber rule gaps and the HTTP alert still firing](../assets/incident-gaps.png)
+
+Check [Prometheus rules](http://localhost:9090/rules) for evaluation errors and [active alerts](http://localhost:9090/alerts) for current state. If Prometheus scrapes itself, inspect `prometheus_rule_group_iterations_missed_total` and `prometheus_rule_evaluation_failures_total` for the incident group. Check rule duration, host load, clock adjustments and suspended VMs. The counter reports scheduler skips, while Grafana counts missing stored samples. They can differ. Check the original signal and scrape health before treating a gap as a clearance.
 
 ## What it does to your requests
 

@@ -15,6 +15,7 @@ from ._contract import (
     CALLER_PATTERNS,
     CHAINS,
     METHODS,
+    METRIC_HELP,
     RATE_PATTERNS,
 )
 
@@ -444,7 +445,7 @@ class Xray:
                     seen.add(name)
                     lines.extend(
                         [
-                            f"# HELP {name} rpc-xray {name.removeprefix('rpc_xray_')}.",
+                            f"# HELP {name} {METRIC_HELP[name]}",
                             f"# TYPE {name} {kind}",
                         ]
                     )
@@ -459,7 +460,7 @@ class Xray:
                     seen.add(name)
                     lines.extend(
                         [
-                            f"# HELP {name} Duration of JSON-RPC HTTP requests.",
+                            f"# HELP {name} {METRIC_HELP[name]}",
                             f"# TYPE {name} histogram",
                         ]
                     )

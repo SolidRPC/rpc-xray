@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 contract = json.loads((ROOT / "spec/contract.json").read_text())
 names = {
+    "metricHelp": "METRIC_HELP",
     "methods": "METHODS",
     "chains": "CHAINS",
     "buckets": "BUCKETS",
