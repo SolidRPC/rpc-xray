@@ -523,3 +523,50 @@ func TestRollingHighExpiresDuringRecovery(t *testing.T) {
 		}
 	}
 }
+
+func TestRawResultHeadAndDuplicateKeys(t *testing.T) {
+	r := parseRequest([]byte(`{"id":1,"method":"eth_getBlockByNumber","params":["latest",true]}`))
+	for _, tc := range []struct {
+		result  string
+		outcome string
+		head    uint64
+	}{
+		{`{"number":"0x10","transactions":[{"data":"},[\"]","number":"0xff"}]}`, "ok", 16},
+		{`{"numb\u0065r":"0x2a"}`, "ok", 42},
+		{`{"Number":"0x2a"}`, "ok", 0},
+		{`{"number":"0x01","numb\u0065r":"0x02"}`, "rpc_error", 0},
+		{`{"transactions":[],"transactions":null}`, "rpc_error", 0},
+		{`{"number":12}`, "ok", 0},
+		{`[{"number":"0x10"}]`, "ok", 0},
+		{`[1,]`, "rpc_error", 0},
+	} {
+		res := []byte(` { "result" : ` + tc.result + ` , "jsonrpc" : "2.0", "id":1 } `)
+		if got := classify(r, 200, res, "")[0].Outcome; got != tc.outcome {
+			t.Errorf("%s: got %s", tc.result, got)
+		}
+		if head, ok := headFrom(r, res); ok != (tc.head != 0) || head != tc.head {
+			t.Errorf("%s: got %d, %t", tc.result, head, ok)
+		}
+	}
+}
+
+func FuzzClassify(f *testing.F) {
+	f.Add(requestBody, successBody)
+	f.Add(`{"id":1,"method":"eth_getBlockByNumber","params":["latest",true]}`, `{"jsonrpc":"2.0","id":1,"result":{"number":"0x10","transactions":[{"data":"},[\"]"}]}}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"id":2,"result":"0x10"}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"res\u0075lt":null}`)
+	f.Add(requestBody, `{"jsonrpc":"2.0","id":1,"result":[`)
+	f.Add("["+requestBody+"]", "["+successBody+"]")
+	f.Fuzz(func(t *testing.T, requestText, replyText string) {
+		req := parseRequest([]byte(requestText))
+		if req == nil {
+			return
+		}
+		reply := []byte(replyText)
+		entries := classify(req, 200, reply, "")
+		if len(entries) != len(req.calls) {
+			t.Fatalf("got %d outcomes for %d calls", len(entries), len(req.calls))
+		}
+		headFrom(req, reply)
+	})
+}

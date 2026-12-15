@@ -76,7 +76,11 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if response.ContentLength > int64(t.Xray.options.MaxBodyBytes) || (encoding != "" && encoding != "identity") || response.Body == nil {
 		o.Finish(response.StatusCode, nil, "")
 	} else {
-		response.Body = &bodyCapture{inner: response.Body, observation: o, status: response.StatusCode, cap: t.Xray.options.MaxBodyBytes, body: make([]byte, 0), remaining: response.ContentLength, context: r.Context(), cancel: r.Cancel}
+		response.Body = &bodyCapture{
+			inner: response.Body, observation: o, status: response.StatusCode,
+			cap: t.Xray.options.MaxBodyBytes, body: make([]byte, 0, max(0, response.ContentLength)),
+			remaining: response.ContentLength, context: r.Context(), cancel: r.Cancel,
+		}
 	}
 	return response, err
 }

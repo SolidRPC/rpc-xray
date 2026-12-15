@@ -84,69 +84,99 @@ func idKey(value any) string {
 	return sign + significand + "e" + exponent.String()
 }
 
-func decodeEnvelope(decoder *json.Decoder, body []byte) (any, bool) {
-	token, err := decoder.Token()
-	if err != nil {
-		return nil, false
-	}
-	if token != json.Delim('{') {
-		if token == json.Delim('[') {
-			for decoder.More() {
-				var discard json.RawMessage
-				if decoder.Decode(&discard) != nil {
-					return nil, false
+func nextValidatedValue(data []byte) (json.RawMessage, []byte) {
+	data = bytes.TrimLeft(data, " \t\r\n,:")
+	depth := 0
+	for i := 0; i < len(data); i++ {
+		switch data[i] {
+		case '"':
+			for i++; i < len(data); i++ {
+				if data[i] == '\\' {
+					i++
+					continue
+				}
+				if data[i] == '"' {
+					break
 				}
 			}
-			_, err = decoder.Token()
+			if depth == 0 {
+				return data[:i+1], data[i+1:]
+			}
+		case '[', '{':
+			depth++
+		case ']', '}':
+			if depth == 0 {
+				return data[:i], data[i:]
+			}
+			depth--
+			if depth == 0 {
+				return data[:i+1], data[i+1:]
+			}
+		case ',', ' ', '\t', '\n', '\r':
+			if depth == 0 {
+				return data[:i], data[i:]
+			}
 		}
-		return nil, err == nil
 	}
-	object, duplicate, err := decodeObject(decoder, body, true)
-	if err != nil {
-		return nil, false
+	return data, nil
+}
+
+func decodeEnvelope(raw json.RawMessage) any {
+	if raw[0] != '{' {
+		return nil
 	}
+	object, duplicate := decodeObject(raw, "")
 	if duplicate {
 		object["id"] = false
 	}
-	return object, true
+	return object
 }
 
-func decodeObject(decoder *json.Decoder, body []byte, envelope bool) (map[string]any, bool, error) {
+func decodeObject(raw json.RawMessage, parent string) (map[string]any, bool) {
 	object := make(map[string]any)
 	duplicate := false
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return nil, false, err
+	fields := bytes.TrimSpace(raw[1 : len(raw)-1])
+	for len(fields) > 0 {
+		key, rest := nextValidatedValue(fields)
+		value, remaining := nextValidatedValue(rest)
+		fields = remaining
+		var name string
+		if bytes.IndexByte(key, '\\') < 0 {
+			name = string(key[1 : len(key)-1])
+		} else if json.Unmarshal(key, &name) != nil {
+			return object, true
 		}
-		name := key.(string)
 		if _, exists := object[name]; exists {
 			duplicate = true
 		}
-		start := decoder.InputOffset()
-		if envelope && (name == "result" || name == "error") && bytes.HasPrefix(bytes.TrimLeft(body[start:], " \t\n\r:"), []byte("{")) {
-			if _, err := decoder.Token(); err != nil {
-				return nil, false, err
-			}
-			value, repeated, err := decodeObject(decoder, body, false)
-			if err != nil {
-				return nil, false, err
-			}
-			duplicate = duplicate || repeated
+		switch {
+		case parent == "result":
 			object[name] = value
-			continue
+		case parent == "" && (name == "result" || name == "error") && value[0] == '{':
+			inner, repeated := decodeObject(value, name)
+			duplicate = duplicate || repeated
+			object[name] = inner
+		case parent == "" && name == "result":
+			object[name] = value
+		case parent == "" && name == "id" && !validIDUnicode(value):
+			object[name] = false
+		default:
+			var decoded any
+			if value[0] == '-' || (value[0] >= '0' && value[0] <= '9') {
+				decoded = json.Number(value)
+			} else if value[0] == '[' || value[0] == '{' {
+				decoder := json.NewDecoder(bytes.NewReader(value))
+				decoder.UseNumber()
+				if decoder.Decode(&decoded) != nil {
+					return object, true
+				}
+			} else if json.Unmarshal(value, &decoded) != nil {
+				return object, true
+			}
+			object[name] = decoded
 		}
-		var value any
-		if err := decoder.Decode(&value); err != nil {
-			return nil, false, err
-		}
-		if envelope && name == "id" && !validIDUnicode(body[start:decoder.InputOffset()]) {
-			value = false
-		}
-		object[name] = value
 	}
-	_, err := decoder.Token()
-	return object, duplicate, err
+	return object, duplicate
 }
 
 func validIDUnicode(raw []byte) bool {
@@ -179,21 +209,15 @@ func decodeJSON(body []byte) (any, bool) {
 		return nil, false
 	}
 	body = bytes.TrimSpace(body)
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
 	if body[0] != '[' {
-		return decodeEnvelope(decoder, body)
-	}
-	if _, err := decoder.Token(); err != nil {
-		return nil, false
+		return decodeEnvelope(body), true
 	}
 	var items []any
-	for decoder.More() {
-		item, ok := decodeEnvelope(decoder, body)
-		if !ok {
-			return nil, false
-		}
-		items = append(items, item)
+	rest := bytes.TrimSpace(body[1 : len(body)-1])
+	for len(rest) > 0 {
+		raw, remaining := nextValidatedValue(rest)
+		items = append(items, decodeEnvelope(raw))
+		rest = remaining
 	}
 	return items, true
 }
@@ -363,8 +387,9 @@ func classifyBody(r *request, body []byte, all func(string) []Entry) []Entry {
 }
 
 func hexHead(value any) (uint64, bool) {
-	text, ok := value.(string)
-	if !ok || len(text) < 3 || len(text) > 18 || text[:2] != "0x" {
+	raw, ok := value.(json.RawMessage)
+	var text string
+	if !ok || len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &text) != nil || len(text) < 3 || len(text) > 18 || text[:2] != "0x" {
 		return 0, false
 	}
 	head, err := strconv.ParseUint(text[2:], 16, 64)

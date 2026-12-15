@@ -8,6 +8,7 @@ Update both dashboards, the Prometheus rules and the Alertmanager configuration 
 - Show network, provider and status labels even with a single bar. Show the last rate for overlapping failure series and distinguish stale heads from missing measurements.
 - JavaScript `serveMetrics()` waits for the listen attempt and logs a startup failure once through the configured logger without rejecting.
 - Allow 15 seconds for each incident check to finish. Use `rpc_xray:incident_evaluation_timestamp_seconds` to flag ongoing gaps for up to an hour and count missing checks between recorded evaluations. Show the UTC offset beside the history end time.
+- Reduce Go response allocations by retaining raw result data and sizing the capture buffer from a known, in-limit Content-Length.
 - Link every opening and clearance to the corresponding threshold chart. Pin clearance charts and HTTP error codes to the 15 minutes ending at clearance. Keep the recent successful calls link live.
 - Share Prometheus HELP descriptions across all four SDKs and expand guidance on retries, probes, response bodies, serving metrics and shutdown. Metric names and labels are unchanged.
 
