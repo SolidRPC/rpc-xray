@@ -365,3 +365,25 @@ resume:
 		}
 	}
 }
+
+func TestCallerErrorAtHTTP400(t *testing.T) {
+	const body = `{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"invalid params"}}`
+	x := New(Options{DisableProbes: true})
+	transport := Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	req, _ := http.NewRequest("POST", "http://fixture.test", strings.NewReader(requestBody))
+	res, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 400 || string(got) != body {
+		t.Fatal(res.StatusCode, string(got), err)
+	}
+	m := x.Metrics()
+	if !strings.Contains(m, `status_code="400"} 1`) || !strings.Contains(m, `outcome="caller_error"} 1`) {
+		t.Fatal(m)
+	}
+}

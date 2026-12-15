@@ -48,6 +48,294 @@
     ]
   },
   {
+    "name": "HTTP 400 invalid parameters",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 422 invalid parameters",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 422,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 499 invalid parameters",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 499,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 execution reverted",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":3,\"message\":\"execution reverted\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 plain text",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "invalid params",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 missing body",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": null,
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 internal error",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"internal error\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 rate limit body",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":429,\"message\":\"rate limited\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 success envelope",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"0x12\"}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 mismatched ID",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 invalid version",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"1.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 malformed envelope",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"},\"result\":null}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 401 overrides method not found",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 401,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 401 overrides execution reverted",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 401,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"execution reverted\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 403 overrides method not found",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 403,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 403 overrides execution reverted",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\"}",
+    "status": 403,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"execution reverted\"}}",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 401 unauthorized",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 401,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"unauthorized\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 403 access denied",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 403,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"forbidden\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 429 caller rejection",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 429,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "rate_limited"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 503 caller rejection",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]}",
+    "status": 503,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 reversed mixed batch",
+    "request": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"eth_call\",\"params\":[]}]",
+    "status": 400,
+    "response": "[{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32603,\"message\":\"internal error\"}},{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}]",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      },
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 missing batch entry",
+    "request": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"eth_call\",\"params\":[]}]",
+    "status": 400,
+    "response": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"invalid params\"}}]",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      },
+      {
+        "method": "eth_call",
+        "outcome": "http_error"
+      }
+    ]
+  },
+  {
+    "name": "HTTP 400 rejected batch",
+    "request": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getBalance\",\"params\":[\"0xzz\",\"latest\"]},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"eth_call\",\"params\":[]}]",
+    "status": 400,
+    "response": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"invalid request\"}}",
+    "expected": [
+      {
+        "method": "eth_getBalance",
+        "outcome": "caller_error"
+      },
+      {
+        "method": "eth_call",
+        "outcome": "caller_error"
+      }
+    ]
+  },
+  {
     "name": "http 403",
     "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
     "status": 403,

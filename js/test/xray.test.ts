@@ -796,3 +796,25 @@ test("head progress after a sustained rollback", async (t) => {
     x.close();
   }
 });
+
+test("fetch preserves a caller error and its HTTP 400 status", async () => {
+  const instance = new Xray({ probeIntervalSeconds: 0 });
+  const body = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    error: { code: -32602, message: "invalid params" },
+  });
+  const wrapped = instance.wrap(
+    async (_url: string, _init?: RequestInit) => new Response(body, { status: 400 }),
+    { chain: "base" },
+  );
+  try {
+    const response = await wrapped("https://rpc.example", rpc("eth_call"));
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), body);
+    const text = await until(() => instance.metrics(), /outcome="caller_error"/);
+    assert.match(text, /status_code="400"} 1/);
+  } finally {
+    instance.close();
+  }
+});

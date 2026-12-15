@@ -103,7 +103,7 @@ tests:
             exp_annotations:
               incident: "Failing requests"
               summary: "ethereum: 10% request failure rate on a.example"
-              description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected."
+              description: "More than 5% of classified requests over 3 minutes returned HTTP 4xx or 5xx, were rate limited, timed out or never connected. Identified caller errors are excluded."
       - eval_time: 6m
         alertname: RpcXrayRpcErrors
         exp_alerts: []
