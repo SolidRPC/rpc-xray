@@ -2,6 +2,8 @@
 
 ## 0.4.4
 
+[Examples with published 0.4.4 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/15135ab64635582490338c37c8ef065bf12b4102/examples)
+
 Update both dashboards, the Prometheus rules and the Alertmanager configuration together. Keep the 30-second incident interval. Existing 0.4.3 exporters work with the new monitoring files. Upgrade all SDKs to 0.4.4 for consistent HTTP error classification.
 
 - Recognize JSON-RPC caller mistakes on HTTP 4xx except 401, 403 and 429 in all four SDKs. These calls retain their HTTP status and no longer count as provider failures.
