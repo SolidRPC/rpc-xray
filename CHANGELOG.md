@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.5
 
 - JavaScript counts bare aborts, including viem deadlines, as timeouts. Pass an explicit reason such as `controller.abort(new Error("stop polling"))` to mark a cancellation. The Node example separates its 4.5-second deadline from shutdown.
-- JavaScript and Go preserve independent connection failures during cleanup or shared cancellation. The Slow alert and its Grafana chart now exclude cancellations from the traffic minimum.
+- JavaScript and Go preserve independent connection failures during cleanup or shared cancellation. In Go, a timeout propagated as the cause of a sibling cancellation counts as `cancelled` on that sibling. The Slow alert and its Grafana chart now exclude cancellations from the traffic minimum.
 - All four SDKs distinguish `cancelled` from `timeout`. Cancelled calls count toward traffic and coverage but do not affect latency, extra wait or failure rates. Update both Grafana dashboards and the Prometheus rules before upgrading the SDKs. Historical samples keep their original outcomes.
 - The integration guides explain first-call costs, retries, metrics registries and startup errors, body inspection limits, receipt lookups, probe authentication and how each client reports cancellation.
 

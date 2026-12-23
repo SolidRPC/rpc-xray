@@ -20,7 +20,7 @@ from ._contract import (
     RATE_PATTERNS,
 )
 
-VERSION = "0.4.4"
+VERSION = "0.4.5"
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 STALE_SECONDS = 180
 HEAD_FRESH_SECONDS = 120
