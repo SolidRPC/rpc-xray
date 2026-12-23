@@ -157,10 +157,10 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 | Language | Supported integration | Package | Complete example |
 |---|---|---|---|
-| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.4.4 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.4.4) | [Node.js](examples/plain-node/README.md) |
-| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.4.4 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.4.4/) | [Python](examples/plain-python/README.md) |
-| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.4.4](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.4.4) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
-| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.x from 2.5 | [solidrpc-rpc-xray 0.4.4 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.4.4) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
+| [JavaScript / TypeScript](js/README.md) | fetch, viem, ethers | [@solidrpc/rpc-xray 0.4.5 on npm](https://www.npmjs.com/package/@solidrpc/rpc-xray/v/0.4.5) | [Node.js](examples/plain-node/README.md) |
+| [Python](python/README.md) | HTTPX sync and async, requests, web3.py HTTPProvider | [solidrpc-rpc-xray 0.4.5 on PyPI](https://pypi.org/project/solidrpc-rpc-xray/0.4.5/) | [Python](examples/plain-python/README.md) |
+| [Go](go/README.md) | `net/http`, `go-ethereum` | [github.com/SolidRPC/rpc-xray/go v0.4.5](https://pkg.go.dev/github.com/SolidRPC/rpc-xray/go@v0.4.5) | [HTTP](examples/plain-go/README.md), [go-ethereum](examples/go-ethereum/README.md) |
+| [Rust](rust/README.md) | reqwest 0.13, Alloy 2.x from 2.5 | [solidrpc-rpc-xray 0.4.5 on crates.io](https://crates.io/crates/solidrpc-rpc-xray/0.4.5) | [reqwest](examples/plain-rust/README.md), [Alloy](examples/alloy/README.md) |
 
 <a id="development-and-release-testing"></a>
 
