@@ -160,7 +160,17 @@ async def test_async_and_cancellation():
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-    assert 'outcome="timeout"} 1' in xray.metrics()
+    metrics = xray.metrics()
+    assert 'outcome="cancelled"} 1' in metrics
+    assert 'outcome="timeout"' not in metrics
+    assert metrics.count('status_code="200"} 1') == 1
+    assert sum(
+        sample.value
+        for family in text_string_to_metric_families(metrics)
+        for sample in family.samples
+        if sample.name == "rpc_xray_request_duration_seconds_count"
+    ) == 1
+    assert xray._failed == 0
 
 
 def test_fail_open_non_rpc_and_streaming_request():

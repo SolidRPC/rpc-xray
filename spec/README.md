@@ -25,7 +25,8 @@ One outcome per JSON-RPC call. A batch yields one outcome per entry.
 | `rate_limited` | HTTP 429, or an HTTP 2xx JSON-RPC error that says the caller was throttled |
 | `rpc_error` | HTTP 2xx carrying a JSON-RPC error that is the provider's fault, or a body that is not valid JSON-RPC |
 | `caller_error` | HTTP 2xx or 4xx (except 401, 403 and 429) carrying a JSON-RPC error caused by the request itself, such as a revert, invalid parameters, an unknown method, a rejected transaction |
-| `timeout` | A transport operation was aborted or timed out, including an inspected response-body read in native adapters |
+| `timeout` | A transport timeout or expired request deadline, including during a response-body read |
+| `cancelled` | The application stopped waiting before the exchange finished, including during an observed body read |
 | `network` | A transport operation failed for another reason, including an inspected response-body read in native adapters |
 
 A successful reply needs `"jsonrpc": "2.0"`, a matching string or numeric ID and a `result` field. A null result is valid. A missing, null, mismatched or ambiguous ID counts as `rpc_error` on a result. Repeated fields in a request or reply envelope prevent a confirmed success and a passive head update. A reply also counts as `rpc_error` with both `result` and `error`, even when `error` is null. A single call expects an object and a batch expects an array. An explicit error with a missing or null ID can reject the entire request. HTTP and transport failures keep their own classifications. An ID containing an unpaired Unicode surrogate cannot confirm success, even if echoed exactly. Use unique string IDs or safe integers. JavaScript accepts only safe integers as numeric IDs. Duplicate request or response IDs invalidate the affected entries. Only matching result envelopes can update a passive head. Explicit errors can still be classified when the version is omitted. An explicitly invalid version counts as `rpc_error`. Body completion follows the client decoder. The SDK does no independent compression integrity check.
@@ -38,7 +39,9 @@ Classification order for a JSON-RPC error object `{code, message}`:
 
 HTTP 429 is always `rate_limited`. HTTP 401, 403 and 5xx always count as `http_error`, so authentication and access failures remain visible even if the body matches a caller error. For every other HTTP 4xx, apply the same reply and ID checks as for HTTP 2xx. Keep `caller_error` for each identified caller mistake and record `http_error` for every other entry, including missing, unreadable or malformed replies. The HTTP response counter keeps the original status code. The Alloy HTTP transport observes status before Alloy's packet decoding can discard it.
 
-Batches: each request entry takes the outcome of the response entry with the same `id`. An entry with no matching response is `rpc_error`. A single error object with a null or missing ID rejects the whole batch, so each entry takes that error outcome. Any other singleton response to a batch is malformed and every entry receives `rpc_error`. Request counters count logical JSON-RPC items, while the duration histogram counts HTTP exchanges. One HTTP batch containing three calls adds three request observations and one duration observation.
+A cancellation records one `cancelled` outcome per pending call. Keep any HTTP status already observed. HTTP errors take precedence over a later cancellation or timeout. When an outer timer cancels a task or drops a future, the transport can see only the cancellation. Configure the HTTP client deadline when you need that expiry counted as `timeout`.
+
+In a batch, each request entry takes the outcome of the response entry with the same `id`. An entry with no matching response is `rpc_error`. A single error object with a null or missing ID rejects the whole batch, so each entry takes that error outcome. Any other singleton response to a batch is malformed and every entry receives `rpc_error`. Request counters count logical JSON-RPC items, while the duration histogram counts HTTP exchanges. One completed HTTP batch containing three calls adds three request observations and one duration observation. A cancelled batch adds three cancelled calls and no duration.
 
 ## Labels
 
@@ -47,7 +50,7 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `chain` | A name from the built-in chain list, `eip155:<id>` for other chains, or `unknown` |
 | `provider` | URL host, lower-cased, including any non-default port. Endpoints beyond the first 32 use `other` and keep their supplied chain label. JavaScript uses `unknown` when an overflow call has no supplied chain. |
 | `method` | A name from the built-in method list, `other` for anything else, `batch` on the duration histogram for a batched request |
-| `outcome` | One of the eight outcomes above |
+| `outcome` | One of the outcomes above |
 | `status_code` | The three-digit HTTP status observed by the adapter, from `100` through `599` |
 
 ## Metrics
@@ -71,10 +74,11 @@ Batches: each request entry takes the outcome of the response entry with the sam
 | `rpc_xray_info` | gauge | `version`, `lang`, `classification` |
 
 - Response bytes count complete decoded bodies within the capture limit, once per HTTP exchange. Headers, probes, incomplete reads and still-encoded bodies are excluded. A declared Content-Length never supplies a measurement. Compare `rpc_xray_sized_responses_total` with `rpc_xray_http_responses_total` to check coverage.
-- Each observed application HTTP response increments its exact status code once, including a response to a JSON-RPC batch. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"`, and each call keeps its classified outcome. A body read failure after headers retains the observed code. A connection failure or timeout before headers contributes only to the call outcome. SDK probes have their own counter. The HTTP client determines which responses an adapter sees during redirects or retries.
+- Each observed application HTTP response increments its exact status code once, including a response to a JSON-RPC batch. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"`, and each call keeps its classified outcome. A body read failure after headers retains the observed code. A connection failure, cancellation or timeout before headers contributes only to the call outcome. SDK probes have their own counter. The HTTP client determines which responses an adapter sees during redirects or retries.
 - Histogram buckets, in seconds: 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10.
+- Calls classified as `cancelled` count toward traffic and classification coverage. They contribute no duration, extra wait or failures. Dashboards and incident rules exclude them from both sides of success and error ratios.
 - Duration includes the observed body read, including HTTP error bodies. Rust measures through completion, failure or drop, even when parsing is skipped. Other adapters can finish earlier when inspection reaches its size limit or the body is unavailable. Consume or close responses promptly. HTTP 429 and other HTTP error statuses keep their classification if a later body read fails.
-- `rpc_xray_slow_seconds_total` adds `duration - 1` for every request slower than 1 second.
+- `rpc_xray_slow_seconds_total` adds `duration - 1` for every recorded duration above 1 second.
 - `rpc_xray_head_lag_blocks` is the highest head among the endpoints of the same chain minus this endpoint's head.
 
 ## Head probe

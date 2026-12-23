@@ -208,6 +208,32 @@ tests = [
         ],
     ),
     test(
+        "caller cancellations count as traffic but cannot dilute failures",
+        [verified_info, count("ok", "0+9x20"), count("timeout", "0+1x20"), count("cancelled", "0+10x20")],
+        [
+            check("Est. requests", scalar(200)),
+            check("Classified calls", scalar(100)),
+            check("Classified requests", scalar(100)),
+            check("Classification coverage", scalar(1)),
+            check("Est. errors", scalar(10)),
+            check("Errors/s", scalar(1 / 30)),
+            check("Success rate over time", scalar(0.9)),
+            check("Provider error rate", scalar(0.1)),
+        ],
+    ),
+    test(
+        "cancellations alone imply neither failures nor success",
+        [verified_info, count("cancelled", "0+10x20")],
+        [
+            check("Est. requests", scalar(100)),
+            check("Est. errors", scalar(0)),
+            check("Classified calls", scalar(0)),
+            check("Unverified", scalar(0)),
+            check("Success rate", []),
+            check("Provider error rate", []),
+        ],
+    ),
+    test(
         "unknown only",
         [verified_info, count("unverified", "0+10x20")],
         [

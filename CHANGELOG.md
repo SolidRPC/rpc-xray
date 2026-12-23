@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- All four SDKs distinguish `cancelled` from `timeout`. Cancelled calls count toward traffic and coverage but do not affect latency, extra wait or failure rates. Update both Grafana dashboards and the Prometheus rules before upgrading the SDKs. Historical samples keep their original outcomes.
+- The integration guides explain first-call costs, retries, metrics registries and startup errors, body inspection limits, receipt lookups, probe authentication and how each client reports cancellation.
+
 ## 0.4.4
 
 [Examples with published 0.4.4 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/15135ab64635582490338c37c8ef065bf12b4102/examples)

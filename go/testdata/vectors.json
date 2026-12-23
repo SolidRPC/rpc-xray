@@ -540,6 +540,37 @@
     ]
   },
   {
+    "name": "caller cancelled before headers",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
+    "failure": "cancelled",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "cancelled"
+      }
+    ]
+  },
+  {
+    "name": "caller cancelled a batch while reading HTTP 200",
+    "request": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_blockNumber\"},{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"eth_call\"},{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"eth_getBalance\"}]",
+    "status": 200,
+    "failure": "cancelled",
+    "expected": [
+      {
+        "method": "eth_blockNumber",
+        "outcome": "cancelled"
+      },
+      {
+        "method": "eth_call",
+        "outcome": "cancelled"
+      },
+      {
+        "method": "eth_getBalance",
+        "outcome": "cancelled"
+      }
+    ]
+  },
+  {
     "name": "timeout",
     "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
     "failure": "timeout",

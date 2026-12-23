@@ -243,7 +243,7 @@ export class Xray {
             },
             async (error) => {
               const active = await context;
-              if (active) this.onFailure(active, abortSource?.signal?.reason ?? error, started);
+              if (active) this.onFailure(active, error, started, abortSource?.signal);
             },
           )
           .catch(() => undefined);
@@ -526,17 +526,29 @@ export class Xray {
       this.staleSeen = true;
   }
 
-  private failureKind(error: unknown): "timeout" | "network" {
-    const name = (error as { name?: unknown } | null)?.name;
-    return name === "AbortError" ||
-      name === "TimeoutError" ||
-      (error as { code?: unknown } | null)?.code === "TIMEOUT"
-      ? "timeout"
-      : "network";
+  private failureKind(
+    error: unknown,
+    signal?: AbortSignal | null,
+  ): "cancelled" | "timeout" | "network" {
+    const reason = (signal?.reason ?? error) as { name?: unknown; code?: unknown } | null;
+    if (reason?.name === "TimeoutError" || reason?.code === "TIMEOUT") return "timeout";
+    if (
+      signal?.aborted ||
+      reason?.name === "AbortError" ||
+      reason?.code === "ABORT_ERR" ||
+      reason?.code === "CANCELLED"
+    )
+      return "cancelled";
+    return "network";
   }
 
-  private onFailure(context: Context, error: unknown, started: number): void {
-    const kind = this.failureKind(error);
+  private onFailure(
+    context: Context,
+    error: unknown,
+    started: number,
+    signal?: AbortSignal | null,
+  ): void {
+    const kind = this.failureKind(error, signal);
     this.finish(context, classifyFailure(context.request, kind), started);
   }
 
@@ -591,10 +603,7 @@ export class Xray {
           const entries =
             status >= 400
               ? classifyResponse(context.request, status, undefined)
-              : classifyFailure(
-                  context.request,
-                  this.failureKind(abortSource?.signal?.reason ?? error),
-                );
+              : classifyFailure(context.request, this.failureKind(error, abortSource?.signal));
           this.finish(context, entries, started, status);
         } catch {
           return;
@@ -644,13 +653,15 @@ export class Xray {
     }
     const first = item.entries[0];
     if (!first) return;
-    this.registry.observe(
-      "rpc_xray_request_duration_seconds",
-      { ...base, method: item.batch ? "batch" : first.method },
-      item.seconds,
-    );
-    if (item.seconds > 1) {
-      this.registry.inc("rpc_xray_slow_seconds_total", base, item.seconds - 1);
+    if (first.outcome !== "cancelled") {
+      this.registry.observe(
+        "rpc_xray_request_duration_seconds",
+        { ...base, method: item.batch ? "batch" : first.method },
+        item.seconds,
+      );
+      if (item.seconds > 1) {
+        this.registry.inc("rpc_xray_slow_seconds_total", base, item.seconds - 1);
+      }
     }
     if (this.total % 10_000 < item.entries.length) this.maybeOffer();
   }

@@ -20,19 +20,28 @@ func (b failingBody) Close() error             { return nil }
 
 func TestCancellationFailureClassification(t *testing.T) {
 	for _, phase := range []string{"headers", "body"} {
-		for _, mode := range []string{"legacy_cancel", "context_cancel", "expired_deadline", "future_deadline_network", "open_cancel_network", "network"} {
+		for _, mode := range []string{"legacy_cancel", "context_cancel", "cancel_before_deadline", "wrapped_cancel", "expired_deadline", "future_deadline_network", "open_cancel_network", "network"} {
 			t.Run(phase+"/"+mode, func(t *testing.T) {
 				ctx := context.Background()
 				var cancelChannel chan struct{}
 				outcome := "timeout"
 				switch mode {
 				case "legacy_cancel":
+					outcome = "cancelled"
 					cancelChannel = make(chan struct{})
 					close(cancelChannel)
 				case "context_cancel":
+					outcome = "cancelled"
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithCancel(ctx)
 					cancel()
+				case "cancel_before_deadline":
+					outcome = "cancelled"
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, time.Minute)
+					cancel()
+				case "wrapped_cancel":
+					outcome = "cancelled"
 				case "expired_deadline":
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
@@ -49,6 +58,9 @@ func TestCancellationFailureClassification(t *testing.T) {
 					outcome = "network"
 				}
 				original := errors.New("transport failure")
+				if mode == "wrapped_cancel" {
+					original = errors.Join(original, context.Canceled)
+				}
 				if mode == "legacy_cancel" {
 					original = errors.New("net/http: request canceled")
 				}
@@ -71,6 +83,11 @@ func TestCancellationFailureClassification(t *testing.T) {
 				}
 				if err != original {
 					t.Fatal("original error identity changed")
+				}
+				metrics := x.Metrics()
+				if strings.Contains(metrics, "rpc_xray_request_duration_seconds_count") != (outcome != "cancelled") ||
+					strings.Contains(metrics, `status_code="200"} 1`) != (phase == "body") {
+					t.Fatal(metrics)
 				}
 				if !strings.Contains(x.Metrics(), `outcome="`+outcome+`"} 1`) {
 					t.Fatal(x.Metrics())

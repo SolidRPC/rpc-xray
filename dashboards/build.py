@@ -289,16 +289,16 @@ def range_outcomes(matcher):
 
 failed = range_outcomes(FAILED)
 caller = range_outcomes('outcome="caller_error"')
-errors = range_outcomes('outcome!~"ok|unverified"')
-classified_metric = f'rpc_xray_requests_total{{{SEL},outcome!="unverified"}}'
-classified = range_outcomes('outcome!="unverified"')
+errors = range_outcomes('outcome!~"ok|unverified|cancelled"')
+classified_metric = f'rpc_xray_requests_total{{{SEL},outcome!~"unverified|cancelled"}}'
+classified = range_outcomes('outcome!~"unverified|cancelled"')
 unverified = range_outcomes('outcome="unverified"')
 error_fraction = f"{errors} / ({classified} > 0)"
 selected_sources = f"present_over_time({TRAFFIC}[$__range])"
 capable = 'present_over_time(rpc_xray_info{classification="verified"}[$__range])'
 legacy = 'present_over_time(rpc_xray_info{classification!="verified"}[$__range])'
 missing_coverage = f"({selected_sources} unless on(job,instance) ({capable} unless on(job,instance) {legacy}))"
-coverage_help = "Calls with a known outcome divided by observed calls. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
+coverage_help = "Calls with a known outcome divided by observed calls. A caller cancellation is known but excluded from success and error rates. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
 response_bytes = f"rpc_xray_response_bytes_total{{{SEL}}}"
 http_responses = f"rpc_xray_http_responses_total{{{SEL}}}"
 rate_window = "$__rate_interval"
@@ -700,7 +700,7 @@ kpi(
     4,
     6,
     NEUTRAL,
-    "Calls with a known outcome, including failures. Subtract this from Est. requests to find unverified calls.",
+    "Calls used to calculate success and error rates. Excludes caller cancellations and unverified calls.",
     0,
     height=3,
 )
@@ -824,7 +824,7 @@ for panel_id, label, title, x in [
 
 rolling_requests = grouped(TRAFFIC, "", "rate", rate_window)
 rolling_errors = grouped(
-    f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
+    f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified|cancelled"}}',
     "",
     "rate",
     rate_window,
@@ -877,7 +877,7 @@ def performance_trends(label, name, rate_id, success_id, rate_box, success_box):
     denominator = grouped(TRAFFIC, label, "rate", rate_window)
     known = grouped(classified_metric, label, "rate", rate_window)
     failed_rate = grouped(
-        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
+        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified|cancelled"}}',
         label,
         "rate",
         rate_window,
@@ -1396,7 +1396,7 @@ kpi(
     32,
     6,
     NEUTRAL,
-    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Unverified calls are excluded. With incomplete or unknown coverage, a low rate stays neutral. Warnings and critical rates keep their colors.",
+    "Percentage of classified RPC calls counted as provider failures. For example, 5 provider failures in 100 calls give 5%. Caller errors count only in the denominator. Caller cancellations and unverified calls are excluded. With incomplete or unknown coverage, a low rate stays neutral. Warnings and critical rates keep their colors.",
     3,
     "Unmeasured",
 )
@@ -1478,7 +1478,7 @@ kpi(
     35,
     6,
     NEUTRAL,
-    "Calls with a known outcome over the selected range. Provider failures divided by this count gives the provider error rate.",
+    "Calls used to calculate provider error rate. Excludes caller cancellations and unverified calls.",
     0,
 )
 
@@ -1500,7 +1500,7 @@ distribution(
 panels[-1]["options"]["legend"].update(displayMode="list", values=["value"])
 panels[-1]["fieldConfig"]["overrides"] = http_error_colors
 
-non_ok = f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}'
+non_ok = f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified|cancelled"}}'
 mix = f'{summed(non_ok, " by (outcome)")} or on () label_replace(0 * {total}, "outcome", "Zero baseline", "__name__", ".*")'
 
 add(
@@ -1679,7 +1679,7 @@ ranking(
     "Networks by errors",
     "chain",
     grouped(
-        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified"}}',
+        f'rpc_xray_requests_total{{{SEL},outcome!~"ok|unverified|cancelled"}}',
         "chain",
         "increase",
         "$__range",

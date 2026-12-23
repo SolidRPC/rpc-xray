@@ -75,13 +75,17 @@ Import `rpcxray "github.com/SolidRPC/rpc-xray/go"`, `net/http`, and `time`. Put 
 
 The standalone SDK requires Go 1.23 or later. The go-ethereum example uses Go 1.24 or later. For `go-ethereum`, pass the matching HTTP client to `rpc.DialOptions(ctx, url, rpc.WithHTTPClient(ethereum))`, then construct `ethclient.NewClient(rpcClient)`. JSON-RPC calls made by that client flow through the wrapper.
 
+A valid `eth_getTransactionReceipt` response with `"result": null` counts as `ok`. The node answered that no receipt is available. The higher-level `ethclient.TransactionReceipt` method returns `ethereum.NotFound` for that answer.
+
 The [complete go-ethereum example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/go-ethereum/README.md) includes a runnable `ethclient` app, `/metrics`, graceful shutdown, local integration tests, and matching Prometheus configuration. It uses a separate module, so the SDK itself keeps its standard-library-only dependency footprint.
 
-The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The body wrapper copies at most 1 MiB as the caller reads, without reading ahead. Always close response bodies. Separate [head probes](#metrics-and-optional-probes) run by default when your app has not read a valid head in 15 seconds. If your app only calls `eth_getBalance`, expect the first head after one probe interval and the next scrape. Use `rpcxray.Options{DisableProbes: true}` for zero extra calls.
+The wrapper only inspects POST bodies that provide `Request.GetBody`. `http.NewRequest` supplies this for `bytes.Reader`, `bytes.Buffer`, and `strings.Reader`. Non-replayable streaming requests are skipped without consuming them. Responses retain their status, headers, and body bytes. The default inspection limit is 1 MiB per request or response body. The wrapper copies the response as the caller reads, without reading ahead. Always close response bodies. Separate [head probes](#metrics-and-optional-probes) run by default when your app has not read a valid head in 15 seconds. If your app only calls `eth_getBalance`, expect the first head after one probe interval and the next scrape. Use `rpcxray.Options{DisableProbes: true}` for zero extra calls.
+
+Set `rpcxray.Options{MaxBodyBytes: 2 << 20}` to inspect up to 2 MiB per body. Larger requests are skipped and larger successful responses can be `unverified`. For a known response length within the limit, the wrapper reserves that many bytes up front. Raising the cap increases potential memory use for every concurrent response.
 
 go-ethereum v1.17.5 drains the remaining HTTP body when closing a successful response. A custom JSON decoder can stop after the first value while chunks remain. For a trusted, bounded response you can finish reading with `_, err := io.Copy(io.Discard, resp.Body)` before closing. Check the error and keep application timeouts and size limits in place.
 
-Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. Read errors retain the original exception and count as `network` or `timeout` unless an HTTP error already determines the outcome.
+Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. The wrapper preserves the original error. Cancelling the request context counts as `cancelled`. Expired deadlines and client timeouts count as `timeout`. Other transport failures count as `network`. An HTTP error status already received takes precedence.
 
 `rpc_xray_requests_total` counts logical JSON-RPC items. One batch HTTP exchange containing three calls increments this counter three times, with each item's method and outcome. The duration histogram records the exchange once with `method="batch"`. go-ethereum reports item failures on each `rpc.BatchElem.Error`, so a nil error from `BatchCallContext` does not mean every item succeeded. Instrumentation preserves this behavior.
 
@@ -102,7 +106,7 @@ Application traffic can also measure freshness. A successful `eth_blockNumber` r
 
 If scheduled probes are off and your app never reads the latest head, run a separate head probe through an unwrapped client and call `telemetry.RecordProbe(url, chain, &head)`, or `nil` on failure. Probe results are also counted in `rpc_xray_probe_requests_total`. With no head observations, head gauges are absent. Metrics scrapes do not send RPC requests.
 
-For custom clients, `telemetry.Start(url, chain, requestBytes)` returns an optional observation with `Finish(status, responseBytes, failure)`. Supply an empty failure for HTTP responses or `timeout` / `network`. `Finish` is nil-safe and records at most once.
+For custom clients, `telemetry.Start(url, chain, requestBytes)` returns an optional observation with `Finish(status, responseBytes, failure)`. Supply an empty failure for HTTP responses or pass `timeout`, `network` or `cancelled`. `Finish` is nil-safe and records at most once.
 
 ## Test
 

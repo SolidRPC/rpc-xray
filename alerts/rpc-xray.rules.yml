@@ -47,7 +47,7 @@ groups:
       - record: rpc_xray:requests:rate3m
         expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m)
       - record: rpc_xray:classified:rate3m
-        expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="unverified"})
+        expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!~"unverified|cancelled"})
       - record: rpc_xray:transport_error_ratio:rate3m
         expr: |
           sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
@@ -88,9 +88,9 @@ groups:
           1 - (
             (sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
               or on (chain, provider)
-            (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})))
+            (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})))
               /
-            sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})
+            sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})
           )
 
   - name: rpc-xray.monitoring

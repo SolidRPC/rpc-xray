@@ -49,6 +49,8 @@ client = httpx.Client(transport=transport, timeout=4.5)
 
 Use the same registry for multiple networks. For example, inside the lifetime of the Ethereum client, open a second client with `with httpx.Client(transport=Transport(telemetry, chain="base"), timeout=4.5) as base:` and send Base calls through it. Close both clients before closing `telemetry`. A balance-only client can show missing heads until the first scheduled probe after 15 seconds and the next scrape.
 
+For streamed or compressed replies, see [response streaming and compression](#response-streaming-and-compression). The same inspection rules apply to sync and async HTTPX.
+
 ### Metrics handler
 
 For a standalone process, append this handler after creating the client. Run the file with `RPC_URL` set to your Ethereum endpoint. It serves [metrics](http://127.0.0.1:9464/metrics) on loopback by default. Set `PORT` if 9464 is busy and update your scrape target to match. For local Prometheus, scrape `127.0.0.1:9464`. If Prometheus runs in Docker, use the [network setup in the full example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md). Wait until the target is **UP** and `rpc_xray_info` returns 1 for this instance. Press Enter to send one call. Leave the process running through the next scrape. Press Enter again for another call or Ctrl+C to stop. In an existing web app, register the route on your server and reuse the same telemetry instance.
@@ -135,6 +137,10 @@ asyncio.run(main())
 Keep your existing client configuration, request URLs, headers, retry policy, and timeouts. For async clients use `AsyncTransport` with your `httpx.AsyncHTTPTransport` and pass it to `httpx.AsyncClient`. Close clients normally, including `await client.aclose()` for async clients.
 
 Expose `telemetry.metrics()` from the same instance at `GET /metrics` with `Content-Type: text/plain; version=0.0.4; charset=utf-8`. The [complete example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/plain-python/README.md) includes a server, polling, shutdown, and Prometheus configuration.
+
+If you cancel a pending HTTPX call before headers or during a read, `asyncio.CancelledError` propagates and the outcome is `cancelled`. An outer deadline that cancels the task looks the same to the transport. Use an HTTPX timeout to record `timeout` when the client raises `httpx.ReadTimeout`. An HTTP error status already received keeps its classification.
+
+### Response streaming and compression
 
 The adapters observe buffered POST requests. Streaming request bodies are skipped without reading them. Response bytes are copied as the application consumes the body, up to 1 MiB by default. Complete inspected bodies receive JSON-RPC classification. Oversized or prematurely closed responses can be `unverified`. The adapter never reads ahead or retries application calls. By default, it can send a separate `eth_blockNumber` probe every 15 seconds if the app has not read a valid head. Set `probe_interval_seconds=0` for passive measurement. Metrics appear when the body is consumed or closed, so close streamed responses even when you do not read them.
 
@@ -238,11 +244,15 @@ w3 = Web3(provider)
 
 Here `url` is your existing endpoint. Use the application's existing timeout and retry configuration when integrating. `instrument_requests` wraps each existing session adapter and preserves its configuration. See [how adapter retries are counted](#requests-without-web3py). Close the session when finished. Normal requests body consumption and `iter_content()` are observed, while direct lower-level raw methods other than `read()` and `stream()` are outside the adapter's inspection scope.
 
+Read the entire decoded reply to distinguish invalid parameters on HTTP 400 (`caller_error`) from an unread HTTP 400 (`http_error`). Closing a streamed response alone cannot identify the caller mistake.
+
 Gzip success and JSON-RPC error responses are classified when requests consumes them through `.content`, `.json()`, or `.iter_content()`. Raw `.read()` and `.stream()` calls are inspected when their bytes are unencoded or decoding is enabled with `decode_content=True` or `response.raw.decode_content = True`, and the underlying client supports that content encoding. Reading compressed raw bytes without decoding can leave a call `unverified`. The adapter never changes Accept-Encoding or performs its own decompression.
 
 The web3.py integration supports synchronous HTTPProvider on web3.py 7 and 8. AsyncHTTPProvider uses aiohttp and is not wrapped by this release. HTTPX async clients are supported through `AsyncTransport`.
 
-For other clients, `telemetry.start(url, chain, request_bytes)` returns an optional observation. Call `observation.finish(status, response_bytes)` once after the client's existing body read, or `observation.finish(failure="timeout")` / `failure="network"`. Preserve and re-raise the original exception.
+web3.py may send `eth_chainId` during `eth_call` even with SDK probes disabled. For example, 20 application reads in a local test produced 28 POSTs, including eight chain ID lookups with and without the wrapper. A valid `eth_getTransactionReceipt` reply with `result: null` counts as `ok` even when web3.py raises `TransactionNotFound`. The node answered that no receipt is available. A recognized execution revert counts as `caller_error`.
+
+For other clients, `telemetry.start(url, chain, request_bytes)` returns an optional observation. Call `observation.finish(status, response_bytes)` once after the client's existing body read, or `observation.finish(failure="timeout")`, `failure="network"` or `failure="cancelled"`. Preserve and re-raise the original exception.
 
 If HTTPX lacks a decoder for a response encoding, the adapter preserves the bytes HTTPX returns and records `unverified` unless HTTP indicates failure. Install the matching optional HTTPX decoder to classify JSON-RPC errors inside those responses.
 
