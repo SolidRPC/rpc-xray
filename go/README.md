@@ -24,6 +24,14 @@ The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module 
 go get github.com/SolidRPC/rpc-xray/go@v0.4.5
 ```
 
+Go module tags such as `go/v0.4.5` identify the SDK release. The examples at that tag can still depend on the previous version because we update their checksums after publication. Use the [verified examples for your release](https://github.com/SolidRPC/rpc-xray/blob/main/CHANGELOG.md).
+
+Run this command from either Go example directory to check which SDK version it uses.
+
+```bash
+GOWORK=off go list -m github.com/SolidRPC/rpc-xray/go
+```
+
 To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
 
 ```bash
@@ -33,8 +41,6 @@ go build -o sample .
 go version -m sample
 git -C "$XRAY" rev-parse HEAD
 ```
-
-Releases from this subdirectory require tags such as `go/v0.4.5`.
 
 ## Integrate
 
@@ -91,8 +97,9 @@ Read through EOF for chunked responses when you need confirmed success and body 
 
 ## Metrics and optional probes
 
-`rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
+`rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome.
 
+If a call fails before response headers arrive, rpc-xray records the RPC outcome without an HTTP status code. The latency histogram includes exchanges classified as `timeout` or `network` and excludes those classified as `cancelled`.
 
 All metric names, labels, buckets, and outcomes follow the [shared specification](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md). Unknown methods use `other`. Provider labels contain only host and non-default port. Paths, query strings, credentials, and upstream messages are never exported. A mutex protects concurrent requests and scrapes. Endpoint and series counts are bounded.
 

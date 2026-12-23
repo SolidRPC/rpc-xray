@@ -95,6 +95,8 @@ const rpcFetch = xray(fetch, { chain: "ethereum" });
 await serveMetrics({ host: "127.0.0.1" });
 ```
 
+[Running Node cluster?](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#running-several-workers) Calling `serveMetrics()` on the same port in every worker can hide traffic. Give each worker a separate scrape target.
+
 Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
 
 Use `AbortSignal.timeout(ms)` for a deadline. A bare `controller.abort()` produces the same `AbortError` used by some client timers, so it counts as `timeout`. To mark a deliberate cancellation, pass an explicit reason such as `controller.abort(new Error("stop polling"))`. The wrapper preserves the original rejection. Aborting a controller during cleanup cannot turn an unrelated connection failure into a cancellation.
@@ -119,7 +121,9 @@ rpc_xray_probe_requests_total{chain="ethereum",provider="rpc.example",result="ok
 
 ## Metrics
 
-`rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
+`rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome.
+
+If a call fails before response headers arrive, rpc-xray records the RPC outcome without an HTTP status code. The latency histogram includes exchanges classified as `timeout` or `network` and excludes those classified as `cancelled`.
 
 For a separate server, `serveMetrics()` listens on `0.0.0.0:9464` by default so an external Prometheus can scrape it. When only local processes need access, use `serveMetrics({ host: "127.0.0.1" })`. The server does not keep an otherwise idle process alive.
 

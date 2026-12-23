@@ -6,9 +6,11 @@ Wrap your existing HTTP client and expose `/metrics`. rpc-xray records traffic, 
 
 ## Quick start
 
-[Install your SDK](#sdk-guides-and-specification), then wrap the client and expose its metrics. Change `ethereum` to your network.
+[Install your SDK](#sdk-guides-and-specification) and replace `ethereum` with your network.
 
-[Node.js](js/README.md#plain-fetch) with fetch. Send calls through `rpcFetch`. The app must stay running.
+[Running several workers?](docs/guide.md#running-several-workers) A shared metrics port can hide requests and errors.
+
+[Node.js](js/README.md#plain-fetch) with fetch. Keep the app running and call `rpcFetch`.
 
 ```js
 import { xray, serveMetrics } from "@solidrpc/rpc-xray";
@@ -48,7 +50,7 @@ let body = response.bytes().await?;
 
 ## Try the demo
 
-Try both dashboards with simulated RPC traffic. You need Git, Node.js 20 or later, npm and Docker Compose. No RPC key or Slack webhook is needed.
+Try both dashboards with simulated RPC traffic using Git, Node.js 20+, npm and Docker Compose. No RPC key or Slack webhook required.
 
 ```sh
 git clone https://github.com/SolidRPC/rpc-xray.git
@@ -164,4 +166,4 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 <a id="development-and-release-testing"></a>
 
-Read the [shared specification](spec/README.md), [reply classification](spec/README.md#outcomes), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+Read the [shared specification](spec/README.md), [reply classification](spec/README.md#outcomes), [changelog and versioned examples](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).

@@ -1,6 +1,6 @@
 # Integration and dashboard guide
 
-[Try the demo](../README.md#try-the-demo) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
+[Try the demo](../README.md#try-the-demo) | [Workers](#running-several-workers) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
 
 ## Language SDKs
 
@@ -59,7 +59,7 @@ Start with the [complete plain Node.js example](../examples/plain-node/README.md
 
 ## Already have `/metrics`?
 
-Choose one of these approaches. Scraping the same rpc-xray registry twice under different jobs doubles traffic totals.
+If [several workers](#running-several-workers) share a port, give each worker its own scrape target first. Scraping the same rpc-xray registry twice under different jobs doubles traffic totals.
 
 ### Serve a second path on the same port (recommended)
 
@@ -139,6 +139,164 @@ body.extend_from_slice(telemetry.metrics().as_bytes());
 
 Check each endpoint with `curl -fsS URL | promtool check metrics`. Confirm that Prometheus sees one `rpc_xray_info` series per expected target and that the app's metrics are still present.
 
+## Running several workers
+
+Each process has its own rpc-xray counters. If workers share a metrics port, a scrape can reach just one worker and miss traffic or errors from the others, even when the target is **UP**.
+
+Keep the application port shared. Give each worker a dedicated metrics port and list every port as a separate target in the same `rpc-xray` job. Scrape each registry exactly once. Adding a second path to a shared listener still sends each scrape to a single worker.
+
+[Head probes](#head-monitoring) run per registry. Four workers polling the same endpoint at the default interval can make up to four times as many probe calls. The examples below disable scheduled probes because the app already reads `eth_blockNumber`. If those reads stop, head measurements expire after 120 seconds.
+
+Choose [Gunicorn and Flask](#gunicorn-and-flask) or [Node cluster](#node-cluster). Run the example in an empty directory on a Unix host with `RPC_URL` set to an Ethereum HTTP endpoint. Both apps expose a local `/block` route. The JSON-RPC request ID identifies the worker by process ID in Gunicorn and by metrics port in Node.
+
+Reserve the four metrics ports for that app. The examples bind to loopback. If your scraper needs another interface, set `METRICS_HOST` to a reachable address and restrict access to Prometheus.
+
+### Gunicorn and Flask
+
+Save this as `app.py`. Gunicorn imports it separately in each worker. Leave `--preload` off so each process creates its own registry, HTTP client and metrics listener after the fork. The worker binds the first free port in the range. A replacement reuses the freed port instead of calculating one from Gunicorn's increasing worker age.
+
+```python
+import errno
+import os
+import time
+from threading import Thread
+from wsgiref.simple_server import make_server
+
+import httpx
+from flask import Flask
+from rpc_xray import CONTENT_TYPE, Transport, Xray
+
+url = os.environ["RPC_URL"]
+app = Flask(__name__)
+metrics_app = Flask("metrics")
+telemetry = Xray(probe_interval_seconds=0)
+client = httpx.Client(transport=Transport(telemetry, chain="ethereum"), timeout=5)
+
+@metrics_app.get("/metrics")
+def metrics():
+    return telemetry.metrics(), 200, {"Content-Type": CONTENT_TYPE}
+
+host = os.getenv("METRICS_HOST", "127.0.0.1")
+
+def serve_metrics():
+    while True:
+        for port in range(9470, 9474):
+            try:
+                server = make_server(host, port, metrics_app)
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+            else:
+                print(f"worker {os.getpid()} metrics {port}", flush=True)
+                server.serve_forever()
+        time.sleep(1)
+
+Thread(target=serve_metrics, daemon=True).start()
+
+@app.get("/block")
+def block():
+    payload = {"jsonrpc": "2.0", "id": os.getpid(), "method": "eth_blockNumber", "params": []}
+    reply = client.post(url, json=payload)
+    return reply.content, reply.status_code, {"Content-Type": "application/json"}
+```
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install 'solidrpc-rpc-xray==0.4.5' httpx flask gunicorn
+.venv/bin/gunicorn --workers 4 --bind 127.0.0.1:8000 app:app
+```
+
+### Node cluster
+
+Save this as `cluster.mjs` and use Node.js 20 or later. The primary gives each replacement its predecessor's port. Using `cluster.worker.id` to calculate the port would eventually move a replacement outside the scrape list.
+
+The application listener is shared. The metrics listener uses `exclusive: true` so two workers cannot silently share it.
+
+```js
+import cluster from "node:cluster";
+import { createServer } from "node:http";
+import { configure, metricsHandler, xray } from "@solidrpc/rpc-xray";
+
+const url = process.env.RPC_URL;
+if (!url) throw new Error("Set RPC_URL");
+
+if (cluster.isPrimary) {
+  function start(port) {
+    const worker = cluster.fork({ METRICS_PORT: String(port) });
+    worker.once("exit", (code) => {
+      if (code === 2) process.exit(2);
+      start(port);
+    });
+  }
+  for (let port = 9480; port <= 9483; port++) start(port);
+} else {
+  const port = Number(process.env.METRICS_PORT);
+  const host = process.env.METRICS_HOST || "127.0.0.1";
+  configure({ probeIntervalSeconds: 0 });
+  const rpc = xray(fetch, { chain: "ethereum" });
+  const metrics = createServer(metricsHandler());
+  metrics.on("error", (err) => {
+    console.error("Metrics listener failed", port, err.code);
+    process.exit(2);
+  });
+  metrics.listen({ port, host, exclusive: true }, () => {
+    console.log("worker", process.pid, "metrics", port);
+  });
+
+  createServer(async (req, res) => {
+    if (req.method !== "GET" || req.url !== "/block") {
+      return res.writeHead(404).end();
+    }
+    try {
+      const reply = await rpc(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: port, method: "eth_blockNumber", params: [] }),
+        signal: AbortSignal.timeout(5000),
+      });
+      const body = await reply.text();
+      res.writeHead(reply.status, { "content-type": "application/json" }).end(body);
+    } catch {
+      res.writeHead(502).end();
+    }
+  }).listen(8001, "127.0.0.1");
+}
+```
+
+```sh
+npm install @solidrpc/rpc-xray@0.4.5
+node cluster.mjs
+```
+
+### Scrape every worker
+
+For the [bundled stack](#start-the-monitoring-stack), put these groups in `stack/targets.yml`. Keep only the groups for the apps you run. The first group is Gunicorn and the second is Node. For Prometheus running directly on the same host, replace `host.docker.internal` with `127.0.0.1`.
+
+```yaml
+- targets:
+    - host.docker.internal:9470
+    - host.docker.internal:9471
+    - host.docker.internal:9472
+    - host.docker.internal:9473
+- targets:
+    - host.docker.internal:9480
+    - host.docker.internal:9481
+    - host.docker.internal:9482
+    - host.docker.internal:9483
+```
+
+Check [Prometheus targets](http://localhost:9090/targets) for four **UP** targets per app. Call `curl http://127.0.0.1:8000/block` for Flask or `curl http://127.0.0.1:8001/block` for Node. After the next scrape, check `sum by (instance) (rpc_xray_requests_total{job="rpc-xray"})`. Each port should appear once it has served a call.
+
+To check a restart, stop one worker by its logged PID. Look for a new PID on the same metrics port, confirm `rpc_xray_info{job="rpc-xray"}` is present for that instance and send more calls until its counter advances.
+
+Keep the same four metrics ports during a Gunicorn `SIGHUP` reload. If all four are busy, a replacement worker serves requests while its metrics thread retries every second. Once a port is free, the worker exposes the calls it counted while waiting.
+
+Add ports and update discovery if you increase the worker count. A restarted registry starts with fresh counters. Prometheus cannot recover calls made after a worker's last scrape and before it exited.
+
+### Kubernetes
+
+Use pod discovery or a PodMonitor to scrape each pod IP and metrics port directly. A load-balanced Service address as a single scrape target can hide replicas. With one worker per pod, every pod can use the same port. With several workers per pod, expose and discover every worker port on every pod. Bind the listeners to an interface reachable by Prometheus and limit access to the scraper.
+
 ## Add it with a coding agent
 
 Paste this prompt into your coding agent, in your project:
@@ -168,10 +326,15 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
    telemetry.metrics() through the application's HTTP server. Go exposes
    telemetry.Handler(). When serving raw metrics text, set Content-Type to
    text/plain; version=0.0.4; charset=utf-8 so Prometheus 3 accepts it.
-   Follow the language's complete server example.
+   Check the process model. If several workers share an application port,
+   give each worker a separate metrics listener and reuse its port after
+   restart. Follow the Running several workers section in docs/guide.md.
 6. Set the Prometheus host, port and metrics_path to the actual endpoint.
    For Docker, use host.docker.internal to reach the host, not localhost.
-   Verify the target is UP and metrics advance after real application calls.
+   Scrape each registry once in the same rpc-xray job. In Kubernetes,
+   discover each pod IP and metrics port directly. A single load-balanced
+   Service target can hide replicas. Verify that every target is UP,
+   reports rpc_xray_info and counts its worker's application calls.
 7. Run type checks and tests through the actual application client. Use
    local mock RPCs for failures, including compressed JSON-RPC errors,
    client timeouts, HTTP 429/500 with JSON-RPC bodies, and mixed batches.
