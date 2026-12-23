@@ -164,4 +164,4 @@ Disable offers on every registry to stop both paths. Use `offers: false` in Java
 
 <a id="development-and-release-testing"></a>
 
-Read the [shared specification](spec/README.md), [reply classification](spec/README.md#outcomes), [changelog](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+Read the [shared specification](spec/README.md), [reply classification](spec/README.md#outcomes), [changelog and versioned examples](CHANGELOG.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).

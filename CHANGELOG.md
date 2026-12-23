@@ -4,6 +4,8 @@
 
 [Examples with published 0.4.5 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/8f81fdd0f364c5adc458dbcd4f83072986c8cfbe/examples)
 
+Both Go examples at the `go/v0.4.5` tag depend on v0.4.4. To run v0.4.5, use the [net/http](https://github.com/SolidRPC/rpc-xray/tree/8f81fdd0f364c5adc458dbcd4f83072986c8cfbe/examples/plain-go) or [go-ethereum](https://github.com/SolidRPC/rpc-xray/tree/8f81fdd0f364c5adc458dbcd4f83072986c8cfbe/examples/go-ethereum) example from the verified revision.
+
 - JavaScript counts bare aborts, including viem deadlines, as timeouts. Pass an explicit reason such as `controller.abort(new Error("stop polling"))` to mark a cancellation. The Node example separates its 4.5-second deadline from shutdown.
 - JavaScript and Go preserve independent connection failures during cleanup or shared cancellation. In Go, a timeout propagated as the cause of a sibling cancellation counts as `cancelled` on that sibling. The Slow alert and its Grafana chart now exclude cancellations from the traffic minimum.
 - All four SDKs distinguish `cancelled` from `timeout`. Cancelled calls count toward traffic and coverage but do not affect latency, extra wait or failure rates. Update both Grafana dashboards and the Prometheus rules before upgrading the SDKs. Historical samples keep their original outcomes.
