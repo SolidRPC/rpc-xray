@@ -147,7 +147,7 @@ Keep the application port shared. Give each worker a dedicated metrics port and 
 
 [Head probes](#head-monitoring) run per registry. Four workers polling the same endpoint at the default interval can make up to four times as many probe calls. The examples below disable scheduled probes because the app already reads `eth_blockNumber`. If those reads stop, head measurements expire after 120 seconds.
 
-Choose [Gunicorn and Flask](#gunicorn-and-flask) or [Node cluster](#node-cluster). Run the example in an empty directory on a Unix host with `RPC_URL` set to an Ethereum HTTP endpoint. Both apps expose a local `/block` route and use the worker's metrics port as the JSON-RPC request ID so you can trace replies.
+Choose [Gunicorn and Flask](#gunicorn-and-flask) or [Node cluster](#node-cluster). Run the example in an empty directory on a Unix host with `RPC_URL` set to an Ethereum HTTP endpoint. Both apps expose a local `/block` route. The JSON-RPC request ID identifies the worker by process ID in Gunicorn and by metrics port in Node.
 
 Reserve the four metrics ports for that app. The examples bind to loopback. If your scraper needs another interface, set `METRICS_HOST` to a reachable address and restrict access to Prometheus.
 
@@ -158,6 +158,7 @@ Save this as `app.py`. Gunicorn imports it separately in each worker. Leave `--p
 ```python
 import errno
 import os
+import time
 from threading import Thread
 from wsgiref.simple_server import make_server
 
@@ -176,22 +177,25 @@ def metrics():
     return telemetry.metrics(), 200, {"Content-Type": CONTENT_TYPE}
 
 host = os.getenv("METRICS_HOST", "127.0.0.1")
-for port in range(9470, 9474):
-    try:
-        server = make_server(host, port, metrics_app)
-        break
-    except OSError as exc:
-        if exc.errno != errno.EADDRINUSE:
-            raise
-else:
-    raise RuntimeError("No free metrics port in 9470 through 9473")
 
-Thread(target=server.serve_forever, daemon=True).start()
-print(f"worker {os.getpid()} metrics {port}", flush=True)
+def serve_metrics():
+    while True:
+        for port in range(9470, 9474):
+            try:
+                server = make_server(host, port, metrics_app)
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+            else:
+                print(f"worker {os.getpid()} metrics {port}", flush=True)
+                server.serve_forever()
+        time.sleep(1)
+
+Thread(target=serve_metrics, daemon=True).start()
 
 @app.get("/block")
 def block():
-    payload = {"jsonrpc": "2.0", "id": port, "method": "eth_blockNumber", "params": []}
+    payload = {"jsonrpc": "2.0", "id": os.getpid(), "method": "eth_blockNumber", "params": []}
     reply = client.post(url, json=payload)
     return reply.content, reply.status_code, {"Content-Type": "application/json"}
 ```
@@ -285,7 +289,9 @@ Check [Prometheus targets](http://localhost:9090/targets) for four **UP** target
 
 To check a restart, stop one worker by its logged PID. Look for a new PID on the same metrics port, confirm `rpc_xray_info{job="rpc-xray"}` is present for that instance and send more calls until its counter advances.
 
-These examples assume four live workers per app. Reserve additional slots and update discovery if a rolling reload starts replacements before older workers exit. A restarted registry starts with fresh counters. Prometheus cannot recover calls made after a worker's last scrape and before it exited.
+Keep the same four metrics ports during a Gunicorn `SIGHUP` reload. If all four are busy, a replacement worker serves requests while its metrics thread retries every second. Once a port is free, the worker exposes the calls it counted while waiting.
+
+Add ports and update discovery if you increase the worker count. A restarted registry starts with fresh counters. Prometheus cannot recover calls made after a worker's last scrape and before it exited.
 
 ### Kubernetes
 
