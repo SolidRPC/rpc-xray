@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Transport struct {
@@ -20,18 +21,31 @@ type Transport struct {
 
 func failureKind(err error, ctx context.Context, cancel <-chan struct{}) string {
 	var timeout net.Error
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &timeout) && timeout.Timeout()) {
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
 		return "timeout"
 	}
-	if ctx.Err() != nil {
-		return "timeout"
-	}
+	stopped := errors.Is(err, context.Canceled) || errors.Is(err, context.Cause(ctx))
 	select {
 	case <-cancel:
-		return "timeout"
+		for e := err; e != nil; e = errors.Unwrap(e) {
+			message := e.Error()
+			if message == "net/http: request canceled" || message == "net/http: request canceled while waiting for connection" {
+				stopped = true
+				break
+			}
+		}
+		if deadline, ok := ctx.Deadline(); stopped && ok && !time.Now().Before(deadline) {
+			return "timeout"
+		}
 	default:
 	}
-	return "network"
+	if !stopped {
+		return "network"
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return "cancelled"
 }
 
 func (t *Transport) begin(r *http.Request) (o *Observation) {

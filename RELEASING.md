@@ -10,6 +10,8 @@ Use the same consumer checks before and after publishing. Record the commit, ins
 | Case | Expected result |
 | --- | --- |
 | Calls already present at first scrape | No success claim without a measured denominator |
+| 90 successes and 10 caller cancellations | 100 calls, 90 classified, 100% success, no failures or extra latency samples. No Failing requests incident |
+| 90 successes, 10 client timeouts and 200 cancellations | 10% provider errors. Sustained traffic above the rule minimum triggers Failing requests |
 | One success and three unverified replies after a baseline | One successful, one classified, four total, 25% coverage and neutral 100% success |
 | Two successes, one provider failure and one unverified reply | Both five-minute tables show four calls, three classified, one failed and 33.333% |
 | HTTP 503 and a JSON-RPC error at HTTP 200 | Both count as failures. Only the 503 enters HTTP errors by provider |

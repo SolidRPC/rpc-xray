@@ -208,6 +208,32 @@ tests = [
         ],
     ),
     test(
+        "caller cancellations count as traffic but cannot dilute failures",
+        [verified_info, count("ok", "0+9x20"), count("timeout", "0+1x20"), count("cancelled", "0+10x20")],
+        [
+            check("Est. requests", scalar(200)),
+            check("Classified calls", scalar(100)),
+            check("Classified requests", scalar(100)),
+            check("Classification coverage", scalar(1)),
+            check("Est. errors", scalar(10)),
+            check("Errors/s", scalar(1 / 30)),
+            check("Success rate over time", scalar(0.9)),
+            check("Provider error rate", scalar(0.1)),
+        ],
+    ),
+    test(
+        "cancellations alone imply neither failures nor success",
+        [verified_info, count("cancelled", "0+10x20")],
+        [
+            check("Est. requests", scalar(100)),
+            check("Est. errors", scalar(0)),
+            check("Classified calls", scalar(0)),
+            check("Unverified", scalar(0)),
+            check("Success rate", []),
+            check("Provider error rate", []),
+        ],
+    ),
+    test(
         "unknown only",
         [verified_info, count("unverified", "0+10x20")],
         [
@@ -909,16 +935,28 @@ tests.append(
                 "series": f'{metric}{{chain="{chain}",provider="{provider}"}}',
                 "values": f"{v}x20",
             }
-            for chain, provider, lag, p95, rate in [
-                ("base", "a", 150, 1.5, 0.2),
-                ("base", "b", 3, 0.5, 0.3),
-                ("base", "quiet", 0, 2, 0.1),
-                ("ethereum", "a", 7, 3, 1),
+            for chain, provider, lag, p95 in [
+                ("base", "a", 150, 1.5),
+                ("base", "b", 3, 0.5),
+                ("base", "quiet", 0, 2),
+                ("ethereum", "a", 7, 3),
             ]
             for metric, v in [
                 ("rpc_xray:head_lag_seconds", lag),
                 ("rpc_xray:latency_seconds:p95_1m", p95),
-                ("rpc_xray:requests:rate3m", rate),
+            ]
+        ]
+        + [
+            {
+                "series": f'rpc_xray:outcomes:rate3m{{chain="{chain}",provider="{provider}",outcome="{outcome}"}}',
+                "values": f"{rate}x20",
+            }
+            for chain, provider, outcome, rate in [
+                ("base", "a", "ok", 0.2),
+                ("base", "b", "unverified", 0.3),
+                ("base", "quiet", "ok", 0.1),
+                ("base", "quiet", "cancelled", 1),
+                ("ethereum", "a", "ok", 1),
             ]
         ]
         + [
@@ -944,6 +982,7 @@ tests.append(
                 chain="base",
                 provider="a",
             ),
+            check("p95 latency · 1 s limit", [], ref=1, chain="base", provider="quiet"),
             check(
                 "p95 latency · 1 s limit",
                 [

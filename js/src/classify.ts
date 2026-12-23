@@ -8,6 +8,7 @@ export type Outcome =
   | "rate_limited"
   | "rpc_error"
   | "caller_error"
+  | "cancelled"
   | "timeout"
   | "network";
 
@@ -151,7 +152,10 @@ function all(request: ParsedRequest, outcome: Outcome): Entry[] {
   return request.calls.map((call) => ({ method: call.method, outcome }));
 }
 
-export function classifyFailure(request: ParsedRequest, kind: "timeout" | "network"): Entry[] {
+export function classifyFailure(
+  request: ParsedRequest,
+  kind: "cancelled" | "timeout" | "network",
+): Entry[] {
   return all(request, kind);
 }
 

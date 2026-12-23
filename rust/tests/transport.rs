@@ -191,7 +191,49 @@ async fn timeout_and_cancellation() {
     )
     .await
     .is_err());
-    assert!(xray.metrics().contains("outcome=\"timeout\"} 2"));
+    let metrics = xray.metrics();
+    assert!(metrics.contains("outcome=\"timeout\"} 1"));
+    assert!(metrics.contains("outcome=\"cancelled\"} 1"));
+    assert!(metrics.lines().any(|line| line
+        .starts_with("rpc_xray_request_duration_seconds_count{")
+        && line.ends_with("} 1")));
+}
+
+#[tokio::test]
+async fn cancelled_body_read_has_status_but_no_latency() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut buf = [0; 1024];
+        stream.read_exact(&mut buf[..1]).await.unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+            .await
+            .unwrap();
+        std::future::pending::<()>().await;
+    });
+    let xray = Xray::default();
+    let client = reqwest::Client::new();
+    let response = xray
+        .execute(
+            &client,
+            client.post(url).body(REQUEST).build().unwrap(),
+            "base",
+        )
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), response.bytes())
+            .await
+            .is_err()
+    );
+    server.abort();
+    let metrics = xray.metrics();
+    assert!(metrics.contains("outcome=\"cancelled\"} 1"));
+    assert!(metrics.contains("status_code=\"200\"} 1"));
+    assert!(!metrics.contains("rpc_xray_request_duration_seconds_count"));
+    assert!(!metrics.contains("rpc_xray_sized_responses_total"));
 }
 
 #[test]

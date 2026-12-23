@@ -134,9 +134,10 @@ Prometheus evaluates each network and provider separately.
 | JSON-RPC errors | More than 5% of classified requests over 3 minutes return a provider error or invalid JSON-RPC reply, excluding rate limits and caller errors |
 | Slow | p95 latency above 1 second for 3 minutes |
 
+- [Caller cancellations](spec/README.md#outcomes) count toward traffic. They add no latency samples and do not enter success or error rates. Client timeouts still count as failures.
 - Recognized reverts, invalid parameters and rejected transactions count as `caller_error` on HTTP 2xx and 4xx except 401, 403 and 429. They do not count toward either failure-rate incident.
 - A null receipt, an empty log list and a zero balance are valid answers. They count as `ok`.
-- Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified calls cannot dilute a known failure or satisfy this traffic minimum.
+- Both error rules require more than 0.1 classified calls/s and one continuous minute above the threshold. Unverified and cancelled calls cannot dilute a known failure or satisfy this traffic minimum.
 - With one endpoint, peer lag is unavailable and head age measures staleness. With two or more endpoints on the same chain, lag shows which one is behind.
 
 A separate warning reports missing SDK metrics. See the [dashboard guide](docs/guide.md#read-the-dashboards) for range totals, coverage, fleet history and how to investigate a [503 incident](docs/guide.md#a-503-incident-from-firing-to-recovery).

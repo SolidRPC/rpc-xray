@@ -193,7 +193,11 @@ fn assert_outcome(xray: &Xray, outcome: &str) {
             .count(),
         1
     );
-    assert!(metrics.contains("method=\"eth_blockNumber\"} 1"));
+    if outcome == "cancelled" {
+        assert!(!metrics.contains("rpc_xray_request_duration_seconds_count"));
+    } else {
+        assert!(metrics.contains("method=\"eth_blockNumber\"} 1"));
+    }
 }
 
 #[tokio::test]
@@ -367,7 +371,11 @@ async fn cancellation_before_headers_and_during_body_records_once() {
                 .is_err()
         );
         assert_eq!(server.received.lock().unwrap().len(), 1);
-        assert_outcome(&xray, "timeout");
+        assert_outcome(&xray, "cancelled");
+        assert_eq!(
+            xray.metrics().contains("status_code=\"200\"} 1"),
+            during_body
+        );
     }
 }
 

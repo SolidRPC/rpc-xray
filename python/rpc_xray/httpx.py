@@ -6,6 +6,12 @@ from .core import Xray
 from . import probes
 
 
+def _failure(error):
+    if isinstance(error, asyncio.CancelledError):
+        return "cancelled"
+    return "timeout" if isinstance(error, httpx.TimeoutException) else "network"
+
+
 class _Capture:
     def __init__(self, observation, status, cap):
         self.observation, self.status, self.cap = observation, status, cap
@@ -59,15 +65,7 @@ class _HttpxCapture(_Capture):
         elif isinstance(error, GeneratorExit):
             self.finish()
         else:
-            self.finish(
-                failure=(
-                    "timeout"
-                    if isinstance(
-                        error, (httpx.TimeoutException, asyncio.CancelledError)
-                    )
-                    else "network"
-                )
-            )
+            self.finish(failure=_failure(error))
 
 
 class _Stream(httpx.SyncByteStream):
@@ -276,13 +274,7 @@ class Transport(httpx.BaseTransport):
             response = self.inner.handle_request(request)
         except Exception as error:
             if observation:
-                observation.finish(
-                    failure=(
-                        "timeout"
-                        if isinstance(error, httpx.TimeoutException)
-                        else "network"
-                    )
-                )
+                observation.finish(failure=_failure(error))
             raise
         return _attach(self.xray, observation, response)
 
@@ -310,15 +302,7 @@ class AsyncTransport(httpx.AsyncBaseTransport):
             response = await self.inner.handle_async_request(request)
         except BaseException as error:
             if observation:
-                observation.finish(
-                    failure=(
-                        "timeout"
-                        if isinstance(
-                            error, (httpx.TimeoutException, asyncio.CancelledError)
-                        )
-                        else "network"
-                    )
-                )
+                observation.finish(failure=_failure(error))
             raise
         return _attach(self.xray, observation, response, True)
 

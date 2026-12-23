@@ -14,7 +14,7 @@ interface Vector {
   request: string;
   status?: number;
   response?: string | null;
-  failure?: "timeout" | "network";
+  failure?: "cancelled" | "timeout" | "network";
   expected: { method: string; outcome: string }[];
 }
 
@@ -45,6 +45,16 @@ async function startMock(chainId: number, head: number): Promise<Mock> {
       if (path === "/big") {
         response.setHeader("content-type", "application/json");
         response.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "x".repeat(4096) }));
+        return;
+      }
+      if (path === "/no-headers") return;
+      if (path === "/stalled-body") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.write("{");
+        return;
+      }
+      if (path === "/reset") {
+        request.socket.destroy();
         return;
       }
       if (path === "/slow") {
@@ -240,8 +250,10 @@ test("a rejected request reaches the caller unchanged", async () => {
   const text = await until(() => instance.metrics(), /outcome="network"/);
   assert.match(text, /provider="rpc\.invalid",method="eth_call",outcome="network"\} 1/);
   assert.doesNotMatch(text, /rpc_xray_http_responses_total/);
-  const timeout = Object.assign(new Error("aborted"), { name: "AbortError" });
-  const aborted = instance.wrap<FetchLike>(() => Promise.reject(timeout), { chain: "ethereum" });
+  const cancellation = Object.assign(new Error("aborted"), { name: "AbortError" });
+  const aborted = instance.wrap<FetchLike>(() => Promise.reject(cancellation), {
+    chain: "ethereum",
+  });
   await assert.rejects(aborted("http://rpc.invalid/", rpc("eth_call")));
   await until(() => instance.metrics(), /outcome="timeout"\} 1/);
   instance.close();
@@ -329,6 +341,74 @@ test("works as a viem transport", async () => {
   });
   assert.equal(await client.getBlockNumber(), 100n);
   await until(metrics, /method="eth_blockNumber",outcome="ok"\} 1/);
+});
+
+test("viem HTTP deadlines count as timeouts before headers and during a body read", async () => {
+  for (const phase of ["no-headers", "stalled-body"]) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const client = createPublicClient({
+      cacheTime: 0,
+      transport: http(`${mock.url}/${phase}`, {
+        fetchFn: x.wrap(fetch, { chain: "ethereum" }),
+        retryCount: 0,
+        timeout: 300,
+      }),
+    });
+    await assert.rejects(client.getBlockNumber(), { name: "TimeoutError" });
+    const text = await until(() => x.metrics(), /rpc_xray_requests_total\{/);
+    assert.match(text, /outcome="timeout"\} 1/);
+    assert.doesNotMatch(text, /outcome="cancelled"/);
+    assert.match(text, /rpc_xray_request_duration_seconds_count\{[^}]+\} 1/);
+    assert.equal(text.includes('status_code="200"'), phase === "stalled-body");
+    x.close();
+  }
+});
+
+test("aborting in finally cannot hide a connection reset", async () => {
+  for (const asRequest of [false, true]) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const send = x.wrap(fetch, { chain: "ethereum" });
+    const controller = new AbortController();
+    const init = { ...rpc("eth_call"), signal: controller.signal };
+    const url = `${mock.url}/reset`;
+    await assert.rejects(async () => {
+      try {
+        await (asRequest ? send(new Request(url, init)) : send(url, init));
+      } finally {
+        controller.abort();
+      }
+    }, TypeError);
+    const text = await until(() => x.metrics(), /rpc_xray_requests_total\{/);
+    assert.match(text, /outcome="network"\} 1/);
+    assert.match(text, /rpc_xray_request_duration_seconds_count\{[^}]+\} 1/);
+    assert.doesNotMatch(text, /outcome="cancelled"|outcome="timeout"/);
+    x.close();
+  }
+});
+
+test("an unrelated abort cannot reclassify a failed response stream", async () => {
+  const x = new Xray({ probeIntervalSeconds: 0 });
+  const controller = new AbortController();
+  const failure = new TypeError("connection reset");
+  const send = x.wrap<FetchLike>(
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            controller.signal.addEventListener("abort", () => stream.error(failure));
+          },
+        }),
+      ),
+    { chain: "ethereum" },
+  );
+  const response = await send(mock.url, { ...rpc("eth_call"), signal: controller.signal });
+  const body = response.text();
+  controller.abort(new Error("cleanup"));
+  await assert.rejects(body, (e) => e === failure);
+  const text = await until(() => x.metrics(), /rpc_xray_requests_total\{/);
+  assert.match(text, /outcome="network"\} 1/);
+  assert.match(text, /status_code="200"\} 1/);
+  x.close();
 });
 
 test("works as an ethers transport", async () => {
@@ -421,6 +501,73 @@ test("constructed Requests keep their body and record the response", async () =>
   const response = await x.wrap(fetch)(new Request(mock.url, rpc("eth_blockNumber")));
   assert.ok(await response.json());
   await until(() => x.metrics(), /method="eth_blockNumber",outcome="ok"/);
+});
+
+test("custom abort reasons and transport deadlines remain distinct", async () => {
+  for (const [reason, outcome] of [
+    [new Error("stop polling"), "cancelled"],
+    [new DOMException("deadline", "TimeoutError"), "timeout"],
+  ] as const) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const signal = AbortSignal.abort(reason);
+    const send = x.wrap(fetch, { chain: "ethereum" });
+    await assert.rejects(send(mock.url, { ...rpc("eth_call"), signal }), (e) => e === reason);
+    const text = await until(() => x.metrics(), new RegExp('outcome="' + outcome + '"'));
+    assert.equal(text.includes("rpc_xray_request_duration_seconds_count"), outcome === "timeout");
+    assert.doesNotMatch(text, /rpc_xray_http_responses_total/);
+  }
+});
+
+test("ethers cancellation and timeout codes preserve the original error", async () => {
+  for (const [code, outcome] of [
+    ["CANCELLED", "cancelled"],
+    ["TIMEOUT", "timeout"],
+  ] as const) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const error = Object.assign(new Error("request stopped"), { code });
+    const request = {
+      url: mock.url,
+      method: "POST",
+      headers: {},
+      body: new TextEncoder().encode(JSON.stringify({ id: 1, method: "eth_call" })),
+    };
+    const pending = x.observeTransport(request, () => Promise.reject(error), { chain: "ethereum" });
+    await assert.rejects(pending, (e) => e === error);
+    const text = await until(() => x.metrics(), new RegExp('outcome="' + outcome + '"'));
+    assert.equal(text.includes("rpc_xray_request_duration_seconds_count"), outcome === "timeout");
+  }
+});
+
+test("cancelled body reads keep the status and respect HTTP error precedence", async () => {
+  for (const [status, outcome] of [
+    [200, "cancelled"],
+    [429, "rate_limited"],
+    [503, "http_error"],
+  ] as const) {
+    const x = new Xray({ probeIntervalSeconds: 0 });
+    const controller = new AbortController();
+    const response = await x.wrap<FetchLike>(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(stream) {
+              controller.signal.addEventListener("abort", () =>
+                stream.error(new DOMException("stop", "AbortError")),
+              );
+            },
+          }),
+          { status },
+        ),
+      { chain: "ethereum" },
+    )(mock.url, { ...rpc("eth_call"), signal: controller.signal });
+    const body = response.text();
+    controller.abort(new Error("stop polling"));
+    await assert.rejects(body);
+    const text = await until(() => x.metrics(), new RegExp('outcome="' + outcome + '"'));
+    assert.ok(text.includes('status_code="' + status + '"} 1'));
+    assert.doesNotMatch(text, /outcome="timeout"|rpc_xray_sized_responses_total/);
+    assert.equal(text.includes("rpc_xray_request_duration_seconds_count"), status !== 200);
+  }
 });
 
 test("a timeout during the response body retains the HTTP status", async () => {

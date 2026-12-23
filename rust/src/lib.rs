@@ -415,7 +415,7 @@ struct Pending {
 impl Drop for Pending {
     fn drop(&mut self) {
         if let Some(observation) = self.observation.take() {
-            observation.finish(self.status, None, Some("timeout"));
+            observation.finish(self.status, None, Some("cancelled"));
         }
     }
 }
@@ -493,6 +493,9 @@ impl Observation {
         } else {
             None
         };
+        if failure == Some("cancelled") {
+            return offer;
+        }
         let labels = with(
             &self.base,
             "method",

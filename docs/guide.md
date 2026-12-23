@@ -86,9 +86,10 @@ The missing-metrics rule watches jobs named `rpc-xray` or starting with `rpc-xra
 
 Use one scrape job. If it has a different name, include it in the missing-metrics rule to monitor scrape failures. Reserve the `rpc_xray_` prefix for the SDK so metric families do not collide. Combine only uncompressed [Prometheus text](https://prometheus.io/docs/instrumenting/exposition_formats/) compatible with version 0.0.4. Check your registry's format and names first. A nonempty first body must end in a newline. Send the combined body with the text content type above, set any content length from the final bytes and apply compression last. Do not append to protobuf, gzip data or an OpenMetrics stream ending in `# EOF`. Use the separate path if your handler negotiates formats you cannot control.
 
-**JavaScript** with `register` from prom-client in Prometheus text mode and the shared SDK registry
+**JavaScript** with the application's registry in Prometheus text mode and the shared SDK registry. For new apps, [@prometheus-io/client](https://github.com/prometheus/client_js#installation) version 0.16.1 requires Node.js `^22 || ^24 || >=26`. The SDK itself supports Node.js 20 and later. If your app uses the deprecated `prom-client` package, keep `import { register } from "prom-client";` until you migrate. Use the same registry that holds your application metrics.
 
 ```js
+import { register } from "@prometheus-io/client";
 import { metrics } from "@solidrpc/rpc-xray";
 
 const app = await register.metrics();
@@ -313,6 +314,14 @@ The SDK counts calls that reach the wrapped client. A viem retry can produce two
 
 **Classification coverage** shows the share of observed calls with a known outcome. Even 100% coverage can exclude calls before the first baseline or after the last scrape. With 90 successes, 5 errors and 5 unverified calls, coverage is 95%. **Success rate** divides **Successful calls** by **Classified calls**, giving 90/95 or 94.74%. Unverified calls still contribute to traffic and HTTP counts.
 
+**Cancelled calls** count toward traffic and classification coverage because we know the app stopped waiting. They contribute to neither side of the success or error ratios. For example, 90 successes and 10 cancellations give 100 observed calls, 100% coverage and 90 classified calls for a 100% success rate. With only cancellations there is no success rate. Latency and extra wait exclude cancelled calls. To see cancellations per second, use
+
+```promql
+sum by (chain, provider) (rate(rpc_xray_requests_total{outcome="cancelled"}[5m]))
+```
+
+When upgrading from 0.4.4, update both dashboards and the Prometheus rules before deploying SDKs that emit `cancelled`. Older queries can count the new outcome as an error or dilute failure rates. Previous samples retain their original labels.
+
 Success stays neutral when coverage is partial or unknown. A low provider error rate also stays neutral with incomplete coverage. Success and coverage display `<100%` when rounding would hide a failure or an unverified call. Coverage and unverified counts are unavailable when the range includes older exporters or missing SDK metadata.
 
 **Unmeasured** means there is no reliable starting value. If the first scrape already shows 100 calls, Grafana waits for another reading. A second reading of 115 means 15 observed calls. Two readings of 100 mean zero new calls. Totals can include a newer scrape before the next chart interval.
@@ -349,12 +358,12 @@ In both five-minute tables, **Error %** divides **Failed calls** by **Classified
 |---|---|
 | Errors/s | All failed RPC calls, including request and contract errors, divided by the selected duration in seconds. For example, 30 errors in 5 minutes average 0.1 errors/s. |
 | Provider error rate | Provider failures divided by classified calls. |
-| Classified requests | Calls with a known outcome. This is the denominator for Provider error rate. |
+| Classified requests | Calls with a success or error outcome. Excludes `unverified` and `cancelled`. This is the denominator for Provider error rate. |
 | Provider failures | Calls that hit an HTTP 4xx (excluding identified caller errors) or 5xx, a rate limit, a timeout, a network failure, a provider JSON-RPC error or an invalid response. A failed connection can have no HTTP status. |
 | Caller errors | Calls the endpoint rejected because of the request or transaction, such as invalid parameters, a contract revert or insufficient funds. The SDK labels these `caller_error`. |
 | Unverified | Calls whose outcome could not be determined. Check response sizes, compression support and whether the app finishes reading each reply. |
 | Last chart sample | Time of the last sample in Provider failures over time, including zero. No samples means there is no plotted point. |
-| Extra wait | Add up the time beyond the first second of each HTTP request. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
+| Extra wait | Add up the time beyond the first second of each HTTP request except cancelled calls. Two parallel requests taking 3 seconds each contribute 4 seconds in total. A batch counts once. |
 
 The **HTTP errors by code** chart shows how many HTTP errors returned each 4xx or 5xx code and its share of all HTTP errors. The chart includes 4xx responses classified as caller errors. HTTP 401 and 403 always count as provider failures, even if the body reports a caller mistake. Each batch has one HTTP response. Use **Observed errors by outcome** for timeouts and errors returned inside HTTP 200.
 
@@ -366,7 +375,7 @@ This local replay uses five simulated incidents across five endpoints. Head age 
 
 ![Five firing incidents, head age and estimated lag in red, and the matching threshold charts](../assets/incidents-firing.png)
 
-For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The SDKs add latency boundaries at 1.1, 1.25, 1.5, 1.75 and 2 seconds. This adds five series per active histogram. Upgrade all exporters contributing to the same histogram together. Use a time range after the rollout when comparing percentiles. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart shows only samples meeting the Slow rule’s traffic minimum of more than 0.1 calls/s over three minutes.
+For a **Stale**, **Lagging**, or **Slow** incident, select its network and provider and open the matching chart under **Incidents**. Head lag in seconds uses the observed block rate and requires two measured providers on the same network in one registry. The adjacent block count gives context. An unmeasured head appears in a neutral color. The dashed lines mark 180 seconds since the last head advance, 120 seconds behind the best head, and 1 second of one-minute p95 latency. Stale fires on the first evaluation above its line. Lagging requires five continuous minutes above its line. Slow requires three. The SDKs add latency boundaries at 1.1, 1.25, 1.5, 1.75 and 2 seconds. This adds five series per active histogram. Upgrade all exporters contributing to the same histogram together. Use a time range after the rollout when comparing percentiles. Prometheus estimates p95 from latency buckets, so the value can differ from an individual request duration. The latency chart and Slow rule require more than 0.1 calls/s over three minutes after excluding cancellations. Unverified calls still contribute when their duration is measured.
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](../assets/incident-thresholds.png)
 
@@ -396,7 +405,7 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 - Any failure inside rpc-xray is swallowed and never reaches your code.
 - Recording happens after your code has the response. Nothing is awaited on the request path.
 - URLs, headers, bodies, retries and timeouts are never changed.
-- Response bodies are read on a copy and only up to 1 MiB. Larger answers keep their HTTP code and can be unverified.
+- Response inspection uses a bounded copy, up to 1 MiB by default. Larger answers keep their HTTP code and can be unverified.
 - API keys never reach metrics or logs. The provider label contains only the host and any non-default port.
 - rpc-xray makes no network calls except to the endpoints you already use. Nothing is sent to SolidRPC.
 
@@ -418,7 +427,7 @@ The following options apply to JavaScript. See the SDK guides for other language
 | `valuePerRequest` | not set | Optional USD value per call exported as `rpc_xray_value_per_request_usd` |
 | `revenuePerHour` | not set | Revenue per hour in USD, exported for your own panels |
 | `offers` | `true` | Set to `false` to disable optional offer messages |
-| `logger` | `console.info` | Where the single offer line is written |
+| `logger` | `console.info` | Reports metrics server startup failures even when offers are disabled. Also writes the one-time offer when enabled. |
 
 ## Development and release testing
 

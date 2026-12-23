@@ -289,22 +289,23 @@ class Observation:
                 self.xray._failed += sum(e["outcome"] in FAILURES for e in entries)
                 if self.xray._total % 10_000 < len(entries):
                     offer = self.xray._offer_line()
-                labels = self.base + (
-                    ("method", "batch" if self.request[0] else entries[0]["method"]),
-                )
-                key = ("rpc_xray_request_duration_seconds", labels)
-                if key in self.xray._histograms or self.xray._size() < 5000:
-                    h = self.xray._histograms.setdefault(
-                        key, [0, 0.0, [0] * len(BUCKETS)]
+                if failure != "cancelled":
+                    labels = self.base + (
+                        ("method", "batch" if self.request[0] else entries[0]["method"]),
                     )
-                    h[0] += 1
-                    h[1] += seconds
-                    for i, bucket in enumerate(BUCKETS):
-                        h[2][i] += seconds <= bucket
-                if seconds > 1:
-                    self.xray._inc(
-                        "rpc_xray_slow_seconds_total", self.base, seconds - 1
-                    )
+                    key = ("rpc_xray_request_duration_seconds", labels)
+                    if key in self.xray._histograms or self.xray._size() < 5000:
+                        h = self.xray._histograms.setdefault(
+                            key, [0, 0.0, [0] * len(BUCKETS)]
+                        )
+                        h[0] += 1
+                        h[1] += seconds
+                        for i, bucket in enumerate(BUCKETS):
+                            h[2][i] += seconds <= bucket
+                    if seconds > 1:
+                        self.xray._inc(
+                            "rpc_xray_slow_seconds_total", self.base, seconds - 1
+                        )
         except Exception:
             pass
         if offer:

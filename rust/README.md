@@ -65,7 +65,7 @@ async fn consume(mut response: solidrpc_rpc_xray::Response) -> Result<usize, req
 }
 ```
 
-Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper does not read ahead, retry application calls or change timeouts. Cancellation before headers counts as `timeout`. Dropping an unread response can leave a call `unverified`. This SDK does not install a panic hook or catch application panics.
+Only buffered POST bodies are observed. Response bytes are copied as consumed up to 1 MiB by default. Oversized or unread responses can be `unverified`. The wrapper does not read ahead, retry application calls or change timeouts. Dropping an in-flight reqwest or Alloy future before headers counts as `cancelled`. Dropping the response during a pending read also counts as `cancelled` unless an HTTP error status already determines the outcome. Dropping an unread response without a pending read can leave a call `unverified`. An outer `tokio::time::timeout` that drops the future looks like cancellation. Set a reqwest timeout to record `timeout` when the client expires the request. This SDK does not install a panic hook or catch application panics.
 
 **Background calls.** By default, every 15 seconds the registry sends `eth_blockNumber` to each endpoint and network where the app has not read a valid head during that interval. These calls use a [separate probe client](#metrics-and-optional-probes). If your app configures authentication on the client, configure that client too. For zero extra RPC calls, create one passive registry instead of `Xray::default()` and share its clones.
 
@@ -133,6 +133,8 @@ fn integrate(existing_http: reqwest::Client, url: reqwest::Url, telemetry: &Xray
 
 Create `let telemetry = Xray::default();` once. Pass `&telemetry` to `integrate` for both Ethereum URLs so lag compares the two providers. Expose the same `telemetry.metrics()` at `/metrics` and close the registry once after both providers finish. The [complete Alloy example](https://github.com/SolidRPC/rpc-xray/blob/main/examples/alloy/README.md) includes the provider, HTTP server, shutdown handling, and matching Prometheus configuration. Its build and mock integration test run in CI.
 
+For example, consider two HTTP 429 replies with `Retry-After: 7`. With a JSON-RPC invalid-params error, Alloy can return only code `-32602`. With a plain-text body it can report the seven-second retry delay. Both increment `rpc_xray_http_responses_total{status_code="429"}` and `rpc_xray_requests_total{outcome="rate_limited"}`.
+
 `XrayHttp` observes HTTP status before Alloy decodes JSON-RPC errors. HTTP 400 can carry a recognized `caller_error`. HTTP 500 is `http_error` and HTTP 429 is `rate_limited`, even when the body is a valid JSON-RPC error or success packet. The packets and errors returned to Alloy callers match its HTTP transport, including error bodies and `Retry-After`. Inspection is bounded by `max_body_bytes`. Like Alloy's HTTP transport, it reads the full response body for decoding, with no additional reads for telemetry. Application calls keep your client settings. Head probes use the separate client described below.
 
 Check the application result separately. Alloy can reject a valid null result when the requested Rust type requires a value. A mismatched reply ID can also fail telemetry validation even if the caller accepts the payload. Use unique string IDs or plain safe integers.
@@ -146,9 +148,9 @@ The unreleased `XrayLayer` packet adapter has been replaced by `XrayHttp`. Packe
 `rpc_xray_http_responses_total{chain,provider,status_code}` counts each observed HTTP response once, including a batch. Filter by an exact code such as `429` or `503`. An HTTP 200 carrying a JSON-RPC error increments `status_code="200"` and the corresponding RPC outcome. A failure before headers produces only an RPC outcome.
 
 
-The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) supplies the same labels, buckets, and eight outcomes as the other SDKs. Unknown methods use `other`. Provider labels contain only the host and any non-default port. Endpoint and metric-series counts are bounded.
+The [shared contract](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md) supplies the same labels, buckets, and outcomes as the other SDKs. Unknown methods use `other`. Provider labels contain only the host and any non-default port. Endpoint and metric-series counts are bounded.
 
-Duration runs through completion, read failure or drop. Consume or drop the response promptly. Fully captured HTTP error bodies also contribute to response bytes.
+Duration runs through completion, read failure or drop, excluding calls classified as `cancelled`. Consume or drop the response promptly. Fully captured HTTP error bodies also contribute to response bytes.
 
 Supply a chain label explicitly. `Options` accepts `probe_interval_seconds`, `max_body_bytes`, `value_per_request`, `revenue_per_hour`, `offers`, and `logger`.
 
@@ -169,6 +171,8 @@ fn clients(headers: HeaderMap) -> Result<(Client, Xray), reqwest::Error> {
     Ok((app, telemetry))
 }
 ```
+
+To check probe authentication locally, set `probe_interval_seconds: 1` in the options above and make an `eth_getBalance` call through the wrapper. Keep the registry open for two intervals and check `rpc_xray_probe_requests_total`. A successful application head read can suppress a scheduled probe, so use a balance read for this check.
 
 The HTTP adapter checks each endpoint and network every 15 seconds. After each interval it sends `eth_blockNumber` only if the app has supplied no valid head during that interval. Set `probe_interval_seconds: 30` for 30 seconds. Intervals above 60 seconds are capped. Set `probe_interval_seconds: 0` for passive measurement, including when credentials require per-request signatures. Stop polling with `close()` on the registry. See [head monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/spec/README.md#head-probe).
 

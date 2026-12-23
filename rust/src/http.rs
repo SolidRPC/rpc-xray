@@ -9,6 +9,7 @@ pub struct Response {
     observation: Option<Observation>,
     buffer: Option<Vec<u8>>,
     cap: usize,
+    reading: bool,
 }
 impl std::ops::Deref for Response {
     type Target = reqwest::Response;
@@ -48,6 +49,7 @@ impl Xray {
                     observation: pending.observation.take(),
                     buffer: inspect.then(Vec::new),
                     cap,
+                    reading: false,
                 };
                 Ok(response)
             }
@@ -79,7 +81,10 @@ impl Response {
         }
     }
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, reqwest::Error> {
-        match self.inner.chunk().await {
+        self.reading = true;
+        let chunk = self.inner.chunk().await;
+        self.reading = false;
+        match chunk {
             Ok(Some(chunk)) => {
                 if let Some(buffer) = self.buffer.as_mut() {
                     if chunk.len() > self.cap - buffer.len() {
@@ -128,7 +133,7 @@ impl Response {
 }
 impl Drop for Response {
     fn drop(&mut self) {
-        self.finish(None, None);
+        self.finish(None, self.reading.then_some("cancelled"));
     }
 }
 

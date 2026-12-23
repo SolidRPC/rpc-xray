@@ -54,7 +54,7 @@ spec:
         - record: rpc_xray:requests:rate3m
           expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m)
         - record: rpc_xray:classified:rate3m
-          expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="unverified"})
+          expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!~"unverified|cancelled"})
         - record: rpc_xray:transport_error_ratio:rate3m
           expr: |
             sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
@@ -95,9 +95,9 @@ spec:
             1 - (
               (sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
                 or on (chain, provider)
-              (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})))
+              (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})))
                 /
-              sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!="unverified"})
+              sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})
             )
   
     - name: rpc-xray.monitoring
@@ -174,7 +174,10 @@ spec:
             description: "More than 5% of classified requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
   
         - alert: RpcXraySlow
-          expr: rpc_xray:latency_seconds:p95_1m > 1 and rpc_xray:requests:rate3m > 0.1
+          expr: |
+            rpc_xray:latency_seconds:p95_1m > 1
+              and
+            sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="cancelled"}) > 0.1
           for: 3m
           labels:
             severity: warning

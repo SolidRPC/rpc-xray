@@ -33,6 +33,8 @@ Expect a JSON block result at `/` and a counter such as `rpc_xray_requests_total
 
 The example uses rpc-xray 0.4.4. The wrapper uses `probeIntervalSeconds: 0` **and** an explicit `chain`. Together they disable all additional RPC calls from rpc-xray. Scraping `/metrics` does not send an RPC request. This app owns its one-second polling timer, skips a tick while a request is pending, applies a 4.5-second timeout, and does not retry. The app’s block-number responses update head freshness. Comparing lag needs a second provider on the same chain in the registry.
 
+A provider that fails to respond within 4.5 seconds increments `timeout` and records a latency sample. The example uses an explicit `TimeoutError` for that deadline and a separate reason for shutdown.
+
 Press **Ctrl+C** to stop the app. Shutdown clears polling, aborts the pending request, closes telemetry timers, and closes the HTTP server.
 
 ## Check the metrics

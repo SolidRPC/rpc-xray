@@ -388,7 +388,8 @@ async def test_encoded_stream_errors_preserve_identity(mode, error, outcome):
     assert outcomes(xray) == {outcome: 1}
 
 
-async def test_async_cancellation_during_compressed_body():
+@pytest.mark.parametrize("status,expected", [(200, "cancelled"), (429, "rate_limited"), (503, "http_error")])
+async def test_async_cancellation_during_compressed_body(status, expected):
     entered = asyncio.Event()
     closed = []
 
@@ -403,7 +404,7 @@ async def test_async_cancellation_during_compressed_body():
 
     transport = httpx.MockTransport(
         lambda _: httpx.Response(
-            200, headers={"Content-Encoding": "gzip"}, stream=Blocked()
+            status, headers={"Content-Encoding": "gzip"}, stream=Blocked()
         )
     )
     xray = Xray()
@@ -414,7 +415,11 @@ async def test_async_cancellation_during_compressed_body():
         with pytest.raises(asyncio.CancelledError):
             await task
     assert closed == [True]
-    assert outcomes(xray) == {"timeout": 1}
+    assert outcomes(xray) == {expected: 1}
+    metrics = xray.metrics()
+    assert f'status_code="{status}"}} 1' in metrics
+    assert "rpc_xray_sized_responses_total" not in metrics
+    assert ("rpc_xray_request_duration_seconds_count" in metrics) == (status != 200)
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])

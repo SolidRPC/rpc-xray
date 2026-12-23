@@ -42,9 +42,10 @@ For a new endpoint, one application call has the following cost when discovery s
 | ------------------------------------------------ | --------------------------------: | -------------------------- |
 | Default                                          | 3 (application, discovery, probe) | One probe every 15 seconds |
 | `{ chain: "ethereum" }`                          |         2 (application and probe) | One probe every 15 seconds |
+| `{ probeIntervalSeconds: 0 }`                    |     2 (application and discovery) | None                       |
 | `{ chain: "ethereum", probeIntervalSeconds: 0 }` |              1 (application only) | None                       |
 
-Set the chain to match your endpoint. Discovery can take up to three attempts. Scraping `/metrics` adds zero RPC requests in all three modes. The examples below use the default probes unless explicitly disabled.
+Set the chain to match your endpoint. Discovery can take up to three attempts. Scraping `/metrics` adds zero RPC requests in all four modes. The examples below use the default probes unless explicitly disabled.
 
 ## viem
 
@@ -59,6 +60,8 @@ const client = createPublicClient({
 });
 await serveMetrics();
 ```
+
+Keep viem's `timeout` enabled. Its timer can abort fetch without a reason, before headers or while reading the body. rpc-xray records both as `timeout` and keeps any HTTP status already received. A timed-out attempt contributes to latency and failure rates even if a retry succeeds.
 
 For several networks with one [custom registry](#share-a-custom-registry), pass `http(url, { fetchFn: telemetry.wrap(fetch, { chain: "ethereum" }) })` to viem. Reuse `telemetry` for the other transports and the metrics route.
 
@@ -76,6 +79,8 @@ await serveMetrics();
 
 `xrayEthers()` uses the default ethers v6 transport, including its timeout, cancellation and redirect handling. Assigning it replaces any per-request custom transport. Use the final RPC URL for complete metrics. When ethers follows a redirect it creates a new request without the adapter. rpc-xray records the redirect status and leaves the final RPC outcome uncounted.
 
+One balance lookup can produce two outcomes. If ethers retries HTTP 429 and the next request succeeds with HTTP 200, rpc-xray records both `rate_limited` and `ok`. An ethers `CANCELLED` error counts as `cancelled`. A `TIMEOUT` error counts as `timeout`.
+
 The `chain` label does not control ethers network discovery. ethers can call `eth_chainId` and batch multiple calls in a single exchange. For an endpoint with a fixed, known network, ethers supports `new JsonRpcProvider(request, 1, { staticNetwork: true, batchMaxCount: 1 })` to test Ethereum mainnet without discovery or batching. Keep normal network checks for endpoints that can change networks.
 
 For graceful shutdown use the [owned HTTP server](#metrics) below in place of `serveMetrics()`. Stop polling, finish outstanding calls, then run `provider.destroy()`, `configure({ probeIntervalSeconds: 0 })` and `server.close()`. Import `configure` from this package. This stops scheduled probes for **all** clients using the default registry.
@@ -91,6 +96,8 @@ await serveMetrics({ host: "127.0.0.1" });
 ```
 
 Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
+
+Use `AbortSignal.timeout(ms)` for a deadline. A bare `controller.abort()` produces the same `AbortError` used by some client timers, so it counts as `timeout`. To mark a deliberate cancellation, pass an explicit reason such as `controller.abort(new Error("stop polling"))`. The wrapper preserves the original rejection. Aborting a controller during cleanup cannot turn an unrelated connection failure into a cancellation.
 
 Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
 

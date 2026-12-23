@@ -102,7 +102,7 @@ func TestErrorsAndNonReplayableRequests(t *testing.T) {
 	for _, tc := range []struct {
 		err     error
 		outcome string
-	}{{context.DeadlineExceeded, "timeout"}, {context.Canceled, "timeout"}, {errors.New("offline"), "network"}} {
+	}{{context.DeadlineExceeded, "timeout"}, {context.Canceled, "cancelled"}, {errors.New("offline"), "network"}} {
 		x := New(Options{})
 		transport := &Transport{Xray: x, Base: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, tc.err })}
 		r, _ := http.NewRequest("POST", "https://rpc.example", strings.NewReader(requestBody))

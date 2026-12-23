@@ -283,6 +283,9 @@ func (o *Observation) finish(status int, body []byte, failure string, complete b
 		if x.total%10_000 < uint64(len(entries)) {
 			offer = x.offerLine()
 		}
+		if failure == "cancelled" {
+			return
+		}
 		base := o.base
 		base.method = entries[0].Method
 		if o.request.batch {
