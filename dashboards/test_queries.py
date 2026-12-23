@@ -935,16 +935,28 @@ tests.append(
                 "series": f'{metric}{{chain="{chain}",provider="{provider}"}}',
                 "values": f"{v}x20",
             }
-            for chain, provider, lag, p95, rate in [
-                ("base", "a", 150, 1.5, 0.2),
-                ("base", "b", 3, 0.5, 0.3),
-                ("base", "quiet", 0, 2, 0.1),
-                ("ethereum", "a", 7, 3, 1),
+            for chain, provider, lag, p95 in [
+                ("base", "a", 150, 1.5),
+                ("base", "b", 3, 0.5),
+                ("base", "quiet", 0, 2),
+                ("ethereum", "a", 7, 3),
             ]
             for metric, v in [
                 ("rpc_xray:head_lag_seconds", lag),
                 ("rpc_xray:latency_seconds:p95_1m", p95),
-                ("rpc_xray:requests:rate3m", rate),
+            ]
+        ]
+        + [
+            {
+                "series": f'rpc_xray:outcomes:rate3m{{chain="{chain}",provider="{provider}",outcome="{outcome}"}}',
+                "values": f"{rate}x20",
+            }
+            for chain, provider, outcome, rate in [
+                ("base", "a", "ok", 0.2),
+                ("base", "b", "unverified", 0.3),
+                ("base", "quiet", "ok", 0.1),
+                ("base", "quiet", "cancelled", 1),
+                ("ethereum", "a", "ok", 1),
             ]
         ]
         + [
@@ -970,6 +982,7 @@ tests.append(
                 chain="base",
                 provider="a",
             ),
+            check("p95 latency · 1 s limit", [], ref=1, chain="base", provider="quiet"),
             check(
                 "p95 latency · 1 s limit",
                 [

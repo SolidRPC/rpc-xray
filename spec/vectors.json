@@ -571,6 +571,18 @@
     ]
   },
   {
+    "name": "deadline during HTTP 200 response body",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
+    "status": 200,
+    "failure": "timeout",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "timeout"
+      }
+    ]
+  },
+  {
     "name": "timeout",
     "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
     "failure": "timeout",
@@ -578,6 +590,18 @@
       {
         "method": "eth_call",
         "outcome": "timeout"
+      }
+    ]
+  },
+  {
+    "name": "network failure during HTTP 200 response body",
+    "request": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_call\",\"params\":[]}",
+    "status": 200,
+    "failure": "network",
+    "expected": [
+      {
+        "method": "eth_call",
+        "outcome": "network"
       }
     ]
   },

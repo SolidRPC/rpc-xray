@@ -174,7 +174,10 @@ spec:
             description: "More than 5% of classified requests over 3 minutes returned a provider error or an invalid JSON-RPC reply. Rate limits, reverts and invalid requests are excluded."
   
         - alert: RpcXraySlow
-          expr: rpc_xray:latency_seconds:p95_1m > 1 and rpc_xray:requests:rate3m > 0.1
+          expr: |
+            rpc_xray:latency_seconds:p95_1m > 1
+              and
+            sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="cancelled"}) > 0.1
           for: 3m
           labels:
             severity: warning

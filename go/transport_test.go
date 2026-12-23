@@ -20,49 +20,61 @@ func (b failingBody) Close() error             { return nil }
 
 func TestCancellationFailureClassification(t *testing.T) {
 	for _, phase := range []string{"headers", "body"} {
-		for _, mode := range []string{"legacy_cancel", "context_cancel", "cancel_before_deadline", "wrapped_cancel", "expired_deadline", "future_deadline_network", "open_cancel_network", "network"} {
+		for _, mode := range []string{
+			"legacy_cancel", "context_cancel", "cancel_before_deadline", "wrapped_cancel",
+			"custom_cause", "expired_deadline", "future_deadline_network", "open_cancel_network",
+			"shared_context_reset", "closed_channel_reset", "expired_deadline_reset", "network",
+		} {
 			t.Run(phase+"/"+mode, func(t *testing.T) {
 				ctx := context.Background()
 				var cancelChannel chan struct{}
-				outcome := "timeout"
+				original := io.ErrUnexpectedEOF
+				outcome := "network"
 				switch mode {
-				case "legacy_cancel":
-					outcome = "cancelled"
+				case "legacy_cancel", "closed_channel_reset":
 					cancelChannel = make(chan struct{})
 					close(cancelChannel)
-				case "context_cancel":
-					outcome = "cancelled"
+					if mode == "legacy_cancel" {
+						outcome = "cancelled"
+						original = errors.New("net/http: request canceled")
+					}
+				case "context_cancel", "shared_context_reset":
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithCancel(ctx)
 					cancel()
+					if mode == "context_cancel" {
+						original = context.Canceled
+						outcome = "cancelled"
+					}
 				case "cancel_before_deadline":
-					outcome = "cancelled"
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, time.Minute)
 					cancel()
-				case "wrapped_cancel":
+					original = context.Canceled
 					outcome = "cancelled"
-				case "expired_deadline":
+				case "wrapped_cancel":
+					original = errors.Join(errors.New("request stopped"), context.Canceled)
+					outcome = "cancelled"
+				case "custom_cause":
+					var cancel context.CancelCauseFunc
+					ctx, cancel = context.WithCancelCause(ctx)
+					original = errors.New("sibling finished")
+					cancel(original)
+					outcome = "cancelled"
+				case "expired_deadline", "expired_deadline_reset":
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
 					defer cancel()
+					if mode == "expired_deadline" {
+						original = context.DeadlineExceeded
+						outcome = "timeout"
+					}
 				case "future_deadline_network":
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, time.Minute)
 					defer cancel()
-					outcome = "network"
 				case "open_cancel_network":
 					cancelChannel = make(chan struct{})
-					outcome = "network"
-				default:
-					outcome = "network"
-				}
-				original := errors.New("transport failure")
-				if mode == "wrapped_cancel" {
-					original = errors.Join(original, context.Canceled)
-				}
-				if mode == "legacy_cancel" {
-					original = errors.New("net/http: request canceled")
 				}
 				x := New(Options{DisableProbes: true})
 				transport := &Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -94,6 +106,43 @@ func TestCancellationFailureClassification(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestParallelFailuresOnSharedContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	x := New(Options{DisableProbes: true})
+	ready := make(chan struct{}, 2)
+	transport := &Transport{Xray: x, Chain: "ethereum", Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		ready <- struct{}{}
+		<-r.Context().Done()
+		if r.URL.Path == "/reset" {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return nil, r.Context().Err()
+	})}
+	errs := make(chan error, 2)
+	for _, path := range []string{"/reset", "/stopped"} {
+		r, err := http.NewRequestWithContext(ctx, "POST", "https://fixture.example"+path, strings.NewReader(requestBody))
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			_, err := transport.RoundTrip(r)
+			errs <- err
+		}()
+	}
+	<-ready
+	<-ready
+	cancel()
+	first, second := <-errs, <-errs
+	if !((first == io.ErrUnexpectedEOF && second == context.Canceled) || (first == context.Canceled && second == io.ErrUnexpectedEOF)) {
+		t.Fatal(first, second)
+	}
+	metrics := x.Metrics()
+	if !strings.Contains(metrics, `outcome="network"} 1`) || !strings.Contains(metrics, `outcome="cancelled"} 1`) {
+		t.Fatal(metrics)
 	}
 }
 

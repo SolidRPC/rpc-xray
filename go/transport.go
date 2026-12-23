@@ -21,24 +21,31 @@ type Transport struct {
 
 func failureKind(err error, ctx context.Context, cancel <-chan struct{}) string {
 	var timeout net.Error
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
 		return "timeout"
 	}
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return "cancelled"
-	}
+	stopped := errors.Is(err, context.Canceled) || errors.Is(err, context.Cause(ctx))
 	select {
 	case <-cancel:
-		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		for e := err; e != nil; e = errors.Unwrap(e) {
+			message := e.Error()
+			if message == "net/http: request canceled" || message == "net/http: request canceled while waiting for connection" {
+				stopped = true
+				break
+			}
+		}
+		if deadline, ok := ctx.Deadline(); stopped && ok && !time.Now().Before(deadline) {
 			return "timeout"
 		}
-		return "cancelled"
 	default:
 	}
-	if errors.Is(err, context.Canceled) {
-		return "cancelled"
+	if !stopped {
+		return "network"
 	}
-	return "network"
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return "cancelled"
 }
 
 func (t *Transport) begin(r *http.Request) (o *Observation) {

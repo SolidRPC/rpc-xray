@@ -111,3 +111,29 @@ test("pending RPCs skip ticks and shutdown aborts them", async (t) => {
   await delay(1100);
   assert.equal(count, 1);
 });
+
+test("the 4.5 second deadline counts a hung provider as a timeout", async (t) => {
+  const upstream = createServer((request) => request.resume());
+  await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    upstream.closeAllConnections();
+    upstream.close();
+  });
+  const app = await startApp({
+    rpcUrl: `http://127.0.0.1:${upstream.address().port}`,
+    chain: "ethereum",
+    port: 0,
+    intervalMs: 60000,
+  });
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.port}/metrics`;
+  let metrics;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    metrics = await (await fetch(url)).text();
+    if (metrics.includes("rpc_xray_requests_total{")) break;
+    await delay(100);
+  }
+  assert.match(metrics, /outcome="timeout"\} 1/);
+  assert.match(metrics, /rpc_xray_request_duration_seconds_count\{[^}]+\} 1/);
+  assert.doesNotMatch(metrics, /outcome="cancelled"|rpc_xray_http_responses_total/);
+});

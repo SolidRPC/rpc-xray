@@ -1972,10 +1972,10 @@ for panel_id, title, signal_query, threshold, x, description in [
     (
         79,
         "p95 latency",
-        f"rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (rpc_xray:requests:rate3m{{{SEL}}} > 0.1)",
+        f'rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (sum by (chain, provider) (rpc_xray:outcomes:rate3m{{{SEL},outcome!="cancelled"}}) > 0.1)',
         1,
         16,
-        "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s. Gaps indicate missing or ineligible samples.",
+        "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s excluding cancellations. Gaps indicate missing or ineligible samples.",
     ),
 ]:
     threshold_label = f"Threshold · {threshold} s"

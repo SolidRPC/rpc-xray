@@ -242,8 +242,9 @@ export class Xray {
               else void copy.body?.cancel().catch(() => undefined);
             },
             async (error) => {
+              const kind = this.failureKind(error, abortSource?.signal);
               const active = await context;
-              if (active) this.onFailure(active, error, started, abortSource?.signal);
+              if (active) this.finish(active, classifyFailure(active.request, kind), started);
             },
           )
           .catch(() => undefined);
@@ -294,7 +295,8 @@ export class Xray {
             const text = bodyText(body, this.options.maxBodyBytes);
             this.completeResponse(active, status, text, started);
           },
-          (error) => this.onFailure(active, error, started),
+          (error) =>
+            this.finish(active, classifyFailure(active.request, this.failureKind(error)), started),
         )
         .catch(() => undefined);
     return promise;
@@ -530,26 +532,17 @@ export class Xray {
     error: unknown,
     signal?: AbortSignal | null,
   ): "cancelled" | "timeout" | "network" {
-    const reason = (signal?.reason ?? error) as { name?: unknown; code?: unknown } | null;
+    const failure = error as { name?: unknown; code?: unknown } | null;
+    if (failure?.name === "TimeoutError" || failure?.code === "TIMEOUT") return "timeout";
+    if (failure?.code === "CANCELLED") return "cancelled";
+    const abort = failure?.name === "AbortError" || failure?.code === "ABORT_ERR";
+    if (!signal?.aborted || (!abort && error !== signal.reason)) {
+      return abort ? "timeout" : "network";
+    }
+    const reason = signal.reason;
     if (reason?.name === "TimeoutError" || reason?.code === "TIMEOUT") return "timeout";
-    if (
-      signal?.aborted ||
-      reason?.name === "AbortError" ||
-      reason?.code === "ABORT_ERR" ||
-      reason?.code === "CANCELLED"
-    )
-      return "cancelled";
-    return "network";
-  }
-
-  private onFailure(
-    context: Context,
-    error: unknown,
-    started: number,
-    signal?: AbortSignal | null,
-  ): void {
-    const kind = this.failureKind(error, signal);
-    this.finish(context, classifyFailure(context.request, kind), started);
+    if (reason?.name === "AbortError" || reason?.code === "ABORT_ERR") return "timeout";
+    return "cancelled";
   }
 
   private completeResponse(

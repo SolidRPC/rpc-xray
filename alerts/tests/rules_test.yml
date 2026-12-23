@@ -280,3 +280,26 @@ tests:
             value: 1
           - labels: 'rpc_xray:success_ratio:rate1h{chain="ethereum",provider="timeout.test"}'
             value: 0.9
+
+  - name: cancellations cannot push a low traffic provider above the Slow minimum
+    interval: 15s
+    input_series:
+      - series: 'rpc_xray_requests_total{chain="base",provider="quiet.test",outcome="ok"}'
+        values: "0+1x44"
+      - series: 'rpc_xray_requests_total{chain="base",provider="quiet.test",outcome="cancelled"}'
+        values: "0+15x44"
+      - series: 'rpc_xray_request_duration_seconds_bucket{chain="base",provider="quiet.test",le="1"}'
+        values: "0x44"
+      - series: 'rpc_xray_request_duration_seconds_bucket{chain="base",provider="quiet.test",le="1.25"}'
+        values: "0+1x44"
+      - series: 'rpc_xray_request_duration_seconds_bucket{chain="base",provider="quiet.test",le="+Inf"}'
+        values: "0+1x44"
+    promql_expr_test:
+      - expr: rpc_xray:latency_seconds:p95_1m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:latency_seconds:p95_1m{chain="base",provider="quiet.test"}'
+            value: 1.2375
+      - expr: 'ALERTS{alertname="RpcXraySlow"}'
+        eval_time: 10m
+        exp_samples: []

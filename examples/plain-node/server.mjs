@@ -39,8 +39,11 @@ export async function startApp({
     if (stopped || inFlight) return;
     inFlight = (async () => {
       const request = new AbortController();
-      const timeout = setTimeout(() => request.abort(), 4500);
-      const abort = () => request.abort();
+      const timeout = setTimeout(
+        () => request.abort(new DOMException("RPC timeout", "TimeoutError")),
+        4500,
+      );
+      const abort = () => request.abort(new Error("Polling stopped"));
       controller.signal.addEventListener("abort", abort, { once: true });
       try {
         const response = await rpcFetch(rpcUrl, {

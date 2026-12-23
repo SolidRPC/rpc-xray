@@ -3216,14 +3216,14 @@
     {
       "type": "timeseries",
       "title": "p95 latency \u00b7 1 s limit",
-      "description": "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s. Gaps indicate missing or ineligible samples.",
+      "description": "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s excluding cancellations. Gaps indicate missing or ineligible samples.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "vector(1) and on () count(rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1))",
+          "expr": "vector(1) and on () count(rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (sum by (chain, provider) (rpc_xray:outcomes:rate3m{chain=~\"$network\", provider=~\"$provider\",outcome!=\"cancelled\"}) > 0.1))",
           "legendFormat": "Threshold \u00b7 1 s",
           "refId": "B",
           "instant": false,
@@ -3234,7 +3234,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (rpc_xray:requests:rate3m{chain=~\"$network\", provider=~\"$provider\"} > 0.1)",
+          "expr": "rpc_xray:latency_seconds:p95_1m{chain=~\"$network\", provider=~\"$provider\"} and (sum by (chain, provider) (rpc_xray:outcomes:rate3m{chain=~\"$network\", provider=~\"$provider\",outcome!=\"cancelled\"}) > 0.1)",
           "legendFormat": "{{chain}} \u00b7 {{provider}}",
           "refId": "A",
           "instant": false,

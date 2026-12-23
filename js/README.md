@@ -61,6 +61,8 @@ const client = createPublicClient({
 await serveMetrics();
 ```
 
+Keep viem's `timeout` enabled. Its timer can abort fetch without a reason, before headers or while reading the body. rpc-xray records both as `timeout` and keeps any HTTP status already received. A timed-out attempt contributes to latency and failure rates even if a retry succeeds.
+
 For several networks with one [custom registry](#share-a-custom-registry), pass `http(url, { fetchFn: telemetry.wrap(fetch, { chain: "ethereum" }) })` to viem. Reuse `telemetry` for the other transports and the metrics route.
 
 ## ethers v6
@@ -95,7 +97,7 @@ await serveMetrics({ host: "127.0.0.1" });
 
 Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
 
-If you stop a pending request with `controller.abort()`, the call counts as `cancelled`. Use `AbortSignal.timeout(ms)` for a deadline. An abort with a `TimeoutError` reason counts as `timeout`. The wrapper preserves the original rejection, including a custom abort reason.
+Use `AbortSignal.timeout(ms)` for a deadline. A bare `controller.abort()` produces the same `AbortError` used by some client timers, so it counts as `timeout`. To mark a deliberate cancellation, pass an explicit reason such as `controller.abort(new Error("stop polling"))`. The wrapper preserves the original rejection. Aborting a controller during cleanup cannot turn an unrelated connection failure into a cancellation.
 
 Pass a URL and JSON body or a constructed POST `Request`. The wrapper reads a bounded copy of a request stream. Locked, unreadable and oversized request bodies can pass through without metrics.
 
