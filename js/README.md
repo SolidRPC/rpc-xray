@@ -95,6 +95,8 @@ const rpcFetch = xray(fetch, { chain: "ethereum" });
 await serveMetrics({ host: "127.0.0.1" });
 ```
 
+[Running Node cluster?](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#running-several-workers) Calling `serveMetrics()` on the same port in every worker can hide traffic. Give each worker a separate scrape target.
+
 Use loopback only when Prometheus shares the app’s network namespace. For a separate Docker container or Kubernetes pod, use `await serveMetrics()` to listen on `0.0.0.0:9464` and restrict access to your scraper.
 
 Use `AbortSignal.timeout(ms)` for a deadline. A bare `controller.abort()` produces the same `AbortError` used by some client timers, so it counts as `timeout`. To mark a deliberate cancellation, pass an explicit reason such as `controller.abort(new Error("stop polling"))`. The wrapper preserves the original rejection. Aborting a controller during cleanup cannot turn an unrelated connection failure into a cancellation.

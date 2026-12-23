@@ -36,6 +36,8 @@ def metrics():
     return telemetry.metrics(), 200, {"Content-Type": CONTENT_TYPE}
 ```
 
+[Running several Gunicorn workers?](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#running-several-workers) A shared Flask route can miss calls. Scrape each worker on its own metrics port.
+
 For an HTTPX client without Flask, start with the following setup.
 
 ```python
