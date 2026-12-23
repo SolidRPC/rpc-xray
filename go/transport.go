@@ -20,11 +20,15 @@ type Transport struct {
 }
 
 func failureKind(err error, ctx context.Context, cancel <-chan struct{}) string {
+	cause := context.Cause(ctx)
+	if ctx.Err() == context.Canceled && cause != context.DeadlineExceeded && errors.Is(err, cause) {
+		return "cancelled"
+	}
 	var timeout net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
 		return "timeout"
 	}
-	stopped := errors.Is(err, context.Canceled) || errors.Is(err, context.Cause(ctx))
+	stopped := errors.Is(err, context.Canceled) || errors.Is(err, cause)
 	select {
 	case <-cancel:
 		for e := err; e != nil; e = errors.Unwrap(e) {

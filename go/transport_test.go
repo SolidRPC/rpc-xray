@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +107,26 @@ func TestCancellationFailureClassification(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSiblingTimeoutCause(t *testing.T) {
+	first := &url.Error{Op: "Post", URL: "https://first.example", Err: context.DeadlineExceeded}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(first)
+	if got := failureKind(first, ctx, nil); got != "cancelled" {
+		t.Fatalf("sibling stopped by the first request's timeout counted as %q", got)
+	}
+	if got := failureKind(context.DeadlineExceeded, ctx, nil); got != "timeout" {
+		t.Fatalf("independent deadline counted as %q", got)
+	}
+	if got := failureKind(io.ErrUnexpectedEOF, ctx, nil); got != "network" {
+		t.Fatalf("independent failure counted as %q", got)
+	}
+	own, stop := context.WithDeadlineCause(context.Background(), time.Now().Add(-time.Second), first)
+	defer stop()
+	if got := failureKind(first, own, nil); got != "timeout" {
+		t.Fatalf("own timeout cause counted as %q", got)
 	}
 }
 

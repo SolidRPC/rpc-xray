@@ -21,7 +21,7 @@ A batch contributes one HTTP response and one outcome per RPC call. An HTTP 200 
 The module path is `github.com/SolidRPC/rpc-xray/go`. Install the tagged module with the Go CLI.
 
 ```bash
-go get github.com/SolidRPC/rpc-xray/go@v0.4.4
+go get github.com/SolidRPC/rpc-xray/go@v0.4.5
 ```
 
 To test an unreleased checkout, run the following in a disposable application module. Set `XRAY` to the repository root. Verify the replacement path in the binary and record the checkout commit because version strings can match a published release.
@@ -34,7 +34,7 @@ go version -m sample
 git -C "$XRAY" rev-parse HEAD
 ```
 
-Releases from this subdirectory require tags such as `go/v0.4.4`.
+Releases from this subdirectory require tags such as `go/v0.4.5`.
 
 ## Integrate
 
@@ -85,7 +85,7 @@ Set `rpcxray.Options{MaxBodyBytes: 2 << 20}` to inspect up to 2 MiB per body. La
 
 go-ethereum v1.17.5 drains the remaining HTTP body when closing a successful response. A custom JSON decoder can stop after the first value while chunks remain. For a trusted, bounded response you can finish reading with `_, err := io.Copy(io.Discard, resp.Body)` before closing. Check the error and keep application timeouts and size limits in place.
 
-Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. The wrapper preserves the original error. A returned `context.Canceled`, the matching cancellation cause or a legacy HTTP cancellation counts as `cancelled`. If a sibling cancels a shared context, an independent connection reset or unexpected EOF still counts as `network`. Expired deadlines and client timeouts count as `timeout`. Other transport failures count as `network`. An HTTP error status already received takes precedence.
+Read through EOF for chunked responses when you need confirmed success and body size. If `json.Decoder.Decode` returns a complete JSON value before close, the wrapper can still identify explicit RPC errors and a block head. Other calls remain `unverified` until completion. The wrapper never reads ahead. The wrapper preserves the original error. A returned `context.Canceled`, the matching cancellation cause or a legacy HTTP cancellation counts as `cancelled`. If one provider times out and its error cancels a shared context, only that provider records `timeout`. A sibling returning the same cancellation cause records `cancelled`. An independent connection reset or unexpected EOF still counts as `network`. Expired deadlines and client timeouts count as `timeout`. Other transport failures count as `network`. An HTTP error status already received takes precedence.
 
 `rpc_xray_requests_total` counts logical JSON-RPC items. One batch HTTP exchange containing three calls increments this counter three times, with each item's method and outcome. The duration histogram records the exchange once with `method="batch"`. go-ethereum reports item failures on each `rpc.BatchElem.Error`, so a nil error from `BatchCallContext` does not mean every item succeeded. Instrumentation preserves this behavior.
 
