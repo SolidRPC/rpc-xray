@@ -1,6 +1,6 @@
 # Integration and dashboard guide
 
-[Try the demo](../README.md#try-the-demo) | [Workers](#running-several-workers) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
+[Existing stack](existing-stack.md) | [Try the demo](../README.md#try-the-demo) | [Workers](#running-several-workers) | [Stack](#start-the-monitoring-stack) | [Dashboards](#read-the-dashboards) | [Coding agent](#add-it-with-a-coding-agent) | [Development](#development-and-release-testing)
 
 ## Language SDKs
 
@@ -58,6 +58,8 @@ Here `url` is your existing endpoint. Supplying the chain skips discovery. Expli
 Start with the [complete plain Node.js example](../examples/plain-node/README.md) for a runnable app, `/metrics`, shutdown handling, and matching Prometheus configuration. [Other JavaScript integrations](../js/README.md) cover ethers and existing HTTP servers.
 
 ## Already have `/metrics`?
+
+[Connect an existing monitoring stack](existing-stack.md) for scraping, Kubernetes discovery, Grafana imports and notification routing.
 
 If [several workers](#running-several-workers) share a port, give each worker its own scrape target first. Scraping the same rpc-xray registry twice under different jobs doubles traffic totals.
 
@@ -331,7 +333,8 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
    restart. Follow the Running several workers section in docs/guide.md.
 6. Set the Prometheus host, port and metrics_path to the actual endpoint.
    For Docker, use host.docker.internal to reach the host, not localhost.
-   Scrape each registry once in the same rpc-xray job. In Kubernetes,
+   Use docs/existing-stack.md for existing monitoring. Scrape each registry
+   once and group workers by app and environment in one job. In Kubernetes,
    discover each pod IP and metrics port directly. A single load-balanced
    Service target can hide replicas. Verify that every target is UP,
    reports rpc_xray_info and counts its worker's application calls.
@@ -346,6 +349,8 @@ Integrate rpc-xray using https://github.com/SolidRPC/rpc-xray.
 ```
 
 ## Start the monitoring stack
+
+For an existing deployment, see [setup and compatibility](existing-stack.md), including the two flags for Prometheus 3.13.
 
 Use Prometheus **3.16.0 or later** for the dashboards without flags. The bundled stack pins 3.16.0. [Prometheus 3.14](https://github.com/prometheus/prometheus/releases/tag/v3.14.0) made `first_over_time` stable. On [3.14](https://prometheus.io/docs/prometheus/3.14/feature_flags/) and [3.15](https://prometheus.io/docs/prometheus/3.15/feature_flags/), start Prometheus with `--enable-feature=promql-extended-range-selectors` for anchored `increase`. [3.16](https://prometheus.io/docs/prometheus/3.16/feature_flags/) enables both by default. These queries retain first observed failures across gaps and resets. Older query engines may reject them. Existing SDKs can keep exporting the same metrics.
 
@@ -418,11 +423,11 @@ A gap in the chart leaves recovery unconfirmed. For a longer incident, open the 
 
 **Missing metrics.** After one minute without a successful scrape containing `rpc_xray_info`, `RpcXrayMetricsMissing` warns separately for each job and instance. It watches configured targets in `rpc-xray` and `rpc-xray-*` jobs from startup. It also tracks exporters previously observed under custom job names. Discovered targets warn individually. If all monitored targets disappear, one job warning lasts until a healthy replacement reports or the last observation ages out of the 24-hour window. Silence deliberately retired jobs during that window. For custom jobs that have never reported, extend the job matcher in the rule. A reachable idle exporter still exposes `rpc_xray_info`.
 
-The default link uses localhost and `GRAFANA_PORT`. For teammates, set `GRAFANA_EXTERNAL_URL` to your shared Grafana base URL, including any path prefix. Keep anonymous local Grafana private. Recreate Alertmanager after changing the URL. `ALERTMANAGER_EXTERNAL_URL` controls Alertmanager’s own links separately. For standalone Alertmanager, replace both occurrences of `http://localhost:3000` in `alerts/alertmanager.yml` with your Grafana base URL before loading the configuration.
+The default link uses localhost and `GRAFANA_PORT`. For teammates, set `GRAFANA_EXTERNAL_URL` to your shared Grafana base URL, including any path prefix. Keep anonymous local Grafana private. Recreate Alertmanager after changing the URL. `ALERTMANAGER_EXTERNAL_URL` controls Alertmanager’s own links separately. For standalone Alertmanager, replace every occurrence of `http://localhost:3000` in `alerts/alertmanager.yml` with your Grafana base URL before loading the configuration.
 
 For a fresh installation, select **Last 5 minutes** so the first traffic is easy to see. Allow two scrapes plus a recording-rule evaluation for rate panels. Fleet rollups refresh every minute. Weekly charts use one sample per five-minute interval. Weekly comparisons need accumulated history. No data is not evidence of a healthy endpoint.
 
-Already running Prometheus? Take the files you need:
+Already running Prometheus? [Merge these files into your existing stack](existing-stack.md).
 
 | File | Use |
 |---|---|
@@ -432,7 +437,7 @@ Already running Prometheus? Take the files you need:
 | [`dashboards/rpc-xray.json`](../dashboards/rpc-xray.json) | RPC Performance, the default Grafana dashboard |
 | [`dashboards/rpc-xray-errors.json`](../dashboards/rpc-xray-errors.json) | Errors and Incidents |
 
-Import both dashboards and keep their UIDs so the links between them work. If you already use the combined dashboard, back up any local edits before replacing it with RPC Performance.
+Select the same Prometheus datasource when importing both dashboards and keep their UIDs so the links between them work. If you already use the combined dashboard, back up any local edits before replacing it with RPC Performance.
 
 ## What you will see in the first hour
 
@@ -542,7 +547,7 @@ For a **Stale**, **Lagging**, or **Slow** incident, select its network and provi
 
 ![Local Grafana replay showing head age, head lag and p95 latency crossing their dashed alert thresholds and recovering](../assets/incident-thresholds.png)
 
-**Fleet history** covers every chain and provider in the selected datasource. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Coverage · 7d** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For gaps, check [Prometheus Rules](http://localhost:9090/rules) and `increase(prometheus_rule_evaluation_failures_total[1h])`. The bundled stack scrapes itself. An empty result means the query has no samples. Check [targets](http://localhost:9090/targets) or look for `prometheus_rule_evaluation_failures_total` directly in [Prometheus metrics](http://localhost:9090/metrics).
+**Fleet history** covers every chain and provider in the selected jobs. The trend card compares estimated failure counts across two seven-day periods. It shows **Need two weeks** until both periods have all 2,016 five-minute samples. It compares weekly failure counts, projects failures at the observed weekly rate and shows incident minutes over the last seven days. Check **Coverage · 7d** when a projection is missing. The rules refresh every minute and use one observation per five-minute interval, so an occasional missed evaluation can recover and older five-minute history still works. A missing interval blocks the dashboard forecast until it leaves the seven-day window. For gaps, check [Prometheus Rules](http://localhost:9090/rules) and `increase(prometheus_rule_evaluation_failures_total[1h])`. The bundled stack scrapes itself. An empty result means the query has no samples. Check [targets](http://localhost:9090/targets) or look for `prometheus_rule_evaluation_failures_total` directly in [Prometheus metrics](http://localhost:9090/metrics).
 
 ### Gaps in incident history
 

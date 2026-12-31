@@ -48,6 +48,10 @@ let response = telemetry.execute(&client, request, "ethereum").await?;
 let body = response.bytes().await?;
 ```
 
+## Already have Prometheus and Grafana?
+
+[Use your existing stack](docs/existing-stack.md). Add a scrape job per app and environment, load the rules and choose your datasource during import. Includes PodMonitor, ServiceMonitor and Alertmanager examples.
+
 ## Try the demo
 
 Try both dashboards with simulated RPC traffic using Git, Node.js 20+, npm and Docker Compose. No RPC key or Slack webhook required.
@@ -65,13 +69,13 @@ Open [Grafana](http://localhost:3000) and check the demo target is **UP** in [Pr
 <a id="start-the-monitoring-stack"></a>
 <a id="add-it-with-a-coding-agent"></a>
 
-For your app, pick an [SDK](#sdk-guides-and-specification), expose `/metrics` and follow the [stack and Slack setup](docs/guide.md#start-the-monitoring-stack). The guide includes a [coding agent prompt](docs/guide.md#add-it-with-a-coding-agent). Use Prometheus 3.16.0 or later without flags, or see the [flags for 3.14 and 3.15](docs/guide.md#start-the-monitoring-stack).
+[Stack and Slack setup](docs/guide.md#start-the-monitoring-stack) | [Coding agent prompt](docs/guide.md#add-it-with-a-coding-agent) | [Prometheus 3.13 to 3.15 flags](docs/existing-stack.md#1-check-prometheus). Prometheus 3.16+ needs no flags.
 
 ### Head monitoring
 
-The 0.4.5 HTTP adapters check each endpoint URL and network every **15 seconds** by default. They skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
+By default, 0.4.5 checks each endpoint URL and network every **15 seconds**. Adapters skip `eth_blockNumber` if the app read a valid head there within the last interval. Without those reads, budget about **5,760 calls per day per endpoint** in each registry. Multiple providers, replicas or registries multiply that number. Probes have their own counters and do not enter application traffic, latency or error totals.
 
-Choose a whole number from **1 to 60 seconds**. Longer intervals are capped at 60 so a delayed sample has room before observations expire after 120 seconds.
+Choose **1 to 60 whole seconds**. The 60-second cap leaves time for delayed samples before observations expire at 120 seconds.
 
 | SDK | Example interval | Disable scheduled probes |
 |---|---|---|
@@ -90,7 +94,7 @@ With probes off, successful `eth_blockNumber` and `eth_getBlockByNumber("latest"
 <details>
 <summary>JavaScript configuration</summary>
 
-The following options apply to JavaScript. See the SDK guides for other languages.
+See the SDK guides for other languages.
 
 | Option | Default | Meaning |
 |---|---|---|

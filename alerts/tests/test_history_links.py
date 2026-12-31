@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as directory:
     ]
     states = [("firing", "now"), ("resolved", "1735690800371")]
     for (alert, incident, signal), (status, end) in product(cases, states):
-        labels = {"alertname": alert, "chain": "base", "provider": "rpc.example:8545"}
+        labels = {"alertname": alert, "job": "rpc-xray-api/prod", "chain": "base", "provider": "rpc.example:8545"}
         data = {
             "status": status,
             "commonLabels": labels,
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as directory:
         target, color, title, text = rendered.splitlines()
         if status == "resolved":
             assert color == "#808080"
-            assert title == f"Alert cleared · {incident} on base, rpc.example:8545"
+            assert title == f"Alert cleared · {incident} on base, rpc.example:8545 · rpc-xray-api/prod"
             assert "Fired for 10m0s" in text and "Missing traffic or metrics" in text
             recent = re.search(r"<([^|]+)\|Check successful calls in the last 5 minutes>", text)
             assert recent, text
@@ -88,6 +88,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert current.scheme == "https" and current.netloc == "monitor.example"
             assert current.path == "/grafana/d/rpc-xray/rpc-performance"
             assert parse_qs(current.query) == {
+                "var-job": [labels["job"]],
                 "var-network": [labels["chain"]],
                 "var-provider": [labels["provider"]],
                 "from": ["now-5m"],
@@ -97,7 +98,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert "History and charts end at clearance" in text
             chart_start = str(int(end) - 15 * 60 * 1000)
         else:
-            assert color == "danger" and title == f"RPC incident: {incident}"
+            assert color == "danger" and title == f"RPC incident: {incident} · rpc-xray-api/prod"
             assert text.startswith("Check traffic ")
             chart_start = "now-15m"
         links = re.findall(r"<([^|]+)\|([^>]+)>", text)
@@ -121,6 +122,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert chart.path == f"/grafana/d/{dashboard['uid']}/errors-and-incidents"
             assert parse_qs(chart.query) == {
                 "viewPanel": [str(panel["id"])],
+                "var-job": [labels["job"]],
                 "var-network": [labels["chain"]],
                 "var-provider": [labels["provider"]],
                 "from": [chart_start],
@@ -133,6 +135,7 @@ with tempfile.TemporaryDirectory() as directory:
         ), rendered
         assert parse_qs(url.query) == {
             "viewPanel": [str(history["id"])],
+            "var-job": [labels["job"]],
             "var-network": [labels["chain"]],
             "var-provider": [labels["provider"]],
             "from": ["1735689600371"],

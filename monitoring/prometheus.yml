@@ -1,0 +1,9 @@
+rule_files:
+  - /etc/prometheus/rpc-xray.rules.yml
+
+scrape_configs:
+  - job_name: rpc-xray-checkout-prod
+    scrape_interval: 15s
+    metrics_path: /metrics/rpc-xray
+    static_configs:
+      - targets: ["checkout:8080"]

@@ -57,12 +57,12 @@ tests:
       - expr: rpc_xray:transport_error_ratio:rate3m
         eval_time: 10m
         exp_samples:
-          - labels: 'rpc_xray:transport_error_ratio:rate3m{chain="base",provider="west"}'
+          - labels: 'rpc_xray:transport_error_ratio:rate3m{job="app",chain="base",provider="west"}'
             value: 0.1
       - expr: rpc_xray:failed_requests:rate5m_total
         eval_time: 10m
         exp_samples:
-          - labels: 'rpc_xray:failed_requests:rate5m_total{}'
+          - labels: 'rpc_xray:failed_requests:rate5m_total{job="app"}'
             value: 0.006666666666666667
   - name: historical errors survive a reset and shutdown while old alerts expire
     interval: 30s
@@ -77,7 +77,7 @@ tests:
       - expr: round(rpc_xray:outcomes:rate3m * 180)
         eval_time: 10m
         exp_samples:
-          - labels: '{chain="base",provider="west",outcome="http_error"}'
+          - labels: '{job="app",chain="base",provider="west",outcome="http_error"}'
             value: 13
       - expr: rpc_xray:incident_any
         eval_time: 10m
@@ -108,3 +108,45 @@ tests:
         exp_samples:
           - labels: '{provider="mixed"}'
             value: 1
+
+  - name: one busy app cannot hide a failing app using the same network and provider
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_info{job="checkout-prod",instance="1"}'
+        values: "1x20"
+      - series: 'rpc_xray_info{job="checkout-test",instance="1"}'
+        values: "1x20"
+      - series: 'rpc_xray_requests_total{job="checkout-prod",instance="1",chain="base",provider="west",outcome="ok"}'
+        values: "0+3000x20"
+      - series: 'rpc_xray_requests_total{job="checkout-test",instance="1",chain="base",provider="west",outcome="ok"}'
+        values: "0+27x20"
+      - series: 'rpc_xray_requests_total{job="checkout-test",instance="2",chain="base",provider="west",outcome="http_error"}'
+        values: "0+3x20"
+      - series: 'rpc_xray_head_block{job="checkout-prod",instance="1",chain="base",provider="west"}'
+        values: "100+300x20"
+      - series: 'rpc_xray_head_block{job="checkout-test",instance="1",chain="base",provider="west"}'
+        values: "100+30x20"
+      - series: 'rpc_xray_head_block{job="checkout-test",instance="1",chain="base",provider="east"}'
+        values: "300+30x20"
+      - series: 'rpc_xray_head_lag_blocks{job="checkout-test",instance="1",chain="base",provider="west"}'
+        values: "200x20"
+    promql_expr_test:
+      - expr: rpc_xray:transport_error_ratio:rate3m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:transport_error_ratio:rate3m{job="checkout-test",chain="base",provider="west"}'
+            value: 0.1
+      - expr: count by (job, alertname) (ALERTS{rpc_xray="incident",alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{job="checkout-test",alertname="RpcXrayHttpErrors"}'
+            value: 1
+          - labels: '{job="checkout-test",alertname="RpcXrayLagging"}'
+            value: 1
+      - expr: rpc_xray:incident_any_by_job:max5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:incident_any_by_job:max5m{job="checkout-test"}'
+            value: 1
+          - labels: 'rpc_xray:incident_any_by_job:max5m{job="checkout-prod"}'
+            value: 0

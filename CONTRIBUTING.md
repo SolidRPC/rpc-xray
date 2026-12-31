@@ -39,6 +39,7 @@ promtool test rules alerts/tests/rules_test.yml alerts/tests/healthy_test.yml al
 python3 dashboards/test_queries.py > /tmp/dashboard-tests.json
 promtool test rules /tmp/dashboard-tests.json
 python3 alerts/tests/test_history_links.py
+sh monitoring/test-config.sh
 git diff --check
 ```
 

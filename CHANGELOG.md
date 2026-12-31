@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Import both dashboards with your Prometheus datasource. [Connect existing monitoring](docs/existing-stack.md) using scrape, Operator and Alertmanager fragments. The dashboards, incident rules and Slack links now distinguish deployments by job. Update the monitoring files together. No SDK upgrade is required.
+
 ## 0.4.5
 
 [Examples with published 0.4.5 dependencies and checksums](https://github.com/SolidRPC/rpc-xray/tree/8f81fdd0f364c5adc458dbcd4f83072986c8cfbe/examples)

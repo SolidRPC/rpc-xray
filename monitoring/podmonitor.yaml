@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: rpc-xray-checkout-prod
+  labels:
+    app.kubernetes.io/name: rpc-xray
+spec:
+  jobLabel: rpc-xray-job
+  selector:
+    matchLabels:
+      rpc-xray-job: rpc-xray-checkout-prod
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics/rpc-xray
+      interval: 15s
