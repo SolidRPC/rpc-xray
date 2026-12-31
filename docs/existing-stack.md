@@ -71,7 +71,7 @@ Prometheus groups hostnames by domain at scrape time. The SDK still sends each r
 
 Distinct host counters keep their original host in `rpc_xray_host` so samples from the same worker and network cannot overwrite each other. Do not drop that label. Traffic and failures sum across the hosts. Within a registry, lag compares the best measured head per provider with another provider. Two hosts of one domain alone cannot establish lag.
 
-For other DNS hosts the rules keep the last two labels, or three for common country suffixes such as `co.uk` and `com.au`. IP addresses, single-label hosts, `.local`, `.internal`, `.localhost` and `.home.arpa` keep their ports and names. For a private gateway, shared hosting suffix or custom brand, append a rule matching the original host. This example gives a tenant its own name.
+For other DNS hosts the rules keep the last two labels, or three for common country suffixes such as `co.uk` and `com.au`. IP addresses, single-label hosts, `.local`, `.svc`, `.internal`, `.localhost` and `.home.arpa` keep their ports and names. For a private gateway, shared hosting suffix or custom brand, append a rule matching the original host. This example gives a tenant its own name.
 
 ```yaml
 - source_labels: [__name__, rpc_xray_host]

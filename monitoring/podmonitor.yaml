@@ -23,7 +23,7 @@ spec:
           targetLabel: provider
           replacement: '$1'
         - sourceLabels: [__name__, rpc_xray_host]
-          regex: 'rpc_xray_.+;(.+\.(?:internal|localhost|local|home\.arpa)\.?(?::[0-9]+)?)'
+          regex: 'rpc_xray_.+;(.+\.(?:internal|localhost|local|svc|home\.arpa)\.?(?::[0-9]+)?)'
           targetLabel: provider
           replacement: '$1'
         - sourceLabels: [__name__, provider]

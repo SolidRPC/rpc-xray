@@ -1191,6 +1191,10 @@ add(
 )
 
 heads = f"rpc_xray_head_block{{{SEL}}}"
+head_age = (
+    "time() - min by (job, chain, provider) ("
+    f"max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}))"
+)
 missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider,rpc_xray_host) {heads})"
 partial = f"({monitored} and on() count({missing_heads}))"
 head_keys = {"chain": "Network", "provider": "Provider"}
@@ -1214,7 +1218,7 @@ table(
         ),
         (
             "Head age",
-            f"clamp_min(max by (chain,provider)(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})), 0)",
+            f"clamp_min(max by (chain,provider)({head_age}), 0)",
             "s",
             0,
         ),
@@ -1765,7 +1769,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
 kpi(
     11,
     "Head age",
-    f"clamp_min(max(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})), 0)",
+    f"clamp_min(max({head_age}), 0)",
     "s",
     12,
     57,
@@ -1959,7 +1963,7 @@ for panel_id, title, signal_query, threshold, x, description in [
     (
         77,
         "Head age",
-        f"time() - max by (job, chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
+        head_age,
         180,
         0,
         "Seconds since the last observed head advance. Stale fires at the first evaluation above 180 seconds.",

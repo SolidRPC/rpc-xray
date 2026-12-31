@@ -351,6 +351,25 @@ tests = [
         ],
     ),
     test(
+        "head age uses the oldest host after taking each host's latest report",
+        [
+            {
+                "series": f'rpc_xray_head_last_advance_timestamp_seconds{{job="prod",chain="base",provider="mycompany.com",rpc_xray_host="{host}",instance="{instance}"}}',
+                "values": values,
+            }
+            for host, instance, values in [
+                ("node-a.mycompany.com", "1", "0+30x20"),
+                ("node-a.mycompany.com", "2", "0x20"),
+                ("node-b.mycompany.com", "1", "0 30x19"),
+            ]
+        ],
+        [
+            check("Head age", scalar(570)),
+            check("Head age · 180 s limit", [('{job="prod",chain="base",provider="mycompany.com"}', 570)], ref=1),
+            check("Latest head and probes", [('{chain="base",provider="mycompany.com"}', 570)], ref=2),
+        ],
+    ),
+    test(
         "head age stays nonnegative when the exporter clock is ahead",
         [
             {

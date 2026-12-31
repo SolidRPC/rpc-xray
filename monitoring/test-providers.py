@@ -23,6 +23,8 @@ CASES = {
     "rpc.vendor.co.uk:1234": "vendor.co.uk",
     "rpc.solidrpc.io.unrelated.com": "unrelated.com",
     "notchainstack.com": "notchainstack.com",
+    "geth-a.prod.svc:8545": "geth-a.prod.svc:8545",
+    "geth-b.prod.svc:8545": "geth-b.prod.svc:8545",
     "archive.default.svc.cluster.local:8545": "archive.default.svc.cluster.local:8545",
     "localhost:8545": "localhost:8545",
     "127.0.0.1:8551": "127.0.0.1:8551",

@@ -3273,7 +3273,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "clamp_min(max by (chain,provider)(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"})), 0)",
+          "expr": "clamp_min(max by (chain,provider)(time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))), 0)",
           "legendFormat": "",
           "refId": "C",
           "instant": true,

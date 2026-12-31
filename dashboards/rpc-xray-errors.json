@@ -2294,7 +2294,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "clamp_min(max(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"})), 0)",
+          "expr": "clamp_min(max(time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))), 0)",
           "legendFormat": "Head age",
           "refId": "A",
           "instant": true,
@@ -3052,7 +3052,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "vector(180) and on () count(time() - max by (job, chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))",
+          "expr": "vector(180) and on () count(time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"})))",
           "legendFormat": "Threshold \u00b7 180 s",
           "refId": "B",
           "instant": false,
@@ -3063,7 +3063,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "time() - max by (job, chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"})",
+          "expr": "time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "{{job}} \u00b7 {{chain}} \u00b7 {{provider}}",
           "refId": "A",
           "instant": false,

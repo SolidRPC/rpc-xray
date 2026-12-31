@@ -62,7 +62,7 @@ groups:
         expr: |
           histogram_quantile(0.95, sum by (job, chain, provider, le) (rate(rpc_xray_request_duration_seconds_bucket[1m])))
       - record: rpc_xray:head_stale_seconds
-        expr: time() - max by (job, chain, provider) (rpc_xray_head_last_advance_timestamp_seconds)
+        expr: time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds))
       - record: rpc_xray:chain_blocks_per_second
         expr: max by (job, chain) (deriv(rpc_xray_head_block[10m]) and rpc_xray_head_block) > 0
       - record: rpc_xray:head_lag_seconds
@@ -126,7 +126,7 @@ groups:
     interval: 30s
     rules:
       - alert: RpcXrayStale
-        expr: time() - max by (job, chain, provider) (rpc_xray_head_last_advance_timestamp_seconds) > 180
+        expr: time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds)) > 180
         labels:
           severity: critical
           rpc_xray: incident

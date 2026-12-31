@@ -210,3 +210,27 @@ tests:
       - expr: ALERTS{alertname="RpcXrayLagging"}
         eval_time: 10m
         exp_samples: []
+
+  - name: a healthy host cannot hide a frozen host in the same provider
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{job="prod",chain="base",provider="mycompany.com",rpc_xray_host="node-a.mycompany.com",instance="1"}'
+        values: "0+30x30"
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{job="prod",chain="base",provider="mycompany.com",rpc_xray_host="node-a.mycompany.com",instance="2"}'
+        values: "0x30"
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{job="prod",chain="base",provider="mycompany.com",rpc_xray_host="node-b.mycompany.com",instance="1"}'
+        values: "0 30x29"
+    promql_expr_test:
+      - expr: rpc_xray:head_stale_seconds
+        eval_time: 15m
+        exp_samples:
+          - labels: 'rpc_xray:head_stale_seconds{job="prod",chain="base",provider="mycompany.com"}'
+            value: 870
+      - expr: ALERTS{alertname="RpcXrayStale"}
+        eval_time: 3m30s
+        exp_samples: []
+      - expr: count by (job, chain, provider) (ALERTS{alertname="RpcXrayStale",alertstate="firing"})
+        eval_time: 4m
+        exp_samples:
+          - labels: '{job="prod",chain="base",provider="mycompany.com"}'
+            value: 1
