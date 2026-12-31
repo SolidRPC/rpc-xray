@@ -1738,7 +1738,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Firing incident rules matching the selected chain and provider.",
+    "Firing incident rules matching the selected job, network and provider.",
     0,
 )
 panels[-1]["fieldConfig"]["overrides"] = [
@@ -1879,7 +1879,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
+        "description": "Each row groups one incident type across the selected jobs, networks and providers. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a job, network and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {

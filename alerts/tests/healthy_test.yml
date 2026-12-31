@@ -150,3 +150,37 @@ tests:
             value: 1
           - labels: 'rpc_xray:incident_any_by_job:max5m{job="checkout-prod"}'
             value: 0
+
+  - name: stale heads, JSON-RPC errors and latency remain isolated by job
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{job="prod",chain="eth",provider="local"}'
+        values: "0+30x20"
+      - series: 'rpc_xray_head_last_advance_timestamp_seconds{job="test",chain="eth",provider="local"}'
+        values: "0x20"
+      - series: 'rpc_xray_requests_total{job="prod",chain="eth",provider="local",outcome="ok"}'
+        values: "0+3000x20"
+      - series: 'rpc_xray_requests_total{job="test",chain="eth",provider="local",outcome="rpc_error"}'
+        values: "0+30x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="test",chain="eth",provider="local",le="1"}'
+        values: "0x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="test",chain="eth",provider="local",le="2"}'
+        values: "0+30x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="test",chain="eth",provider="local",le="+Inf"}'
+        values: "0+30x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="prod",chain="eth",provider="local",le="1"}'
+        values: "0+3000x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="prod",chain="eth",provider="local",le="2"}'
+        values: "0+3000x20"
+      - series: 'rpc_xray_request_duration_seconds_bucket{job="prod",chain="eth",provider="local",le="+Inf"}'
+        values: "0+3000x20"
+    promql_expr_test:
+      - expr: count by (job, alertname) (ALERTS{rpc_xray="incident",alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{job="test",alertname="RpcXrayStale"}'
+            value: 1
+          - labels: '{job="test",alertname="RpcXrayRpcErrors"}'
+            value: 1
+          - labels: '{job="test",alertname="RpcXraySlow"}'
+            value: 1

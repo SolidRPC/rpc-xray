@@ -7,7 +7,7 @@ Keep your Prometheus, Grafana and Alertmanager. Start with one app and one envir
 Run this in the Prometheus expression browser. A numeric result, including zero, means the engine accepted both features. An empty result can mean there is no `up` series yet. A parse error means the engine needs attention.
 
 ```promql
-sum(first_over_time(up[5m]) + increase(up[5m] anchored))
+sum(first_over_time(up[5m])) + (sum(increase(rpc_xray_requests_total[5m] anchored)) or vector(0))
 ```
 
 | Prometheus | Server startup setting |
@@ -42,6 +42,17 @@ scrape_configs:
 
 If you [combine both metric families](guide.md#append-to-the-existing-response) on the original path, keep its single job and add only the rule file. Choose job names starting with `rpc-xray-` for missing-metrics detection from startup. Other jobs become known after their first successful rpc-xray scrape.
 
+If discovery already sets `app` and `environment` on your dedicated scrape targets, you can derive the job instead. Append this rule to that job's `relabel_configs`. Both source labels must be present before scraping. Labels added by the exporter are too late.
+
+```yaml
+relabel_configs:
+  - source_labels: [app, environment]
+    separator: /
+    regex: '([^/]+)/([^/]+)'
+    target_label: job
+    replacement: 'rpc-xray-${1}/${2}'
+```
+
 Check the merged file with `promtool check config /etc/prometheus/prometheus.yml` using the server's flags, then reload Prometheus. Keep the intervals in the rules. Recording rules feed dashboard panels even if you have no notification receiver.
 
 ### Prometheus Operator
@@ -54,6 +65,8 @@ Use this path instead of the static scrape. Install [PrometheusRule](../alerts/r
 | [ServiceMonitor](../monitoring/servicemonitor.yaml) | Service metadata | Service port that maps to the metrics listener |
 
 The examples select targets in the monitor's namespace. Match the selector value to the label, and adapt the path and port to the app. The monitor's `jobLabel` uses that label as the Prometheus job. Set the monitor and rule metadata labels and namespaces to match your Prometheus resource's selectors. A Helm installation may require a `release` label. Check the discovered targets after applying. Prometheus needs network access to each replica.
+
+Check **Rules** in Prometheus even if Kubernetes accepted the manifest. The Operator also parses PromQL. In a local test with Prometheus 3.16, Operator 0.85.0 skipped the rules because it did not recognize `first_over_time`. Operator 0.96.0 loaded all 30 rules. If the groups are missing, check the Operator logs and events on the PrometheusRule for `InvalidConfiguration` before troubleshooting Grafana.
 
 ## 3. Verify collection
 
@@ -79,7 +92,7 @@ For provisioning or the dashboard save API, render the files first. Replace `met
 sh dashboards/provision.sh metrics-prod ./tmp/grafana
 ```
 
-Select **Job** to isolate one deployment, then **Network** and **Provider**. With **All**, traffic totals combine the selected jobs. The incident charts show each job separately. Fleet history follows Job across all networks and providers. Simultaneous incidents count once per five-minute interval. Rule evaluation health is shared across the datasource.
+Select **Job** to isolate one deployment, then **Network** and **Provider**. With **All**, traffic totals combine the selected jobs. Threshold charts show each job separately. Incident history combines the selected jobs by alert type. Select one job to isolate its history. Fleet history follows Job across all networks and providers. Simultaneous incidents count once per five-minute interval. Rule evaluation health is shared across the datasource.
 
 ## 5. Route alerts
 
@@ -90,6 +103,8 @@ For the supplied Slack format, merge the [Alertmanager fragment](../monitoring/a
 1. Insert the child under `route.routes` before any matching catch-all. Keep your root receiver, unrelated routes and existing receivers.
 2. Append the three receiver entries under `receivers`. Replace every `http://localhost:3000` with your Grafana base URL including any subpath, without a trailing slash. Mount your Slack webhook secret at `/etc/alertmanager/slack_url` or change the file paths.
 3. Run `amtool check-config alertmanager.yml` on the merged file and reload Alertmanager. Confirm an unrelated alert still reaches its original receiver.
+
+The offer route uses a 720-hour repeat interval. [Alertmanager retention](https://prometheus.io/docs/alerting/latest/configuration/#route) can shorten it. Check `--data.retention` before enabling this route. The bundled stack uses `744h`. If you want to keep a shorter retention period and suppress offers, [disable them in every exporter](../README.md#who-maintains-this).
 
 For a local rehearsal, use a test job, a local RPC stub and a test receiver. After a successful baseline scrape, return HTTP 503 at one request per second for two minutes. Look for `RpcXrayHttpErrors` pending and then firing. Restore successful replies and wait for the three-minute window to clear. Check both messages and their job, network and provider links. [Confirm recovery with fresh samples](guide.md#checking-recovery).
 

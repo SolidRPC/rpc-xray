@@ -8,7 +8,7 @@ All four SDKs use the same metric names, labels, histogram buckets, and error cl
 
 See the [SDKs, packages and examples](../README.md#sdk-guides-and-specification).
 
-For a registry install, use the [current examples](https://github.com/SolidRPC/rpc-xray/tree/main/examples). Source tags can predate the example lockfile update. Check `rpc_xray_info` on your app’s `/metrics` endpoint for the installed version. Once the app exposes `/metrics`, [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
+For a registry install, use the [current examples](https://github.com/SolidRPC/rpc-xray/tree/main/examples). Source tags can predate the example lockfile update. Check `rpc_xray_info` on your app’s `/metrics` endpoint for the installed version. Once the app exposes `/metrics`, [connect your existing monitoring](existing-stack.md) or [start the monitoring stack](#start-the-monitoring-stack) for both dashboards, alerts and Slack. The example-specific Compose files run Prometheus alone. Avoid running both stacks on the same ports.
 
 The SDK guides and examples use the public registries. Every example has `/metrics`, shutdown handling, and a matching Prometheus config. Run one example at a time on the default port 9464, or assign separate ports and scrape targets.
 
@@ -86,7 +86,7 @@ The missing-metrics rule watches jobs named `rpc-xray` or starting with `rpc-xra
 
 ### Append to the existing response
 
-Use one scrape job. If it has a different name, include it in the missing-metrics rule to monitor scrape failures. Reserve the `rpc_xray_` prefix for the SDK so metric families do not collide. Combine only uncompressed [Prometheus text](https://prometheus.io/docs/instrumenting/exposition_formats/) compatible with version 0.0.4. Check your registry's format and names first. A nonempty first body must end in a newline. Send the combined body with the text content type above, set any content length from the final bytes and apply compression last. Do not append to protobuf, gzip data or an OpenMetrics stream ending in `# EOF`. Use the separate path if your handler negotiates formats you cannot control.
+Use one scrape job. For a custom job name, the missing-metrics rule starts tracking the target after a successful rpc-xray scrape. Include the name in the rule matcher if you need detection from startup. Reserve the `rpc_xray_` prefix for the SDK so metric families do not collide. Combine only uncompressed [Prometheus text](https://prometheus.io/docs/instrumenting/exposition_formats/) compatible with version 0.0.4. Check your registry's format and names first. A nonempty first body must end in a newline. Send the combined body with the text content type above, set any content length from the final bytes and apply compression last. Do not append to protobuf, gzip data or an OpenMetrics stream ending in `# EOF`. Use the separate path if your handler negotiates formats you cannot control.
 
 **JavaScript** with the application's registry in Prometheus text mode and the shared SDK registry. For new apps, [@prometheus-io/client](https://github.com/prometheus/client_js#installation) version 0.16.1 requires Node.js `^22 || ^24 || >=26`. The SDK itself supports Node.js 20 and later. If your app uses the deprecated `prom-client` package, keep `import { register } from "prom-client";` until you migrate. Use the same registry that holds your application metrics.
 
