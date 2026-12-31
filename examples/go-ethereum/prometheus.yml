@@ -10,3 +10,28 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: [host.docker.internal:9464]
+    metric_relabel_configs:
+      - source_labels: [__name__, provider]
+        regex: 'rpc_xray_.+;((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+\.?(?::[0-9]+)?)'
+        target_label: rpc_xray_host
+        replacement: '$1'
+      - source_labels: [__name__, provider]
+        regex: 'rpc_xray_.+;(?:[a-z0-9-]+\.)*?([a-z0-9-]+\.(?:(?:ac|co|com|edu|gov|net|org)\.[a-z]{2}|[a-z][a-z0-9-]+))\.?(?::[0-9]+)?'
+        target_label: provider
+        replacement: '$1'
+      - source_labels: [__name__, rpc_xray_host]
+        regex: 'rpc_xray_.+;(.+\.(?:internal|localhost|local|home\.arpa)\.?(?::[0-9]+)?)'
+        target_label: provider
+        replacement: '$1'
+      - source_labels: [__name__, provider]
+        regex: 'rpc_xray_.+;chainstack\.com'
+        target_label: provider
+        replacement: Chainstack
+      - source_labels: [__name__, provider]
+        regex: 'rpc_xray_.+;solidrpc\.io'
+        target_label: provider
+        replacement: SolidRPC
+      - source_labels: [__name__, provider]
+        regex: 'rpc_xray_.+;getblock\.io'
+        target_label: provider
+        replacement: GetBlock

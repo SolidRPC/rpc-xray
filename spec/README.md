@@ -11,7 +11,7 @@ Every language package implements this contract and passes `vectors.json`. Alert
 5. The default inspection limit is 1 MiB of decoded body data. If the adapter cannot inspect a reply, the call is `unverified` unless an HTTP error or transport failure already determines its outcome. The exact HTTP code is still recorded when available. Go can recognize an explicit error in a complete JSON value before EOF. A success requires completion. Streaming requests that cannot be copied safely are skipped. Python preserves native decoding exceptions and records malformed compressed replies as RPC errors when no HTTP error takes precedence.
 6. Only JSON-RPC requests are recorded: a POST whose body is a JSON object or array carrying `method`.
 7. No network calls are made except to the endpoints the application already calls.
-8. Credentials never appear in metrics or logs. The `provider` label is the URL host, including any non-default port.
+8. Credentials never appear in metrics or logs. The SDK `provider` label is the URL host, including any non-default port. The supplied Prometheus jobs [group hosts by domain](../docs/existing-stack.md#provider-names) after collection.
 
 ## Outcomes
 

@@ -3242,14 +3242,14 @@
     {
       "type": "table",
       "title": "Latest head and probes",
-      "description": "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
+      "description": "Missing means at least one reporting endpoint has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "(0 * count by(chain,provider)((rpc_xray_requests_total{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider) rpc_xray_head_block{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))) or (1 + 0 * count by(chain,provider)(rpc_xray_head_block{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))",
+          "expr": "(0 * count by(chain,provider)((rpc_xray_requests_total{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"} unless on(job,instance,chain,provider,rpc_xray_host) rpc_xray_head_block{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))) or (1 + 0 * count by(chain,provider)(rpc_xray_head_block{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}))",
           "legendFormat": "",
           "refId": "A",
           "instant": true,
@@ -3273,7 +3273,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"}), 0)",
+          "expr": "clamp_min(max by (chain,provider)(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{job=~\"$job\", chain=~\"$network\", provider=~\"$provider\"})), 0)",
           "legendFormat": "",
           "refId": "C",
           "instant": true,

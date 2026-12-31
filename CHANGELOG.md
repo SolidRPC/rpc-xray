@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Group DNS hosts by provider in the supplied scrape configurations. Existing installations can [add the relabeling rules](docs/existing-stack.md#provider-names) with SDK 0.4.5. Older samples keep their host labels.
+
 - Import both dashboards with your Prometheus datasource. [Connect existing monitoring](docs/existing-stack.md) using scrape, Operator and Alertmanager fragments. The dashboards, incident rules and Slack links now distinguish deployments by job. Update the monitoring files together. No SDK upgrade is required.
 
 ## 0.4.5

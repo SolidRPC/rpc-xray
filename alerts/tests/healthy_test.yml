@@ -184,3 +184,29 @@ tests:
             value: 1
           - labels: '{job="test",alertname="RpcXraySlow"}'
             value: 1
+
+  - name: a provider's own backup host cannot act as a second provider or create lag
+    interval: 30s
+    input_series:
+      - series: 'rpc_xray_head_block{job="prod",instance="1",chain="base",provider="Chainstack",rpc_xray_host="a.chainstack.com"}'
+        values: "600+30x20"
+      - series: 'rpc_xray_head_block{job="prod",instance="1",chain="base",provider="Chainstack",rpc_xray_host="b.chainstack.com"}'
+        values: "300+30x20"
+      - series: 'rpc_xray_head_lag_blocks{job="prod",instance="1",chain="base",provider="Chainstack",rpc_xray_host="a.chainstack.com"}'
+        values: "0x20"
+      - series: 'rpc_xray_head_lag_blocks{job="prod",instance="1",chain="base",provider="Chainstack",rpc_xray_host="b.chainstack.com"}'
+        values: "300x20"
+      - series: 'rpc_xray_head_block{job="prod",instance="1",chain="base",provider="GetBlock",rpc_xray_host="eu.getblock.io"}'
+        values: "_x6 810+30x13"
+    promql_expr_test:
+      - expr: rpc_xray:head_lag_seconds
+        eval_time: 2m
+        exp_samples: []
+      - expr: rpc_xray:head_lag_seconds
+        eval_time: 10m
+        exp_samples:
+          - labels: 'rpc_xray:head_lag_seconds{job="prod",chain="base",provider="Chainstack"}'
+            value: 0
+      - expr: ALERTS{alertname="RpcXrayLagging"}
+        eval_time: 10m
+        exp_samples: []

@@ -68,8 +68,10 @@ groups:
       - record: rpc_xray:head_lag_seconds
         expr: |
           max by (job, chain, provider) (
-            rpc_xray_head_lag_blocks
-              and on (job, instance, chain, provider) rpc_xray_head_block
+            min by (job, instance, chain, provider) (
+              rpc_xray_head_lag_blocks
+                and on (job, instance, chain, provider, rpc_xray_host) rpc_xray_head_block
+            )
               and on (job, instance, chain) (
                 count by (job, instance, chain) (
                   max by (job, instance, chain, provider) (rpc_xray_head_block)

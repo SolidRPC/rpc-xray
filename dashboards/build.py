@@ -1191,13 +1191,13 @@ add(
 )
 
 heads = f"rpc_xray_head_block{{{SEL}}}"
-missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider) {heads})"
+missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider,rpc_xray_host) {heads})"
 partial = f"({monitored} and on() count({missing_heads}))"
 head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
+    "Missing means at least one reporting endpoint has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
     head_keys,
     [
         (
@@ -1214,7 +1214,7 @@ table(
         ),
         (
             "Head age",
-            f"clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
+            f"clamp_min(max by (chain,provider)(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})), 0)",
             "s",
             0,
         ),
@@ -1765,7 +1765,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
 kpi(
     11,
     "Head age",
-    f"clamp_min(max(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
+    f"clamp_min(max(time() - max by(job,chain,provider)(rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})), 0)",
     "s",
     12,
     57,
@@ -1782,7 +1782,8 @@ panels[-1]["fieldConfig"]["overrides"] = [
 
 peer_heads = 'rpc_xray_head_block{job=~"$job"}'
 peer_lag = (
-    f"rpc_xray_head_lag_blocks{{{SEL}}} and on(job,instance,chain) "
+    f"min by(job,instance,chain,provider)(rpc_xray_head_lag_blocks{{{SEL}}} "
+    f"and on(job,instance,chain,provider,rpc_xray_host) {heads}) and on(job,instance,chain) "
     f"(count by(job,instance,chain)(max by(job,instance,chain,provider)({peer_heads})) > 1)"
 )
 
@@ -1812,7 +1813,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
+    "Blocks behind a peer on the same chain, using the best head per provider in each registry. Two measured providers on one chain in the same registry are required.",
     0,
     "Needs two heads",
 )

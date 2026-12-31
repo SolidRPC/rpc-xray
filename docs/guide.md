@@ -82,6 +82,8 @@ scrape_configs:
       - targets: ["app:8080"]
 ```
 
+To group provider subdomains in Grafana and alerts, add the [provider relabeling entries](../monitoring/provider-labels.yml) to the rpc-xray job. The bundled stack already includes them. [Provider names and upgrades](existing-stack.md#provider-names)
+
 The missing-metrics rule watches jobs named `rpc-xray` or starting with `rpc-xray-`. Use that name only for a job that serves `rpc_xray_info`.
 
 ### Append to the existing response
@@ -574,7 +576,7 @@ The JavaScript fetch wrapper keeps its original pass-through behavior:
 - Recording happens after your code has the response. Nothing is awaited on the request path.
 - URLs, headers, bodies, retries and timeouts are never changed.
 - Response inspection uses a bounded copy, up to 1 MiB by default. Larger answers keep their HTTP code and can be unverified.
-- API keys never reach metrics or logs. The provider label contains only the host and any non-default port.
+- API keys never reach metrics or logs. SDK output uses the host and any non-default port. The supplied Prometheus jobs [group DNS names by domain](existing-stack.md#provider-names).
 - rpc-xray makes no network calls except to the endpoints you already use. Nothing is sent to SolidRPC.
 
 Python and Go wrap HTTP transports. They return the underlying response while observing bounded copies as your code reads its body. Rust provides an explicit reqwest response wrapper and an Alloy HTTP transport that observes the original status before decoding packets. These adapters do not add body reads, retries, or deadline changes. Read each SDK's body-consumption notes before using streaming clients. Metrics are available after consumption or closure. The shared [specification](../spec/README.md) describes these language boundaries.

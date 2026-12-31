@@ -28,19 +28,9 @@ Choose a distinct Prometheus **job** per application and environment, such as `r
 
 Copy [rpc-xray.rules.yml](../alerts/rpc-xray.rules.yml) to the Prometheus server. Append the entries from [the Prometheus fragment](../monitoring/prometheus.yml) to the existing lists. Replace `checkout:8080` with the app address reachable by Prometheus. Avoid duplicate YAML keys.
 
-```yaml
-rule_files:
-  - /etc/prometheus/rpc-xray.rules.yml
+The fragment includes the [provider label rules](../monitoring/provider-labels.yml). Keep the `metric_relabel_configs` block inside the rpc-xray scrape job. If you already scrape rpc-xray, append just those entries to your existing job and reload. The Operator examples include their equivalent under `metricRelabelings`.
 
-scrape_configs:
-  - job_name: rpc-xray-checkout-prod
-    scrape_interval: 15s
-    metrics_path: /metrics/rpc-xray
-    static_configs:
-      - targets: ["checkout:8080"]
-```
-
-If you [combine both metric families](guide.md#append-to-the-existing-response) on the original path, keep its single job and add only the rule file. Choose job names starting with `rpc-xray-` for missing-metrics detection from startup. Other jobs become known after their first successful rpc-xray scrape.
+If you [combine both metric families](guide.md#append-to-the-existing-response) on the original path, keep its single job, apply the same metric relabeling there and load the rule file. Choose job names starting with `rpc-xray-` for missing-metrics detection from startup. Other jobs become known after their first successful rpc-xray scrape.
 
 If discovery already sets `app` and `environment` on your dedicated scrape targets, you can derive the job instead. Append this rule to that job's `relabel_configs`. Both source labels must be present before scraping. Labels added by the exporter are too late.
 
@@ -67,6 +57,30 @@ Use this path instead of the static scrape. Install [PrometheusRule](../alerts/r
 The examples select targets in the monitor's namespace. Match the selector value to the label, and adapt the path and port to the app. The monitor's `jobLabel` uses that label as the Prometheus job. Set the monitor and rule metadata labels and namespaces to match your Prometheus resource's selectors. A Helm installation may require a `release` label. Check the discovered targets after applying. Prometheus needs network access to each replica.
 
 Check **Rules** in Prometheus even if Kubernetes accepted the manifest. The Operator also parses PromQL. In a local test with Prometheus 3.16, Operator 0.85.0 skipped the rules because it did not recognize `first_over_time`. Operator 0.96.0 loaded all 30 rules. If the groups are missing, check the Operator logs and events on the PrometheusRule for `InvalidConfiguration` before troubleshooting Grafana.
+
+### Provider names
+
+Prometheus groups hostnames by domain at scrape time. The SDK still sends each request and probe to its original URL. The same names appear in Grafana, alert labels and Slack links.
+
+| SDK host | Provider |
+|---|---|
+| `bsc-mainnet.core.chainstack.com`, `ethereum-mainnet.core.chainstack.com`, `polygon-mainnet.core.chainstack.com` | Chainstack |
+| `rpc.solidrpc.io` | SolidRPC |
+| `shared.eu-central-1.getblock.io` | GetBlock |
+| `eu.rpc.vendor.com` | vendor.com |
+
+Distinct host counters keep their original host in `rpc_xray_host` so samples from the same worker and network cannot overwrite each other. Do not drop that label. Traffic and failures sum across the hosts. Within a registry, lag compares the best measured head per provider with another provider. Two hosts of one domain alone cannot establish lag.
+
+For other DNS hosts the rules keep the last two labels, or three for common country suffixes such as `co.uk` and `com.au`. IP addresses, single-label hosts, `.local`, `.internal`, `.localhost` and `.home.arpa` keep their ports and names. For a private gateway, shared hosting suffix or custom brand, append a rule matching the original host. This example gives a tenant its own name.
+
+```yaml
+- source_labels: [__name__, rpc_xray_host]
+  regex: 'rpc_xray_.+;(?:[a-z0-9-]+\.)*tenant\.example\.com(?::[0-9]+)?'
+  target_label: provider
+  replacement: Tenant
+```
+
+Only new scrapes use the new names. Transitions between monitors or label sets can leave old and new series visible together during Prometheus's lookback window. Older samples keep their original labels. Select a range after the change and reset any saved hostname filters. Update silences and routes that match old provider labels.
 
 ## 3. Verify collection
 
@@ -106,7 +120,7 @@ For the supplied Slack format, merge the [Alertmanager fragment](../monitoring/a
 
 The offer route uses a 720-hour repeat interval. [Alertmanager retention](https://prometheus.io/docs/alerting/latest/configuration/#route) can shorten it. Check `--data.retention` before enabling this route. The bundled stack uses `744h`. If you want to keep a shorter retention period and suppress offers, [disable them in every exporter](../README.md#who-maintains-this).
 
-For a local rehearsal, use a test job, a local RPC stub and a test receiver. After a successful baseline scrape, return HTTP 503 at one request per second for two minutes. Look for `RpcXrayHttpErrors` pending and then firing. Restore successful replies and wait for the three-minute window to clear. Check both messages and their job, network and provider links. [Confirm recovery with fresh samples](guide.md#checking-recovery).
+For a local rehearsal, use a test job, a local RPC stub and a test receiver. After a successful baseline scrape, return HTTP 503 at one request per second for two minutes. Look for `RpcXrayHttpErrors` pending and then firing. Restore successful replies and wait for the three-minute window to clear. The chart and alert can disagree for one 30-second evaluation while the next check runs. Check both messages and their job, network and provider links. [Confirm recovery with fresh samples](guide.md#checking-recovery).
 
 ## Upgrading an existing rpc-xray installation
 
