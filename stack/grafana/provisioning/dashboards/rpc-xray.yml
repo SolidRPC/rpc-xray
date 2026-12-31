@@ -3,4 +3,4 @@ providers:
   - name: rpc-xray
     type: file
     options:
-      path: /var/lib/grafana/dashboards
+      path: /tmp/rpc-xray

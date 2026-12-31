@@ -4,7 +4,7 @@ groups:
     rules:
       - record: rpc_xray:outcomes:rate3m
         expr: |
-          sum by (chain, provider, outcome) (
+          sum by (job, chain, provider, outcome) (
             (
               ((first_over_time(rpc_xray_requests_total[3m]) + increase(rpc_xray_requests_total[3m] anchored)) / 180)
               and (
@@ -18,7 +18,7 @@ groups:
           )
       - record: rpc_xray:outcomes:rate5m
         expr: |
-          sum by (chain, provider, outcome) (
+          sum by (job, chain, provider, outcome) (
             (
               ((first_over_time(rpc_xray_requests_total[5m]) + increase(rpc_xray_requests_total[5m] anchored)) / 300)
               and (
@@ -32,7 +32,7 @@ groups:
           )
       - record: rpc_xray:outcomes:rate1h
         expr: |
-          sum by (chain, provider, outcome) (
+          sum by (job, chain, provider, outcome) (
             (
               ((first_over_time(rpc_xray_requests_total[1h]) + increase(rpc_xray_requests_total[1h] anchored)) / 3600)
               and (
@@ -45,52 +45,54 @@ groups:
             or rate(rpc_xray_requests_total[1h])
           )
       - record: rpc_xray:requests:rate3m
-        expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m)
+        expr: sum by (job, chain, provider) (rpc_xray:outcomes:rate3m)
       - record: rpc_xray:classified:rate3m
-        expr: sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!~"unverified|cancelled"})
+        expr: sum by (job, chain, provider) (rpc_xray:outcomes:rate3m{outcome!~"unverified|cancelled"})
       - record: rpc_xray:transport_error_ratio:rate3m
         expr: |
-          sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
+          sum by (job, chain, provider) (rpc_xray:outcomes:rate3m{outcome=~"http_error|rate_limited|timeout|network"})
             /
           rpc_xray:classified:rate3m
       - record: rpc_xray:rpc_error_ratio:rate3m
         expr: |
-          sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome="rpc_error"})
+          sum by (job, chain, provider) (rpc_xray:outcomes:rate3m{outcome="rpc_error"})
             /
           rpc_xray:classified:rate3m
       - record: rpc_xray:latency_seconds:p95_1m
         expr: |
-          histogram_quantile(0.95, sum by (chain, provider, le) (rate(rpc_xray_request_duration_seconds_bucket[1m])))
+          histogram_quantile(0.95, sum by (job, chain, provider, le) (rate(rpc_xray_request_duration_seconds_bucket[1m])))
       - record: rpc_xray:head_stale_seconds
-        expr: time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds)
+        expr: time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds))
       - record: rpc_xray:chain_blocks_per_second
-        expr: max by (chain) (deriv(rpc_xray_head_block[10m]) and rpc_xray_head_block) > 0
+        expr: max by (job, chain) (deriv(rpc_xray_head_block[10m]) and rpc_xray_head_block) > 0
       - record: rpc_xray:head_lag_seconds
         expr: |
-          max by (chain, provider) (
-            rpc_xray_head_lag_blocks
-              and on (job, instance, chain, provider) rpc_xray_head_block
+          max by (job, chain, provider) (
+            min by (job, instance, chain, provider) (
+              rpc_xray_head_lag_blocks
+                and on (job, instance, chain, provider, rpc_xray_host) rpc_xray_head_block
+            )
               and on (job, instance, chain) (
                 count by (job, instance, chain) (
                   max by (job, instance, chain, provider) (rpc_xray_head_block)
                 ) > 1
               )
           )
-            / on (chain) group_left ()
+            / on (job, chain) group_left ()
           rpc_xray:chain_blocks_per_second
       - record: rpc_xray:failed_requests:rate5m
         expr: |
-          sum by (chain, provider) (rpc_xray:outcomes:rate5m{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
-            or on (chain, provider)
-          (0 * sum by (chain, provider) (rpc_xray:outcomes:rate5m))
+          sum by (job, chain, provider) (rpc_xray:outcomes:rate5m{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
+            or on (job, chain, provider)
+          (0 * sum by (job, chain, provider) (rpc_xray:outcomes:rate5m))
       - record: rpc_xray:success_ratio:rate1h
         expr: |
           1 - (
-            (sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
-              or on (chain, provider)
-            (0 * sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})))
+            (sum by (job, chain, provider) (rpc_xray:outcomes:rate1h{outcome=~"http_error|rate_limited|rpc_error|timeout|network"})
+              or on (job, chain, provider)
+            (0 * sum by (job, chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})))
               /
-            sum by (chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})
+            sum by (job, chain, provider) (rpc_xray:outcomes:rate1h{outcome!~"unverified|cancelled"})
           )
 
   - name: rpc-xray.monitoring
@@ -124,7 +126,7 @@ groups:
     interval: 30s
     rules:
       - alert: RpcXrayStale
-        expr: time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds) > 180
+        expr: time() - min by (job, chain, provider) (max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds)) > 180
         labels:
           severity: critical
           rpc_xray: incident
@@ -170,7 +172,7 @@ groups:
         expr: |
           rpc_xray:latency_seconds:p95_1m > 1
             and
-          sum by (chain, provider) (rpc_xray:outcomes:rate3m{outcome!="cancelled"}) > 0.1
+          sum by (job, chain, provider) (rpc_xray:outcomes:rate3m{outcome!="cancelled"}) > 0.1
         for: 3m
         labels:
           severity: warning
@@ -187,17 +189,24 @@ groups:
         expr: |
           clamp_max(count(time() - timestamp(ALERTS{alertstate="firing", rpc_xray="incident"}) < 90), 1) or vector(0)
 
+      - record: rpc_xray:incident_any_by_job
+        expr: |
+          clamp_max(count by (job) (time() - timestamp(ALERTS{alertstate="firing", rpc_xray="incident"}) < 90), 1)
+            or (0 * max by (job) (rpc_xray_info))
+
   - name: rpc-xray.rollup
     interval: 1m
     rules:
       - record: rpc_xray:requests:rate5m_total
         expr: sum(rpc_xray:outcomes:rate5m)
       - record: rpc_xray:failed_requests:rate5m_total
-        expr: sum(rpc_xray:failed_requests:rate5m)
+        expr: sum by (job) (rpc_xray:failed_requests:rate5m)
       - record: rpc_xray:slow_seconds:rate5m_total
         expr: sum(rate(rpc_xray_slow_seconds_total[5m])) or (0 * sum(rpc_xray:outcomes:rate5m))
       - record: rpc_xray:incident_any:max5m
         expr: max_over_time(rpc_xray:incident_any[5m])
+      - record: rpc_xray:incident_any_by_job:max5m
+        expr: max_over_time(rpc_xray:incident_any_by_job[5m])
       - record: rpc_xray:monthly_requests:projected
         expr: sum_over_time(last_over_time(rpc_xray:requests:rate5m_total[5m])[7d:5m]) * 300 * 30 / 7
       - record: rpc_xray:incident_minutes:7d

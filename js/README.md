@@ -6,7 +6,7 @@ A pass-through wrapper for JavaScript and TypeScript. It measures your real EVM 
 
 Node.js 20 or newer. No runtime dependencies.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-node). Then [connect your existing monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/docs/existing-stack.md) or [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 [viem](#viem) · [ethers v6](#ethers-v6) · [Plain fetch](#plain-fetch) · [Shared registry](#share-a-custom-registry)
 

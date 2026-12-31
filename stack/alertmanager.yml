@@ -2,7 +2,7 @@ templates: [/tmp/grafana.tmpl]
 
 route:
   receiver: rpc-xray-slack
-  group_by: [alertname, chain, provider]
+  group_by: [alertname, job, chain, provider]
   group_wait: 10s
   group_interval: 2m
   repeat_interval: 4h
@@ -23,8 +23,8 @@ receivers:
       - api_url_file: /tmp/slack_url
         send_resolved: true
         color: '{{ if eq .Status "firing" }}danger{{ else }}#808080{{ end }}'
-        title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Alert cleared · {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}'
-        title_link: '{{ template "xray.grafana" . }}/d/rpc-xray-errors/errors-and-incidents?viewPanel=13&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}{{ with index .Alerts 0 }}&from={{ (.StartsAt.Add -600000000000).UnixMilli }}&to={{ if eq $.Status "resolved" }}{{ .EndsAt.UnixMilli }}{{ else }}now{{ end }}{{ end }}'
+        title: '{{ if eq .Status "firing" }}RPC incident: {{ .CommonAnnotations.summary }}{{ else }}Alert cleared · {{ or .CommonAnnotations.incident .CommonLabels.alertname }} on {{ .CommonLabels.chain }}, {{ .CommonLabels.provider }}{{ end }}{{ with .CommonLabels.job }} · {{ . }}{{ end }}'
+        title_link: '{{ template "xray.grafana" . }}/d/rpc-xray-errors/errors-and-incidents?viewPanel=13&var-job={{ .CommonLabels.job | urlquery }}&var-network={{ .CommonLabels.chain | urlquery }}&var-provider={{ .CommonLabels.provider | urlquery }}{{ with index .Alerts 0 }}&from={{ (.StartsAt.Add -600000000000).UnixMilli }}&to={{ if eq $.Status "resolved" }}{{ .EndsAt.UnixMilli }}{{ else }}now{{ end }}{{ end }}'
         text: >-
           {{ if eq .Status "firing" }}{{ .CommonAnnotations.description }}{{ else }}Cleared at {{ with index .Alerts 0 }}{{ .EndsAt.UTC.Format "15:04:05 UTC" }}. Fired for {{ .EndsAt.Sub .StartsAt }}{{ end }}. History and charts end at clearance. Missing traffic or metrics can also clear this alert. Check scrape health and recent calls.{{ end }}
           {{- $panel := "" }}{{ $metric := "" }}
@@ -38,7 +38,7 @@ receivers:
           {{- if eq .Status "resolved" }}{{ with index .Alerts 0 }}
           {{- $window = printf "from=%d&to=%d" (.EndsAt.Add -900000000000).UnixMilli .EndsAt.UnixMilli }}
           {{- end }}{{ end }}
-          {{- $scope := printf "var-network=%s&var-provider=%s" (.CommonLabels.chain | urlquery) (.CommonLabels.provider | urlquery) }}
+          {{- $scope := printf "var-job=%s&var-network=%s&var-provider=%s" (.CommonLabels.job | urlquery) (.CommonLabels.chain | urlquery) (.CommonLabels.provider | urlquery) }}
           {{- if $panel }} <{{ template "xray.grafana" . }}/d/rpc-xray-errors/errors-and-incidents?viewPanel={{ $panel }}&{{ $scope }}&{{ $window }}|Check {{ $metric }}>{{ end }}
           {{- if eq .CommonLabels.alertname "RpcXrayHttpErrors" }} · <{{ template "xray.grafana" . }}/d/rpc-xray-errors/errors-and-incidents?viewPanel=81&{{ $scope }}&{{ $window }}|HTTP error codes>{{ end }}
           {{- if eq .Status "resolved" }} · <{{ template "xray.grafana" . }}/d/rpc-xray/rpc-performance?{{ $scope }}&from=now-5m&to=now|Check successful calls in the last 5 minutes>{{ end }}

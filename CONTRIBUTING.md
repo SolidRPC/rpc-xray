@@ -31,14 +31,19 @@ python -m pytest python/tests -q
 
 ## Rules and dashboards
 
+Edit provider label rules in `monitoring/provider-labels.yml`. Regenerate the scrape jobs and Operator monitors with `python3 monitoring/build.py`. The provider test runs a local Prometheus server on a temporary port.
+
 ```sh
 sh alerts/build.sh
+python3 monitoring/build.py
 python3 dashboards/build.py
 promtool check rules alerts/rpc-xray.rules.yml
 promtool test rules alerts/tests/rules_test.yml alerts/tests/healthy_test.yml alerts/tests/offer_test.yml
 python3 dashboards/test_queries.py > /tmp/dashboard-tests.json
 promtool test rules /tmp/dashboard-tests.json
 python3 alerts/tests/test_history_links.py
+sh monitoring/test-config.sh
+python3 monitoring/test-providers.py
 git diff --check
 ```
 

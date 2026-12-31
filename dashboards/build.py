@@ -2,9 +2,9 @@
 import json
 import pathlib
 
-DS = {"type": "prometheus", "uid": "prometheus"}
+DS = {"type": "prometheus", "uid": "${DS_PROMETHEUS}"}
 FAILED = 'outcome=~"http_error|rate_limited|rpc_error|timeout|network"'
-SEL = 'chain=~"$network", provider=~"$provider"'
+SEL = 'job=~"$job", chain=~"$network", provider=~"$provider"'
 RED = "red"
 GREEN = "green"
 AMBER = "orange"
@@ -199,6 +199,7 @@ TARGET_LINE = [
 ]
 
 
+INFO = 'rpc_xray_info{job=~"$job"}'
 TRAFFIC = f"rpc_xray_requests_total{{{SEL}}}"
 PROMETHEUS_LOOKBACK = "5m"
 BASELINE_WINDOW = "1m"
@@ -231,8 +232,8 @@ def observed(metric, window="$__range"):
     prior_samples = f"present_over_time({metric}[{PROMETHEUS_LOOKBACK}] offset {window})"
     earlier_scrape = (
         f"count_over_time({samples}) < on(job,instance) group_left "
-        f"max by(job,instance)(count_over_time(rpc_xray_info[{window}]))"
-        f" or ({last} and on(job,instance) ({recent_baseline('rpc_xray_info', window)} == 1))"
+        f"max by(job,instance)(count_over_time({INFO}[{window}]))"
+        f" or ({last} and on(job,instance) ({recent_baseline(INFO, window)} == 1))"
     )
     new = (
         f"(({first} + increase({samples} anchored)) "
@@ -295,8 +296,8 @@ classified = range_outcomes('outcome!~"unverified|cancelled"')
 unverified = range_outcomes('outcome="unverified"')
 error_fraction = f"{errors} / ({classified} > 0)"
 selected_sources = f"present_over_time({TRAFFIC}[$__range])"
-capable = 'present_over_time(rpc_xray_info{classification="verified"}[$__range])'
-legacy = 'present_over_time(rpc_xray_info{classification!="verified"}[$__range])'
+capable = 'present_over_time(rpc_xray_info{job=~"$job",classification="verified"}[$__range])'
+legacy = 'present_over_time(rpc_xray_info{job=~"$job",classification!="verified"}[$__range])'
 missing_coverage = f"({selected_sources} unless on(job,instance) ({capable} unless on(job,instance) {legacy}))"
 coverage_help = "Calls with a known outcome divided by observed calls. A caller cancellation is known but excluded from success and error rates. Even 100% cannot confirm that Prometheus captured the whole range. Activity before the first baseline or after the last scrape may be missing. An unread, oversized or unsupported response can leave the outcome unverified. HTTP errors and transport failures still count as classified. Coverage is unavailable when a selected target lacks the new SDK metadata or the range includes a release through 0.2.1."
 response_bytes = f"rpc_xray_response_bytes_total{{{SEL}}}"
@@ -505,7 +506,7 @@ def table(
                         "value": [
                             {
                                 "title": "Filter to this network",
-                                "url": "d/${__dashboard.uid}/rpc-performance?${__url_time_range}&var-network=${__value.raw:percentencode}&${provider:queryparam}",
+                                "url": "d/${__dashboard.uid}/rpc-performance?${__url_time_range}&var-network=${__value.raw:percentencode}&${provider:queryparam}&${job:queryparam}",
                             }
                         ],
                     }
@@ -969,7 +970,7 @@ plot(
 plot(
     26,
     "Chain block rate",
-    'rpc_xray:chain_blocks_per_second{chain=~"$network"}',
+    'max by (chain) (rpc_xray:chain_blocks_per_second{job=~"$job",chain=~"$network"})',
     "{{chain}}",
     "suffix: blocks/s",
     12,
@@ -1004,7 +1005,7 @@ table(
         ),
         (
             "Blocks/s",
-            'rpc_xray:chain_blocks_per_second{chain=~"$network"} and on(chain) '
+            'max by (chain) (rpc_xray:chain_blocks_per_second{job=~"$job",chain=~"$network"}) and on(chain) '
             + grouped(TRAFFIC, "chain"),
             "short",
             3,
@@ -1190,13 +1191,17 @@ add(
 )
 
 heads = f"rpc_xray_head_block{{{SEL}}}"
-missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider) {heads})"
+head_age = (
+    "time() - min by (job, chain, provider) ("
+    f"max by (job, chain, provider, rpc_xray_host) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}))"
+)
+missing_heads = f"({TRAFFIC} unless on(job,instance,chain,provider,rpc_xray_host) {heads})"
 partial = f"({monitored} and on() count({missing_heads}))"
 head_keys = {"chain": "Network", "provider": "Provider"}
 table(
     32,
     "Latest head and probes",
-    "Missing means at least one reporting app has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
+    "Missing means at least one reporting endpoint has no recent head for this provider. Enable probes or read the latest block. Other apps can still supply the displayed height and age. Probes/s counts explicit probes separately from application calls. No samples means no measurable probe rate. Reading the latest block can suppress scheduled probes. Measured describes data availability. Age turns red after 180 seconds without an advance.",
     head_keys,
     [
         (
@@ -1213,7 +1218,7 @@ table(
         ),
         (
             "Head age",
-            f"clamp_min(max by (chain,provider)(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
+            f"clamp_min(max by (chain,provider)({head_age}), 0)",
             "s",
             0,
         ),
@@ -1737,7 +1742,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Firing incident rules matching the selected chain and provider.",
+    "Firing incident rules matching the selected job, network and provider.",
     0,
 )
 panels[-1]["fieldConfig"]["overrides"] = [
@@ -1764,7 +1769,7 @@ panels[-1]["fieldConfig"]["overrides"] = [
 kpi(
     11,
     "Head age",
-    f"clamp_min(max(time() - rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}}), 0)",
+    f"clamp_min(max({head_age}), 0)",
     "s",
     12,
     57,
@@ -1779,15 +1784,17 @@ panels[-1]["fieldConfig"]["overrides"] = [
     threshold_override("Head age", [(NEUTRAL, None), (GREEN, 0), (RED, 180.000001)])
 ]
 
+peer_heads = 'rpc_xray_head_block{job=~"$job"}'
 peer_lag = (
-    f"rpc_xray_head_lag_blocks{{{SEL}}} and on(job,instance,chain) "
-    "(count by(job,instance,chain)(max by(job,instance,chain,provider)(rpc_xray_head_block)) > 1)"
+    f"min by(job,instance,chain,provider)(rpc_xray_head_lag_blocks{{{SEL}}} "
+    f"and on(job,instance,chain,provider,rpc_xray_host) {heads}) and on(job,instance,chain) "
+    f"(count by(job,instance,chain)(max by(job,instance,chain,provider)({peer_heads})) > 1)"
 )
 
 kpi(
     90,
     "Head lag",
-    f"max(rpc_xray:head_lag_seconds{{{SEL}}} and on(chain,provider) ({peer_lag}))",
+    f"max(rpc_xray:head_lag_seconds{{{SEL}}} and on(job,chain,provider) ({peer_lag}))",
     "s",
     16,
     57,
@@ -1810,7 +1817,7 @@ kpi(
     57,
     4,
     NEUTRAL,
-    "Blocks behind a peer on the same chain. Two measured providers on one chain in the same registry are required.",
+    "Blocks behind a peer on the same chain, using the best head per provider in each registry. Two measured providers on one chain in the same registry are required.",
     0,
     "Needs two heads",
 )
@@ -1877,7 +1884,7 @@ add(
     {
         "type": "state-timeline",
         "title": "Incident history",
-        "description": "Each row shows when a rule fired on any selected provider. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a chain and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
+        "description": "Each row groups one incident type across the selected jobs, networks and providers. Rule gap marks missing evaluations. A gap does not establish recovery. Zoom in for short gaps. Cleared notification links end at clearance, so the final bar can reach the right edge. Firing at range end marks an alert that was firing at the selected end time but was missing from the last chart sample. Its marker covers the final chart interval. Select a job, network and provider to isolate its history. Missing heads means at least one reporting app lacked a recent head. Quiet requires request samples, head observations and a rule evaluation. Awaiting rules means there is traffic but no incident check in the past hour. No samples means no matching request telemetry.",
         "targets": [target(timeline, "{{incident}}", "A")],
         "fieldConfig": {
             "defaults": {
@@ -1938,7 +1945,7 @@ for panel_id, name, metric, explanation, x in [
                 target(f"vector(0.05) and on () {signal}", "Threshold · 5%", "B"),
                 target(
                     f"({metric}{{{SEL}}} * 1) or (0 * (rpc_xray:classified:rate3m{{{SEL}}} > 0))",
-                    "{{chain}} · {{provider}}",
+                    "{{job}} · {{chain}} · {{provider}}",
                     "A",
                 ),
             ],
@@ -1956,7 +1963,7 @@ for panel_id, title, signal_query, threshold, x, description in [
     (
         77,
         "Head age",
-        f"time() - max by (chain, provider) (rpc_xray_head_last_advance_timestamp_seconds{{{SEL}}})",
+        head_age,
         180,
         0,
         "Seconds since the last observed head advance. Stale fires at the first evaluation above 180 seconds.",
@@ -1972,7 +1979,7 @@ for panel_id, title, signal_query, threshold, x, description in [
     (
         79,
         "p95 latency",
-        f'rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (sum by (chain, provider) (rpc_xray:outcomes:rate3m{{{SEL},outcome!="cancelled"}}) > 0.1)',
+        f'rpc_xray:latency_seconds:p95_1m{{{SEL}}} and (sum by (job, chain, provider) (rpc_xray:outcomes:rate3m{{{SEL},outcome!="cancelled"}}) > 0.1)',
         1,
         16,
         "One-minute p95 HTTP latency. Slow fires after three continuous minutes above 1 second while the three-minute request rate exceeds 0.1 calls/s excluding cancellations. Gaps indicate missing or ineligible samples.",
@@ -1990,7 +1997,7 @@ for panel_id, title, signal_query, threshold, x, description in [
                     threshold_label,
                     "B",
                 ),
-                target(signal_query, "{{chain}} · {{provider}}", "A"),
+                target(signal_query, "{{job}} · {{chain}} · {{provider}}", "A"),
             ],
             "s",
             [override(threshold_label, AMBER, TARGET_LINE)],
@@ -2004,7 +2011,8 @@ for panel_id, title, signal_query, threshold, x, description in [
 
 row(21, "Fleet history", 73)
 
-buckets = "last_over_time(rpc_xray:failed_requests:rate5m_total[5m])[7d:5m]"
+buckets = 'sum(last_over_time(rpc_xray:failed_requests:rate5m_total{job=~"$job"}[5m]))[7d:5m]'
+incident_minutes = 'sum_over_time(max(last_over_time(rpc_xray:incident_any_by_job:max5m{job=~"$job"}[5m]))[7d:5m]) * 5'
 weekly = f"sum_over_time({buckets}) * 300"
 complete_week = f"({weekly}) and (count_over_time({buckets}) >= 2016)"
 
@@ -2085,13 +2093,13 @@ panels[-1]["options"].update(
 kpi(
     24,
     "Firing · 7d",
-    "rpc_xray:incident_minutes:7d",
+    incident_minutes,
     "suffix: min",
     4,
     74,
     4,
     "text",
-    "Minutes with at least one firing incident across the fleet in the last seven days. The value updates in five-minute steps.",
+    "Minutes with at least one firing incident across selected jobs in the last seven days. The value updates in five-minute steps.",
     0,
     "Collecting history",
 )
@@ -2122,7 +2130,7 @@ add(
     44,
     series(
         "Weekly failure comparison",
-        "Rolling seven-day failure estimates across the fleet at each point in the selected time range. Both lines require a complete week of samples.",
+        "Rolling seven-day failure estimates across selected jobs at each point in the selected time range. Both lines require a complete week of samples.",
         [
             target(complete_week, "Trailing week", "A"),
             target(previous_week, "Previous week", "B"),
@@ -2143,14 +2151,14 @@ add(
 plot(
     45,
     "Incident minutes over time",
-    "rpc_xray:incident_minutes:7d",
+    incident_minutes,
     "Trailing seven days",
     "m",
     12,
     77,
     12,
     7,
-    "Rolling fleet-wide minutes with at least one firing incident over the trailing seven days. Simultaneous incidents count once.",
+    "Rolling minutes across selected jobs with at least one firing incident over the trailing seven days. Simultaneous incidents count once.",
     "orange",
 )
 
@@ -2173,9 +2181,19 @@ def query_variable(name, label, query):
 
 
 defaults = {
+    "__inputs": [
+        {
+            "name": "DS_PROMETHEUS",
+            "label": "Prometheus",
+            "description": "Choose the datasource with rpc-xray metrics and rules.",
+            "type": "datasource",
+            "pluginId": "prometheus",
+            "pluginName": "Prometheus",
+        },
+    ],
     "tags": ["rpc-xray"],
     "schemaVersion": 39,
-    "version": 14,
+    "version": 15,
     "editable": True,
     "graphTooltip": 1,
     "time": {"from": "now-30m", "to": "now"},
@@ -2184,12 +2202,15 @@ defaults = {
     "templating": {
         "list": [
             query_variable(
-                "network", "Network", "label_values(rpc_xray_requests_total, chain)"
+                "job", "Job", "label_values(rpc_xray_info, job)"
+            ),
+            query_variable(
+                "network", "Network", 'label_values(rpc_xray_requests_total{job=~"$job"}, chain)'
             ),
             query_variable(
                 "provider",
                 "Provider",
-                'label_values(rpc_xray_requests_total{chain=~"$network"}, provider)',
+                'label_values(rpc_xray_requests_total{job=~"$job",chain=~"$network"}, provider)',
             ),
         ]
     },

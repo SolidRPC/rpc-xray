@@ -48,18 +48,23 @@ services:
 
   grafana:
     image: grafana/grafana:11.6.0
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        sh /rpc-xray/provision.sh prometheus /tmp/rpc-xray
+        exec /run.sh
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/rpc-xray.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /tmp/rpc-xray/rpc-xray.json
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_PLUGINS_DISABLE_PLUGINS: grafana-lokiexplore-app
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ../dashboards/rpc-xray.json:/var/lib/grafana/dashboards/rpc-xray.json:ro
-      - ../dashboards/rpc-xray-errors.json:/var/lib/grafana/dashboards/rpc-xray-errors.json:ro
+      - ../dashboards:/rpc-xray:ro
       - grafana:/var/lib/grafana
     ports:
       - 127.0.0.1:${GRAFANA_PORT:-3000}:3000

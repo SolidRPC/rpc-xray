@@ -2,7 +2,7 @@
 
 Prometheus metrics for reqwest 0.13 and Alloy 2.x HTTP JSON-RPC clients starting at 2.5. Rust 1.94.1 or newer.
 
-Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust). Then [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
+Start with the [runnable example and its `/metrics` endpoint](https://github.com/SolidRPC/rpc-xray/tree/main/examples/plain-rust). Then [connect your existing monitoring](https://github.com/SolidRPC/rpc-xray/blob/main/docs/existing-stack.md) or [start the full monitoring stack](https://github.com/SolidRPC/rpc-xray/blob/main/docs/guide.md#start-the-monitoring-stack) for both Grafana dashboards, alerts and optional Slack notifications.
 
 [reqwest](#reqwest) · [Axum metrics route](#axum-metrics-route) · [Alloy](#alloy) · [Metrics and probes](#metrics-and-optional-probes)
 

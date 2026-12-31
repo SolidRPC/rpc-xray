@@ -197,12 +197,13 @@ jobs:
       - name: Install promtool
         run: |
           curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.16.0/prometheus-3.16.0.linux-amd64.tar.gz | tar xz
-          sudo mv prometheus-3.16.0.linux-amd64/promtool /usr/local/bin/
+          sudo mv prometheus-3.16.0.linux-amd64/{promtool,prometheus} /usr/local/bin/
       - run: promtool check rules alerts/rpc-xray.rules.yml
       - run: promtool test rules alerts/tests/rules_test.yml alerts/tests/offer_test.yml alerts/tests/healthy_test.yml
       - name: Generated files are current
         run: |
           alerts/build.sh
+          python3 monitoring/build.py
           python3 dashboards/build.py
           git diff --exit-code
       - name: Dashboard queries handle healthy, failing and missing data
@@ -211,6 +212,10 @@ jobs:
           promtool test rules /tmp/dashboard-tests.json
       - name: Slack links open the matching incident history
         run: python3 alerts/tests/test_history_links.py
+      - name: Existing monitoring configuration and routes
+        run: |
+          sh monitoring/test-config.sh
+          python3 monitoring/test-providers.py
       - name: Compose configurations are valid
         run: |
           docker compose -f stack/docker-compose.yml config --quiet

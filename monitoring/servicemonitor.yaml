@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rpc-xray-checkout-prod
+  labels:
+    app.kubernetes.io/name: rpc-xray
+spec:
+  jobLabel: rpc-xray-job
+  selector:
+    matchLabels:
+      rpc-xray-job: rpc-xray-checkout-prod
+  endpoints:
+    - port: metrics
+      path: /metrics/rpc-xray
+      interval: 15s
+      metricRelabelings:
+        - sourceLabels: [__name__, provider]
+          regex: 'rpc_xray_.+;((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+\.?(?::[0-9]+)?)'
+          targetLabel: rpc_xray_host
+          replacement: '$1'
+        - sourceLabels: [__name__, provider]
+          regex: 'rpc_xray_.+;(?:[a-z0-9-]+\.)*?([a-z0-9-]+\.(?:(?:ac|co|com|edu|gov|net|org)\.[a-z]{2}|[a-z][a-z0-9-]+))\.?(?::[0-9]+)?'
+          targetLabel: provider
+          replacement: '$1'
+        - sourceLabels: [__name__, rpc_xray_host]
+          regex: 'rpc_xray_.+;(.+\.(?:internal|localhost|local|svc|home\.arpa)\.?(?::[0-9]+)?)'
+          targetLabel: provider
+          replacement: '$1'
+        - sourceLabels: [__name__, provider]
+          regex: 'rpc_xray_.+;chainstack\.com'
+          targetLabel: provider
+          replacement: Chainstack
+        - sourceLabels: [__name__, provider]
+          regex: 'rpc_xray_.+;solidrpc\.io'
+          targetLabel: provider
+          replacement: SolidRPC
+        - sourceLabels: [__name__, provider]
+          regex: 'rpc_xray_.+;getblock\.io'
+          targetLabel: provider
+          replacement: GetBlock

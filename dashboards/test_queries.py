@@ -24,6 +24,7 @@ for dashboard, other, expected in [
     assert len(ids) == len(set(ids)), dashboard["uid"]
     assert [p["title"] for p in dashboard["panels"] if p["type"] == "row"] == expected
     assert [v["name"] for v in dashboard["templating"]["list"]] == [
+        "job",
         "network",
         "provider",
     ]
@@ -108,7 +109,7 @@ for panel_id, limit in [(38, 0.05), (39, 0.05), (77, 180), (78, 120), (79, 1)]:
 
 
 def check(
-    title, values, *, ref=0, chain=".*", provider=".*", window="5m", rate_seconds=60, step_ms=15000
+    title, values, *, ref=0, job=".*", chain=".*", provider=".*", window="5m", rate_seconds=60, step_ms=15000
 ):
     expr = panels[title]["targets"][ref]["expr"]
     for name, value in {
@@ -118,6 +119,7 @@ def check(
         "$__range": window,
         "$__rate_interval_ms": str(rate_seconds * 1000),
         "$__rate_interval": f"{rate_seconds}s",
+        "$job": job,
         "$network": chain,
         "$provider": provider,
     }.items():
@@ -349,6 +351,25 @@ tests = [
         ],
     ),
     test(
+        "head age uses the oldest host after taking each host's latest report",
+        [
+            {
+                "series": f'rpc_xray_head_last_advance_timestamp_seconds{{job="prod",chain="base",provider="mycompany.com",rpc_xray_host="{host}",instance="{instance}"}}',
+                "values": values,
+            }
+            for host, instance, values in [
+                ("node-a.mycompany.com", "1", "0+30x20"),
+                ("node-a.mycompany.com", "2", "0x20"),
+                ("node-b.mycompany.com", "1", "0 30x19"),
+            ]
+        ],
+        [
+            check("Head age", scalar(570)),
+            check("Head age · 180 s limit", [('{job="prod",chain="base",provider="mycompany.com"}', 570)], ref=1),
+            check("Latest head and probes", [('{chain="base",provider="mycompany.com"}', 570)], ref=2),
+        ],
+    ),
+    test(
         "head age stays nonnegative when the exporter clock is ahead",
         [
             {
@@ -373,7 +394,7 @@ tests = [
         [
             check(
                 "Chain block rate",
-                [('rpc_xray:chain_blocks_per_second{chain="ethereum"}', 0.08)],
+                [('{chain="ethereum"}', 0.08)],
                 chain="ethereum",
                 provider="west.test",
             ),
@@ -1469,4 +1490,39 @@ for age, status, label, value in [(59, 5, "Rule gap", 5), (60, 3, "Awaiting rule
         checks,
         interval="1m",
     ))
+for dashboard in [performance, errors]:
+    assert dashboard["__inputs"][0]["name"] == "DS_PROMETHEUS"
+    for item in dashboard["templating"]["list"] + dashboard["panels"]:
+        for node in [item, *item.get("targets", [])]:
+            if "datasource" in node:
+                assert node["datasource"]["uid"] == "${DS_PROMETHEUS}"
+            if "expr" in node:
+                for selector in re.finditer(r'\b(?:rpc_xray_\w+|ALERTS)\{([^}]*)\}', node["expr"]):
+                    assert 'job=~"$job"' in selector[1], selector[0]
+
+tests.append(test(
+    "the selected job scopes traffic, incidents and fleet history",
+    [
+        {"series": 'rpc_xray_requests_total{job="prod",chain="base",provider="west",outcome="ok"}', "values": "0+3x20"},
+        {"series": 'rpc_xray_requests_total{job="test",chain="base",provider="west",outcome="http_error"}', "values": "0+30x20"},
+        {"series": 'ALERTS{job="test",alertname="RpcXrayHttpErrors",alertstate="firing",rpc_xray="incident",chain="base",provider="west"}', "values": "1x20"},
+        {"series": 'rpc_xray:failed_requests:rate5m_total{job="prod"}', "values": "0x20"},
+        {"series": 'rpc_xray:failed_requests:rate5m_total{job="test"}', "values": "1x20"},
+        {"series": 'rpc_xray:incident_any_by_job:max5m{job="prod"}', "values": "0x20"},
+        {"series": 'rpc_xray:incident_any_by_job:max5m{job="test"}', "values": "1x20"},
+        {"series": 'rpc_xray:incident_any_by_job:max5m{job="dev"}', "values": "1x20"},
+        {"series": heartbeat, "values": "0+30x20"},
+    ],
+    [
+        check("Est. requests", scalar(30), job="prod"),
+        check("Est. requests", scalar(300), job="test"),
+        check("Firing", scalar(0), job="prod"),
+        check("Firing", scalar(1), job="test"),
+        check("Fleet failures · 7d", scalar(0), job="prod"),
+        check("Fleet failures · 7d", scalar(900), job="test"),
+        check("Firing · 7d", scalar(0), job="prod"),
+        check("Firing · 7d", scalar(15), job="test"),
+        check("Firing · 7d", scalar(15)),
+    ],
+))
 print(json.dumps({"tests": tests}))
